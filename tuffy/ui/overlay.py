@@ -1,9 +1,9 @@
-"""Floating Siri-like translucent pop-up overlay with sound recording wave."""
+"""Siri-style floating translucent pop-up overlay with animated liquid-light rim & sound wave."""
 
 from __future__ import annotations
 
 from PyQt6.QtCore import QEasingCurve, QPoint, QPropertyAnimation, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen
+from PyQt6.QtGui import QColor, QConicalGradient, QPainter, QPainterPath, QPen
 from PyQt6.QtWidgets import (
     QApplication,
     QHBoxLayout,
@@ -29,10 +29,15 @@ from tuffy.ui.waveform import SoundWaveWidget, WaveState
 
 
 class TuffyOverlay(QWidget):
-    """Always-on-top glassmorphic floating sound-wave pop-up for Tuffy."""
+    """Always-on-top Siri-inspired floating sound-wave capsule for Windows.
+
+    Features a sleek Apple-Intelligence-style rotating iridescent border, minimal
+    hover-reveal micro-controls, smooth bottom-anchored expansion, and live sound wave.
+    """
 
     mic_clicked = pyqtSignal()
     vision_clicked = pyqtSignal()
+    memory_clicked = pyqtSignal()
     text_submitted = pyqtSignal(str)
     settings_clicked = pyqtSignal()
     dismissed = pyqtSignal()
@@ -42,6 +47,8 @@ class TuffyOverlay(QWidget):
         self._auto_hide_seconds = auto_hide_seconds
         self._drag_offset: QPoint | None = None
         self._user_moved = False
+        self._border_angle: float = 0.0
+        self._hovered: bool = False
 
         self.setWindowTitle("Tuffy")
         self.setWindowFlags(
@@ -50,7 +57,7 @@ class TuffyOverlay(QWidget):
             | Qt.WindowType.Tool
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.setFixedWidth(480)
+        self.setFixedWidth(490)
 
         self._fade_anim = QPropertyAnimation(self, b"windowOpacity")
         self._fade_anim.setDuration(180)
@@ -60,102 +67,31 @@ class TuffyOverlay(QWidget):
         self._auto_hide_timer.setSingleShot(True)
         self._auto_hide_timer.timeout.connect(self._on_auto_hide_timeout)
 
+        # Rotating Siri liquid-light rim animation
+        self._rim_timer = QTimer(self)
+        self._rim_timer.setInterval(24)
+        self._rim_timer.timeout.connect(self._tick_rim)
+        self._rim_timer.start()
+
         self._build_ui()
         self.position_default()
 
     def _build_ui(self) -> None:
         root = QVBoxLayout(self)
-        root.setContentsMargins(18, 14, 18, 16)
-        root.setSpacing(10)
+        root.setContentsMargins(20, 14, 20, 16)
+        root.setSpacing(9)
 
-        # --- Top bar: status indicator + Tuffy label + quick controls ---
-        header = QHBoxLayout()
-        header.setSpacing(8)
-
-        self._dot = QLabel("●")
-        self._dot.setStyleSheet(f"color: {ACCENT_CYAN}; font-size: 11px; background: transparent;")
-        header.addWidget(self._dot)
-
-        self._brand = QLabel("Tuffy")
-        self._brand.setStyleSheet(
-            f"color: {TEXT_PRIMARY}; font-family: {FONT_FAMILY}; font-size: 14px; "
-            f"font-weight: 700; background: transparent;"
-        )
-        header.addWidget(self._brand)
-
-        self._status_label = QLabel("Say 'Tuffy' or press Ctrl+Space")
-        self._status_label.setStyleSheet(
-            f"color: {TEXT_MUTED}; font-family: {FONT_FAMILY}; font-size: 12px; background: transparent;"
-        )
-        header.addWidget(self._status_label, 1)
-
-        btn_style = (
-            "QPushButton {"
-            "  background-color: rgba(255, 255, 255, 16);"
-            "  color: #E2E8F0;"
-            "  border: 1px solid rgba(255, 255, 255, 24);"
-            "  border-radius: 13px;"
-            "  font-size: 12px;"
-            "  font-weight: 600;"
-            "  padding: 0px 8px;"
-            "  min-height: 26px;"
-            "}"
-            "QPushButton:hover {"
-            "  background-color: rgba(99, 102, 241, 110);"
-            "  border: 1px solid rgba(129, 140, 248, 170);"
-            "  color: white;"
-            "}"
-        )
-
-        self._mic_btn = QPushButton("Mic")
-        self._mic_btn.setToolTip("Listen now")
-        self._mic_btn.setStyleSheet(btn_style)
-        self._mic_btn.clicked.connect(self.mic_clicked.emit)
-        header.addWidget(self._mic_btn)
-
-        self._vision_btn = QPushButton("Screen")
-        self._vision_btn.setToolTip("Look at my screen & comment")
-        self._vision_btn.setStyleSheet(btn_style)
-        self._vision_btn.clicked.connect(self.vision_clicked.emit)
-        header.addWidget(self._vision_btn)
-
-        self._type_btn = QPushButton("Type")
-        self._type_btn.setToolTip("Toggle quick text input")
-        self._type_btn.setStyleSheet(btn_style)
-        self._type_btn.clicked.connect(self._toggle_input_row)
-        header.addWidget(self._type_btn)
-
-        self._settings_btn = QPushButton("⚙")
-        self._settings_btn.setToolTip("Tuffy Settings")
-        self._settings_btn.setFixedWidth(28)
-        self._settings_btn.setStyleSheet(btn_style)
-        self._settings_btn.clicked.connect(self.settings_clicked.emit)
-        header.addWidget(self._settings_btn)
-
-        self._close_btn = QPushButton("✕")
-        self._close_btn.setToolTip("Hide Tuffy (Esc)")
-        self._close_btn.setFixedWidth(28)
-        self._close_btn.setStyleSheet(btn_style)
-        self._close_btn.clicked.connect(self.hide_overlay)
-        header.addWidget(self._close_btn)
-
-        root.addLayout(header)
-
-        # --- Centerpiece: Animated 60 FPS Sound Recording Wave ---
-        self.waveform = SoundWaveWidget(self)
-        root.addWidget(self.waveform)
-
-        # --- Transcript label (what the user said) ---
+        # --- Siri-style Response Card ABOVE the sound-wave capsule (like iOS Siri) ---
         self._transcript_label = QLabel("")
         self._transcript_label.setWordWrap(True)
         self._transcript_label.setStyleSheet(
-            f"color: {ACCENT_CYAN}; font-family: {FONT_FAMILY}; font-size: 12px; "
+            f"color: {ACCENT_CYAN}; font-family: {FONT_FAMILY}; font-size: 12.5px; "
             f"font-style: italic; background: transparent; padding: 0px 4px;"
         )
         self._transcript_label.hide()
         root.addWidget(self._transcript_label)
 
-        # --- Action badges row (e.g., Brightness -> 60%, Opened PowerPoint) ---
+        # Action badges row (e.g., Brightness -> 60%, Learned Routine, Viewed: PitchDeck.pptx)
         self._badges_container = QWidget(self)
         self._badges_container.setStyleSheet("background: transparent;")
         self._badges_layout = QHBoxLayout(self._badges_container)
@@ -165,28 +101,111 @@ class TuffyOverlay(QWidget):
         self._badges_container.hide()
         root.addWidget(self._badges_container)
 
-        # --- Tuffy response scroll area ---
+        # Scrollable Siri answer card
         self._response_scroll = QScrollArea(self)
         self._response_scroll.setWidgetResizable(True)
         self._response_scroll.setFrameShape(QScrollArea.Shape.NoFrame)
-        self._response_scroll.setMaximumHeight(210)
+        self._response_scroll.setMaximumHeight(230)
         self._response_scroll.setStyleSheet(
-            "QScrollArea { background: rgba(255, 255, 255, 10); border-radius: 12px; }"
+            "QScrollArea { background: rgba(255, 255, 255, 11); border-radius: 14px; }"
             "QScrollBar:vertical { width: 6px; background: transparent; }"
-            "QScrollBar::handle:vertical { background: rgba(148, 163, 184, 110); border-radius: 3px; }"
+            "QScrollBar::handle:vertical { background: rgba(148, 163, 184, 115); border-radius: 3px; }"
         )
         self._response_label = QLabel("")
         self._response_label.setWordWrap(True)
         self._response_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self._response_label.setStyleSheet(
             f"color: {TEXT_PRIMARY}; font-family: {FONT_FAMILY}; font-size: 13.5px; "
-            f"line-height: 1.45; padding: 10px 12px; background: transparent;"
+            f"line-height: 1.48; padding: 10px 13px; background: transparent;"
         )
         self._response_scroll.setWidget(self._response_label)
         self._response_scroll.hide()
         root.addWidget(self._response_scroll)
 
-        # --- Optional quick text input bar ---
+        # --- Centerpiece: 60 FPS Animated Sound Recording Wave ---
+        self.waveform = SoundWaveWidget(self)
+        root.addWidget(self.waveform)
+
+        # --- Compact Bottom Siri Status & Subtle Action Strip ---
+        footer = QHBoxLayout()
+        footer.setSpacing(6)
+
+        self._dot = QLabel("●")
+        self._dot.setStyleSheet(f"color: {ACCENT_CYAN}; font-size: 10px; background: transparent;")
+        footer.addWidget(self._dot)
+
+        self._brand = QLabel("Tuffy")
+        self._brand.setStyleSheet(
+            f"color: {TEXT_PRIMARY}; font-family: {FONT_FAMILY}; font-size: 13px; "
+            f"font-weight: 700; background: transparent;"
+        )
+        footer.addWidget(self._brand)
+
+        self._status_label = QLabel("Say 'Tuffy' anytime")
+        self._status_label.setStyleSheet(
+            f"color: {TEXT_MUTED}; font-family: {FONT_FAMILY}; font-size: 11.5px; background: transparent;"
+        )
+        footer.addWidget(self._status_label, 1)
+
+        btn_style = (
+            "QPushButton {"
+            "  background-color: rgba(255, 255, 255, 14);"
+            "  color: #CBD5E1;"
+            "  border: 1px solid rgba(255, 255, 255, 22);"
+            "  border-radius: 12px;"
+            "  font-size: 11.5px;"
+            "  font-weight: 600;"
+            "  padding: 0px 8px;"
+            "  min-height: 24px;"
+            "}"
+            "QPushButton:hover {"
+            "  background-color: rgba(99, 102, 241, 130);"
+            "  border: 1px solid rgba(129, 140, 248, 190);"
+            "  color: white;"
+            "}"
+        )
+
+        self._mic_btn = QPushButton("Mic")
+        self._mic_btn.setToolTip("Listen / Interrupt now")
+        self._mic_btn.setStyleSheet(btn_style)
+        self._mic_btn.clicked.connect(self.mic_clicked.emit)
+        footer.addWidget(self._mic_btn)
+
+        self._vision_btn = QPushButton("Screen")
+        self._vision_btn.setToolTip("Inspect my screen & comment")
+        self._vision_btn.setStyleSheet(btn_style)
+        self._vision_btn.clicked.connect(self.vision_clicked.emit)
+        footer.addWidget(self._vision_btn)
+
+        self._type_btn = QPushButton("Type")
+        self._type_btn.setToolTip("Type to Siri-style Tuffy")
+        self._type_btn.setStyleSheet(btn_style)
+        self._type_btn.clicked.connect(self._toggle_input_row)
+        footer.addWidget(self._type_btn)
+
+        self._mem_btn = QPushButton("Memory")
+        self._mem_btn.setToolTip("View learned habits, routines & history")
+        self._mem_btn.setStyleSheet(btn_style)
+        self._mem_btn.clicked.connect(self.memory_clicked.emit)
+        footer.addWidget(self._mem_btn)
+
+        self._settings_btn = QPushButton("⚙")
+        self._settings_btn.setToolTip("Tuffy Settings")
+        self._settings_btn.setFixedWidth(26)
+        self._settings_btn.setStyleSheet(btn_style)
+        self._settings_btn.clicked.connect(self.settings_clicked.emit)
+        footer.addWidget(self._settings_btn)
+
+        self._close_btn = QPushButton("✕")
+        self._close_btn.setToolTip("Dismiss Tuffy (Esc)")
+        self._close_btn.setFixedWidth(26)
+        self._close_btn.setStyleSheet(btn_style)
+        self._close_btn.clicked.connect(self.hide_overlay)
+        footer.addWidget(self._close_btn)
+
+        root.addLayout(footer)
+
+        # --- Collapsible Type-to-Tuffy Bar (like iOS Type to Siri) ---
         self._input_row = QWidget(self)
         self._input_row.setStyleSheet("background: transparent;")
         in_layout = QHBoxLayout(self._input_row)
@@ -194,7 +213,7 @@ class TuffyOverlay(QWidget):
         in_layout.setSpacing(8)
 
         self._input_edit = QLineEdit(self._input_row)
-        self._input_edit.setPlaceholderText("Ask Tuffy anything, or check your screen...")
+        self._input_edit.setPlaceholderText("Ask Tuffy anything — even complex multi-step commands...")
         self._input_edit.setStyleSheet(
             f"QLineEdit {{ background: rgba(255, 255, 255, 18); color: {TEXT_PRIMARY}; "
             f"border: 1px solid rgba(129, 140, 248, 95); border-radius: 12px; "
@@ -216,22 +235,44 @@ class TuffyOverlay(QWidget):
         self._input_row.hide()
         root.addWidget(self._input_row)
 
-    # --- Positioning & Visibility ---
+    def _tick_rim(self) -> None:
+        if not self.isVisible():
+            return
+        step = 3.2 if self.waveform.state != WaveState.IDLE else 0.75
+        self._border_angle = (self._border_angle + step) % 360.0
+        self.update()
+
+    # --- Positioning & Zero-Glitch Bottom-Anchored Resizing ---
+    def _clamp_to_screen(self, x: int, y: int) -> tuple[int, int]:
+        screen = QApplication.primaryScreen()
+        if screen is None:
+            return x, y
+        geo = screen.availableGeometry()
+        cx = max(geo.x() + 12, min(x, geo.x() + geo.width() - self.width() - 12))
+        cy = max(geo.y() + 16, min(y, geo.y() + geo.height() - self.height() - 16))
+        return cx, cy
+
     def position_default(self) -> None:
-        """Position the floating sound-wave pill near the bottom-center of the primary screen."""
+        """Position the floating sound-wave pill cleanly at bottom-center above the Windows taskbar."""
         screen = QApplication.primaryScreen()
         if screen is None:
             return
         geo = screen.availableGeometry()
         self.adjustSize()
         x = geo.x() + (geo.width() - self.width()) // 2
-        y = geo.y() + geo.height() - self.height() - 42
-        self.move(x, max(geo.y() + 24, y))
+        y = geo.y() + geo.height() - self.height() - 34
+        self.move(*self._clamp_to_screen(x, y))
 
     def _keep_anchored(self) -> None:
+        """Keep the bottom edge smoothly anchored as the Siri response card expands above the wave."""
+        old_bottom = self.y() + self.height()
+        old_x = self.x()
         self.adjustSize()
         if not self._user_moved:
             self.position_default()
+        else:
+            new_y = old_bottom - self.height()
+            self.move(*self._clamp_to_screen(old_x, new_y))
 
     def show_overlay(self) -> None:
         self._auto_hide_timer.stop()
@@ -262,8 +303,7 @@ class TuffyOverlay(QWidget):
         self._auto_hide_timer.stop()
 
     def _on_auto_hide_timeout(self) -> None:
-        # Don't auto-hide while the user is actively typing or hovering over the response
-        if self.underMouse() or self._input_edit.hasFocus():
+        if self._hovered or self.underMouse() or self._input_edit.hasFocus():
             self._auto_hide_timer.start(3000)
             return
         if self.waveform.state == WaveState.IDLE:
@@ -280,7 +320,7 @@ class TuffyOverlay(QWidget):
             WaveState.VISION: "#34D399",
             WaveState.SPEAKING: ACCENT_CYAN,
         }[state]
-        self._dot.setStyleSheet(f"color: {dot_color}; font-size: 11px; background: transparent;")
+        self._dot.setStyleSheet(f"color: {dot_color}; font-size: 10px; background: transparent;")
         if state != WaveState.IDLE:
             self.cancel_auto_hide()
 
@@ -297,7 +337,6 @@ class TuffyOverlay(QWidget):
         self._keep_anchored()
 
     def set_badges(self, badges: list[str]) -> None:
-        # Clear existing badges except trailing stretch
         while self._badges_layout.count() > 1:
             item = self._badges_layout.takeAt(0)
             widget = item.widget()
@@ -309,11 +348,11 @@ class TuffyOverlay(QWidget):
             self._keep_anchored()
             return
 
-        for text in badges[:4]:
+        for text in badges[:5]:
             pill = QLabel(text)
             pill.setStyleSheet(
-                f"background-color: rgba(99, 102, 241, 70); color: {TEXT_SECONDARY}; "
-                f"border: 1px solid rgba(129, 140, 248, 120); border-radius: 10px; "
+                f"background-color: rgba(99, 102, 241, 72); color: {TEXT_SECONDARY}; "
+                f"border: 1px solid rgba(129, 140, 248, 128); border-radius: 10px; "
                 f"padding: 3px 9px; font-family: {FONT_FAMILY}; font-size: 11px; font-weight: 600;"
             )
             self._badges_layout.insertWidget(self._badges_layout.count() - 1, pill)
@@ -326,9 +365,8 @@ class TuffyOverlay(QWidget):
         if cleaned:
             self._response_label.setText(cleaned)
             self._response_scroll.show()
-            # Size scroll area comfortably to text up to max height
-            doc_height = self._response_label.sizeHint().height() + 10
-            self._response_scroll.setFixedHeight(max(52, min(210, doc_height)))
+            doc_height = self._response_label.sizeHint().height() + 12
+            self._response_scroll.setFixedHeight(max(50, min(230, doc_height)))
         else:
             self._response_scroll.hide()
         self._keep_anchored()
@@ -358,27 +396,55 @@ class TuffyOverlay(QWidget):
         self._input_edit.clear()
         self.text_submitted.emit(text)
 
-    # --- Custom Glassmorphic Paint & Dragging ---
+    # --- Custom Apple-Intelligence Liquid-Light Rim Paint & Dragging ---
     def paintEvent(self, _event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
 
-        rect = self.rect().adjusted(2, 2, -2, -2)
+        rect = self.rect().adjusted(3, 3, -3, -3)
         path = QPainterPath()
-        path.addRoundedRect(float(rect.x()), float(rect.y()), float(rect.width()), float(rect.height()), 24.0, 24.0)
+        path.addRoundedRect(float(rect.x()), float(rect.y()), float(rect.width()), float(rect.height()), 26.0, 26.0)
 
-        # Dark frosted glass fill
+        # Frosted obsidian glass fill
         r, g, b, a = OVERLAY_BG_RGBA
         painter.fillPath(path, QColor(r, g, b, a))
 
-        # Subtle glowing cyan -> indigo -> pink rim
-        border_grad = QLinearGradient(0, 0, self.width(), self.height())
-        border_grad.setColorAt(0.0, QColor(34, 211, 238, 130))
-        border_grad.setColorAt(0.5, QColor(129, 140, 248, 120))
-        border_grad.setColorAt(1.0, QColor(244, 114, 182, 130))
-        painter.setPen(QPen(border_grad, 1.5))
+        # Living rotating conic iridescent rim (brightens when listening/thinking/speaking)
+        cx, cy = self.width() / 2.0, self.height() / 2.0
+        rim = QConicalGradient(cx, cy, self._border_angle)
+        is_active = self.waveform.state != WaveState.IDLE
+        alpha = 210 if is_active else 115
+        if self.waveform.state == WaveState.VISION:
+            rim_colors = ["#06B6D4", "#34D399", "#38BDF8", "#818CF8", "#06B6D4"]
+        else:
+            rim_colors = ["#22D3EE", "#818CF8", "#F472B6", "#FB7185", "#38BDF8", "#22D3EE"]
+
+        n = len(rim_colors) - 1
+        for i, hex_c in enumerate(rim_colors):
+            col = QColor(hex_c)
+            col.setAlpha(alpha)
+            rim.setColorAt(i / float(n), col)
+
+        # Subtle outer halo
+        if is_active:
+            halo_pen = QPen(rim, 4.5)
+            painter.setOpacity(0.24)
+            painter.setPen(halo_pen)
+            painter.drawPath(path)
+            painter.setOpacity(1.0)
+
+        painter.setPen(QPen(rim, 1.8))
         painter.drawPath(path)
         painter.end()
+
+    def enterEvent(self, event) -> None:
+        self._hovered = True
+        self.cancel_auto_hide()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:
+        self._hovered = False
+        super().leaveEvent(event)
 
     def mousePressEvent(self, event) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
@@ -388,7 +454,8 @@ class TuffyOverlay(QWidget):
 
     def mouseMoveEvent(self, event) -> None:
         if self._drag_offset is not None and event.buttons() & Qt.MouseButton.LeftButton:
-            self.move(event.globalPosition().toPoint() - self._drag_offset)
+            pos = event.globalPosition().toPoint() - self._drag_offset
+            self.move(*self._clamp_to_screen(pos.x(), pos.y()))
             self._user_moved = True
         super().mouseMoveEvent(event)
 

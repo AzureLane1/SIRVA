@@ -1,12 +1,14 @@
-"""Unified tool registry wiring Tuffy's laptop tools to Gemini function calling."""
+"""Unified tool registry wiring Tuffy's laptop, memory, timer, clipboard, window, and vision tools."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-from tuffy.tools import apps, brightness, files, system_info, volume
+from tuffy.memory.learning import AdaptiveMemory
+from tuffy.tools import apps, brightness, files, system_info, volume, windows_extra
 from tuffy.tools.sticky_notes_store import StickyNoteStore
+from tuffy.tools.timers import TimerManager
 from tuffy.tools.vision import ScreenCapture, capture_screen, get_active_window_info
 
 
@@ -15,9 +17,12 @@ class ToolExecutionContext:
     """Shared context passed to tools during a single user turn."""
 
     sticky_store: StickyNoteStore
+    memory: AdaptiveMemory | None = None
+    timers: TimerManager | None = None
     before_capture: Callable[[], None] | None = None
     after_capture: Callable[[], None] | None = None
     badges: list[str] = field(default_factory=list)
+    executed_tools: list[dict[str, Any]] = field(default_factory=list)
     captured_screen: ScreenCapture | None = None
 
     def record_badge(self, result: dict[str, Any]) -> None:
@@ -78,9 +83,9 @@ class TuffyToolset:
         self.ctx.record_badge(res)
         return res
 
-    # --- Apps & Browser ---
+    # --- Apps, Browser, Windows & Clipboard ---
     def open_application(self, app_name: str) -> dict[str, Any]:
-        """Open an application installed on the laptop (e.g., PowerPoint, Chrome, VS Code, Spotify, Word, Calculator).
+        """Open an application installed on the laptop (e.g., PowerPoint, Chrome, VS Code, Spotify, Word, Calculator, Sticky Notes).
 
         Args:
             app_name: Friendly name of the application to open.
@@ -104,6 +109,47 @@ class TuffyToolset:
             url: Website URL such as 'https://youtube.com' or 'google.com'.
         """
         res = apps.open_url(url)
+        self.ctx.record_badge(res)
+        return res
+
+    def search_web(self, query: str, site: str = "google") -> dict[str, Any]:
+        """Search the web in the user's browser (supports google, youtube, wikipedia, scholar, github).
+
+        Args:
+            query: Search query terms.
+            site: Engine name: 'google', 'youtube', 'wikipedia', 'scholar', or 'github'.
+        """
+        res = windows_extra.search_web(query=query, site=site)
+        self.ctx.record_badge(res)
+        return res
+
+    def list_open_windows(self) -> dict[str, Any]:
+        """List currently open windows on the user's Windows desktop."""
+        return windows_extra.list_open_windows()
+
+    def focus_window(self, title_query: str) -> dict[str, Any]:
+        """Switch to and bring an open window matching title_query to the front (e.g., 'PowerPoint', 'Chrome', 'VS Code').
+
+        Args:
+            title_query: Part of the window title or app name to focus.
+        """
+        res = windows_extra.focus_window(title_query=title_query)
+        self.ctx.record_badge(res)
+        return res
+
+    def get_clipboard(self) -> dict[str, Any]:
+        """Read text currently copied to the Windows clipboard."""
+        res = windows_extra.get_clipboard_text()
+        self.ctx.record_badge(res)
+        return res
+
+    def set_clipboard(self, text: str) -> dict[str, Any]:
+        """Copy text to the Windows clipboard so the user can paste it immediately.
+
+        Args:
+            text: Text content to place on the clipboard.
+        """
+        res = windows_extra.set_clipboard_text(text=text)
         self.ctx.record_badge(res)
         return res
 
@@ -265,6 +311,99 @@ class TuffyToolset:
         self.ctx.record_badge(res)
         return res
 
+    # --- Countdown Timers ---
+    def set_timer(self, minutes: float, label: str = "Timer") -> dict[str, Any]:
+        """Start a spoken countdown timer that alerts the user when time is up.
+
+        Args:
+            minutes: Duration in minutes (e.g. 5, 15, 0.5 for 30 seconds).
+            label: Friendly label such as 'Study break' or 'Pasta'.
+        """
+        if self.ctx.timers is None:
+            return {"ok": False, "error": "Timer manager is not initialized."}
+        seconds = max(1, int(round(float(minutes) * 60)))
+        res = self.ctx.timers.create_timer(seconds=seconds, label=label)
+        self.ctx.record_badge(res)
+        return res
+
+    def list_active_timers(self) -> dict[str, Any]:
+        """List currently running countdown timers and remaining seconds."""
+        if self.ctx.timers is None:
+            return {"ok": True, "count": 0, "timers": []}
+        return self.ctx.timers.list_timers()
+
+    def cancel_all_timers(self) -> dict[str, Any]:
+        """Cancel all currently active countdown timers."""
+        if self.ctx.timers is None:
+            return {"ok": True, "cancelled": 0}
+        res = self.ctx.timers.cancel_all()
+        self.ctx.record_badge(res)
+        return res
+
+    # --- Continuous Adaptive Memory & Learning ---
+    def remember_preference(self, key: str, value: str, category: str = "general") -> dict[str, Any]:
+        """Permanently learn and remember a user preference, fact, or habit.
+
+        Args:
+            key: Short identifier like 'study_brightness', 'major', 'design_style', or 'favorite_browser'.
+            value: The value or preference to remember.
+            category: Category such as 'general', 'design', 'study', or 'system'.
+        """
+        if self.ctx.memory is None:
+            return {"ok": False, "error": "Adaptive memory is disabled."}
+        res = self.ctx.memory.save_preference(key=key, value=value, category=category)
+        self.ctx.record_badge(res)
+        return res
+
+    def learn_routine(self, trigger_phrase: str, steps_description: str) -> dict[str, Any]:
+        """Teach Tuffy a custom multi-step shortcut routine to remember permanently.
+
+        Args:
+            trigger_phrase: Phrase that triggers this routine (e.g., 'study mode', 'morning setup').
+            steps_description: Clear list of actions Tuffy should execute when triggered.
+        """
+        if self.ctx.memory is None:
+            return {"ok": False, "error": "Adaptive memory is disabled."}
+        res = self.ctx.memory.save_routine(trigger_phrase=trigger_phrase, steps_description=steps_description)
+        self.ctx.record_badge(res)
+        return res
+
+    def recall_memory(self, query: str) -> dict[str, Any]:
+        """Search Tuffy's persistent memory for past commands, preferences, learned routines, and habits.
+
+        Args:
+            query: Topic, app name, file name, or keyword to recall.
+        """
+        if self.ctx.memory is None:
+            return {"ok": False, "error": "Adaptive memory is disabled."}
+        res = self.ctx.memory.recall(query=query)
+        self.ctx.record_badge({"badge": "Recalled Memory"})
+        return res
+
+    def get_recent_history(self, limit: int = 10) -> dict[str, Any]:
+        """Retrieve the user's most recent commands and what Tuffy did.
+
+        Args:
+            limit: Maximum number of recent interactions to return (default 10).
+        """
+        if self.ctx.memory is None:
+            return {"ok": True, "history": []}
+        recs = self.ctx.memory.get_recent_interactions(limit=min(25, max(1, int(limit))))
+        return {
+            "ok": True,
+            "count": len(recs),
+            "history": [
+                {
+                    "timestamp": r.timestamp,
+                    "command": r.user_text,
+                    "active_window": r.active_window,
+                    "badges": r.badges,
+                    "reply": r.assistant_text[:220],
+                }
+                for r in recs
+            ],
+        }
+
     # --- Screen Vision & System Info ---
     def inspect_screen(self) -> dict[str, Any]:
         """Capture the user's current desktop screen and active window so you can comment on their assignment, PPT design, or open tab."""
@@ -321,6 +460,11 @@ class TuffyToolset:
             self.open_application,
             self.list_installed_applications,
             self.open_website,
+            self.search_web,
+            self.list_open_windows,
+            self.focus_window,
+            self.get_clipboard,
+            self.set_clipboard,
             self.search_laptop_files,
             self.list_folder_contents,
             self.read_laptop_file,
@@ -330,6 +474,13 @@ class TuffyToolset:
             self.list_sticky_notes,
             self.update_sticky_note,
             self.delete_sticky_note,
+            self.set_timer,
+            self.list_active_timers,
+            self.cancel_all_timers,
+            self.remember_preference,
+            self.learn_routine,
+            self.recall_memory,
+            self.get_recent_history,
             self.inspect_screen,
             self.get_active_window,
             self.get_current_time_and_date,

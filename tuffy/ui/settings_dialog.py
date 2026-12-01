@@ -104,6 +104,14 @@ class SettingsDialog(QDialog):
         self._tts_enabled.setChecked(self._config.tts_enabled)
         form.addRow("", self._tts_enabled)
 
+        self._edge_glow = QCheckBox("Siri-style glowing screen edge when active")
+        self._edge_glow.setChecked(self._config.edge_glow_enabled)
+        form.addRow("", self._edge_glow)
+
+        self._learning_enabled = QCheckBox("Continuously learn habits, routines & command history")
+        self._learning_enabled.setChecked(self._config.learning_enabled)
+        form.addRow("", self._learning_enabled)
+
         self._auto_hide = QDoubleSpinBox()
         self._auto_hide.setRange(0.0, 60.0)
         self._auto_hide.setSingleStep(1.0)
@@ -138,5 +146,7 @@ class SettingsDialog(QDialog):
         self._config.hotkey = self._hotkey.text().strip().lower() or "ctrl+space"
         self._config.tts_voice = str(self._voice.currentData() or "en-US-AriaNeural")
         self._config.tts_enabled = self._tts_enabled.isChecked()
+        self._config.edge_glow_enabled = self._edge_glow.isChecked()
+        self._config.learning_enabled = self._learning_enabled.isChecked()
         self._config.auto_hide_seconds = float(self._auto_hide.value())
         return self._config

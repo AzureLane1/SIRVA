@@ -1,8 +1,9 @@
-"""Gemini 4 Hydrogen multimodal agent with native function calling and screen vision."""
+"""Gemini 4 Hydrogen multimodal agent with multi-step planning, adaptive learning, and barge-in cancellation."""
 
 from __future__ import annotations
 
 import logging
+import threading
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -10,10 +11,12 @@ from google import genai
 from google.genai import types
 
 from tuffy.config import TuffyConfig
+from tuffy.memory.learning import AdaptiveMemory
 from tuffy.personality import SYSTEM_PROMPT, should_attach_screen
 from tuffy.tools.registry import ToolExecutionContext, TuffyToolset
 from tuffy.tools.sticky_notes_store import StickyNoteStore
-from tuffy.tools.vision import capture_screen
+from tuffy.tools.timers import TimerManager
+from tuffy.tools.vision import capture_screen, get_active_window_info
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +30,11 @@ TOOL_STATUS_LABELS: dict[str, str] = {
     "open_application": "Opening app...",
     "list_installed_applications": "Checking installed apps...",
     "open_website": "Opening browser...",
+    "search_web": "Searching the web...",
+    "list_open_windows": "Checking open windows...",
+    "focus_window": "Switching window...",
+    "get_clipboard": "Reading clipboard...",
+    "set_clipboard": "Copying to clipboard...",
     "search_laptop_files": "Searching your files...",
     "list_folder_contents": "Checking folder...",
     "read_laptop_file": "Reading file...",
@@ -36,12 +44,21 @@ TOOL_STATUS_LABELS: dict[str, str] = {
     "list_sticky_notes": "Checking sticky notes...",
     "update_sticky_note": "Updating sticky note...",
     "delete_sticky_note": "Removing sticky note...",
+    "set_timer": "Setting timer...",
+    "list_active_timers": "Checking timers...",
+    "cancel_all_timers": "Clearing timers...",
+    "remember_preference": "Learning your preference...",
+    "learn_routine": "Learning your routine...",
+    "recall_memory": "Recalling past memory...",
+    "get_recent_history": "Checking history...",
     "inspect_screen": "Looking at your screen...",
     "get_active_window": "Checking active window...",
     "get_current_time_and_date": "Checking time...",
     "get_laptop_battery": "Checking battery...",
     "save_desktop_screenshot": "Saving screenshot...",
 }
+
+FALLBACK_MODEL = "gemini-3.5-flash-lite"
 
 
 @dataclass
@@ -51,24 +68,50 @@ class BrainResponse:
     text: str
     badges: list[str] = field(default_factory=list)
     used_vision: bool = False
+    cancelled: bool = False
     error: str | None = None
 
 
 class TuffyBrain:
-    """Conversational multimodal agent backed by Google Gemini."""
+    """Conversational multimodal agent with persistent memory, online learning, and multi-step tool chaining."""
 
     def __init__(
         self,
         config: TuffyConfig,
         sticky_store: StickyNoteStore,
+        memory: AdaptiveMemory | None = None,
+        timers: TimerManager | None = None,
         client: Any | None = None,
-        max_history_turns: int = 12,
+        max_history_turns: int = 16,
     ) -> None:
         self.config = config
         self.sticky_store = sticky_store
+        self.memory = memory
+        self.timers = timers
         self._client = client
         self._max_history_turns = max_history_turns
+        self._history_lock = threading.Lock()
         self._history: list[types.Content] = []
+        self._hydrate_recent_history()
+
+    def _hydrate_recent_history(self) -> None:
+        """Restore recent conversation turns from SQLite so Tuffy remembers across restarts."""
+        if self.memory is None:
+            return
+        try:
+            recent = self.memory.get_recent_interactions(limit=6)
+            with self._history_lock:
+                for rec in recent:
+                    if rec.success and rec.user_text and rec.assistant_text:
+                        self._history.append(
+                            types.Content(role="user", parts=[types.Part.from_text(text=rec.user_text)])
+                        )
+                        self._history.append(
+                            types.Content(role="model", parts=[types.Part.from_text(text=rec.assistant_text)])
+                        )
+                self._trim_history_locked()
+        except Exception as exc:
+            logger.debug("Could not hydrate recent history: %s", exc)
 
     def _get_client(self) -> Any:
         if self._client is not None:
@@ -88,13 +131,39 @@ class TuffyBrain:
         self._client = None
 
     def clear_history(self) -> None:
-        """Reset conversational memory."""
-        self._history.clear()
+        """Reset in-RAM conversational memory."""
+        with self._history_lock:
+            self._history.clear()
 
-    def _trim_history(self) -> None:
+    def _trim_history_locked(self) -> None:
         max_items = self._max_history_turns * 2
         if len(self._history) > max_items:
             self._history = self._history[-max_items:]
+
+    def _call_model_with_fallback(
+        self,
+        client: Any,
+        contents: list[types.Content],
+        gen_config: types.GenerateContentConfig,
+    ) -> Any:
+        """Call the configured model, gracefully falling back to flash-lite on transient 429/503."""
+        try:
+            return client.models.generate_content(
+                model=self.config.model,
+                contents=contents,
+                config=gen_config,
+            )
+        except Exception as exc:
+            msg = str(exc)
+            is_transient = ("429" in msg or "503" in msg or "UNAVAILABLE" in msg) and "limit: 0" not in msg
+            if is_transient and self.config.model != FALLBACK_MODEL:
+                logger.warning("Primary model %s hit transient error; retrying with %s", self.config.model, FALLBACK_MODEL)
+                return client.models.generate_content(
+                    model=FALLBACK_MODEL,
+                    contents=contents,
+                    config=gen_config,
+                )
+            raise
 
     def ask(
         self,
@@ -104,19 +173,31 @@ class TuffyBrain:
         before_capture: Callable[[], None] | None = None,
         after_capture: Callable[[], None] | None = None,
         on_status: Callable[[str], None] | None = None,
+        cancel_event: threading.Event | None = None,
     ) -> BrainResponse:
-        """Process a user request with tools, screen vision, and short-term memory."""
+        """Process a simple or complex multi-step request with tools, vision, adaptive learning, and cancellation."""
         cleaned_input = user_text.strip()
         if not cleaned_input:
             return BrainResponse(text="I didn't catch that — could you say it again?")
+
+        if cancel_event is not None and cancel_event.is_set():
+            return BrainResponse(text="", cancelled=True)
 
         try:
             client = self._get_client()
         except ValueError as exc:
             return BrainResponse(text=str(exc), error=str(exc))
 
+        active_win = ""
+        try:
+            active_win = str(get_active_window_info().get("title", "") or "")
+        except Exception:
+            active_win = ""
+
         ctx = ToolExecutionContext(
             sticky_store=self.sticky_store,
+            memory=self.memory if self.config.learning_enabled else None,
+            timers=self.timers,
             before_capture=before_capture,
             after_capture=after_capture,
         )
@@ -125,6 +206,14 @@ class TuffyBrain:
 
         used_vision = False
         user_parts: list[types.Part] = []
+
+        # Inject adaptive learned memory (routines, preferences, habits, TF-IDF similar past episodes)
+        adaptive_block = ""
+        if self.memory is not None and self.config.learning_enabled:
+            try:
+                adaptive_block = self.memory.build_adaptive_context(cleaned_input, active_window=active_win)
+            except Exception as exc:
+                logger.debug("Adaptive context build skipped: %s", exc)
 
         # Proactively capture screen when the user asks to check an assignment, PPT, or desktop tab
         if force_vision or should_attach_screen(cleaned_input):
@@ -135,17 +224,17 @@ class TuffyBrain:
                     before_capture=before_capture,
                     after_capture=after_capture,
                 )
+                active_win = shot.active_window_title or active_win
                 used_vision = True
-                ctx.record_badge({"badge": f"Viewed: {shot.active_window_title[:28]}"})
-                user_parts.append(
-                    types.Part.from_text(
-                        text=(
-                            f"{cleaned_input}\n\n"
-                            f"[Desktop Context: Active window is '{shot.active_window_title}'. "
-                            f"A screenshot of the user's screen is attached.]"
-                        )
-                    )
+                ctx.record_badge({"badge": f"Viewed: {active_win[:28]}"})
+                prompt_text = (
+                    f"{cleaned_input}\n\n"
+                    f"[Desktop Context: Active window is '{active_win}'. "
+                    f"A screenshot of the user's screen is attached.]"
                 )
+                if adaptive_block:
+                    prompt_text = f"{adaptive_block}\n\n{prompt_text}"
+                user_parts.append(types.Part.from_text(text=prompt_text))
                 user_parts.append(
                     types.Part.from_bytes(
                         data=shot.image_bytes,
@@ -154,15 +243,21 @@ class TuffyBrain:
                 )
             except Exception as exc:
                 logger.warning("Proactive screen capture failed: %s", exc)
-                user_parts.append(types.Part.from_text(text=cleaned_input))
+                prompt_text = f"{adaptive_block}\n\n{cleaned_input}" if adaptive_block else cleaned_input
+                user_parts.append(types.Part.from_text(text=prompt_text))
         else:
-            user_parts.append(types.Part.from_text(text=cleaned_input))
+            context_prefix = f"[Active Window: '{active_win}']\n" if active_win and active_win != "Desktop" else ""
+            prompt_text = f"{adaptive_block}\n\n{context_prefix}{cleaned_input}" if adaptive_block else f"{context_prefix}{cleaned_input}"
+            user_parts.append(types.Part.from_text(text=prompt_text))
+
+        if cancel_event is not None and cancel_event.is_set():
+            return BrainResponse(text="", cancelled=True)
 
         if on_status:
             on_status("Thinking...")
 
-        # Working conversation copy (keeps full multimodal turns inside the loop, stores lean text in history)
-        working_contents: list[types.Content] = list(self._history)
+        with self._history_lock:
+            working_contents: list[types.Content] = list(self._history)
         working_contents.append(types.Content(role="user", parts=user_parts))
 
         gen_config = types.GenerateContentConfig(
@@ -173,12 +268,14 @@ class TuffyBrain:
 
         final_text = ""
         try:
-            for _round in range(8):
-                response = client.models.generate_content(
-                    model=self.config.model,
-                    contents=working_contents,
-                    config=gen_config,
-                )
+            for _round in range(12):
+                if cancel_event is not None and cancel_event.is_set():
+                    return BrainResponse(text="", badges=ctx.badges, used_vision=used_vision, cancelled=True)
+
+                response = self._call_model_with_fallback(client, working_contents, gen_config)
+
+                if cancel_event is not None and cancel_event.is_set():
+                    return BrainResponse(text="", badges=ctx.badges, used_vision=used_vision, cancelled=True)
 
                 candidates = getattr(response, "candidates", None) or []
                 model_content = candidates[0].content if candidates else None
@@ -195,6 +292,9 @@ class TuffyBrain:
                 pending_screen = None
 
                 for fc in function_calls:
+                    if cancel_event is not None and cancel_event.is_set():
+                        return BrainResponse(text="", badges=ctx.badges, used_vision=used_vision, cancelled=True)
+
                     fn_name = fc.name
                     fn_args = dict(fc.args) if fc.args else {}
                     if on_status:
@@ -211,6 +311,8 @@ class TuffyBrain:
                             result = fn(**fn_args)
                         except Exception as exc:
                             result = {"ok": False, "error": f"Tool '{fn_name}' failed: {exc}"}
+
+                    ctx.executed_tools.append({"name": fn_name, "args": fn_args, "result": result})
 
                     if fn_name == "inspect_screen" and ctx.captured_screen is not None:
                         pending_screen = ctx.captured_screen
@@ -247,21 +349,47 @@ class TuffyBrain:
                 if on_status:
                     on_status("Thinking...")
             else:
-                final_text = "I finished running the tools, let me know if you need anything else!"
+                final_text = "I finished running all the steps — let me know if you'd like anything else!"
 
         except Exception as exc:
             logger.exception("Gemini request failed")
             err_msg = str(exc)
             friendly = f"Sorry, I ran into an issue reaching Gemini: {err_msg}"
+            if self.memory is not None and self.config.learning_enabled:
+                try:
+                    self.memory.record_interaction(
+                        cleaned_input,
+                        friendly,
+                        active_window=active_win,
+                        tools_used=ctx.executed_tools,
+                        badges=ctx.badges,
+                        success=False,
+                    )
+                except Exception:
+                    pass
             return BrainResponse(text=friendly, badges=ctx.badges, used_vision=used_vision, error=err_msg)
 
         if not final_text:
             final_text = "Done!"
 
-        # Persist compact text-only turn in conversation history (avoids bloating memory with old screenshots)
-        self._history.append(types.Content(role="user", parts=[types.Part.from_text(text=cleaned_input)]))
-        self._history.append(types.Content(role="model", parts=[types.Part.from_text(text=final_text)]))
-        self._trim_history()
+        # Persist compact text-only turn in RAM history + persistent SQLite AdaptiveMemory
+        with self._history_lock:
+            self._history.append(types.Content(role="user", parts=[types.Part.from_text(text=cleaned_input)]))
+            self._history.append(types.Content(role="model", parts=[types.Part.from_text(text=final_text)]))
+            self._trim_history_locked()
+
+        if self.memory is not None and self.config.learning_enabled:
+            try:
+                self.memory.record_interaction(
+                    cleaned_input,
+                    final_text,
+                    active_window=active_win,
+                    tools_used=ctx.executed_tools,
+                    badges=ctx.badges,
+                    success=True,
+                )
+            except Exception as exc:
+                logger.debug("Failed to record interaction in adaptive memory: %s", exc)
 
         return BrainResponse(
             text=final_text,

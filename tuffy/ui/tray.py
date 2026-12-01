@@ -51,6 +51,7 @@ class TuffyTray(QObject):
 
     summon_requested = pyqtSignal()
     vision_requested = pyqtSignal()
+    memory_requested = pyqtSignal()
     new_sticky_requested = pyqtSignal()
     toggle_stickies_requested = pyqtSignal()
     toggle_wake_requested = pyqtSignal(bool)
@@ -72,6 +73,10 @@ class TuffyTray(QObject):
         act_vision = QAction("Check My Screen", menu)
         act_vision.triggered.connect(self.vision_requested.emit)
         menu.addAction(act_vision)
+
+        act_memory = QAction("Memory & Learned History...", menu)
+        act_memory.triggered.connect(self.memory_requested.emit)
+        menu.addAction(act_memory)
 
         menu.addSeparator()
 

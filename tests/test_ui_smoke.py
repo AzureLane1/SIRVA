@@ -90,5 +90,23 @@ def test_controller_initialization_and_tts_cleaner(qapp):
     ctrl = TuffyController(app=qapp, config=cfg)
     assert ctrl.overlay is not None
     assert ctrl.brain is not None
+    assert ctrl.edge_glow is not None
+    ctrl.edge_glow.set_active_state(WaveState.LISTENING, enabled=True)
+    ctrl.edge_glow._tick()
+    assert not ctrl.edge_glow.grab().isNull()
+    ctrl.edge_glow.force_hide()
     ctrl.overlay.close()
+
+
+def test_memory_dialog_renders(qapp, tmp_path: Path):
+    from tuffy.memory.learning import AdaptiveMemory
+    from tuffy.ui.memory_dialog import MemoryDialog
+
+    mem = AdaptiveMemory(db_path=tmp_path / "ui_mem.db")
+    mem.save_preference("theme", "dark")
+    mem.save_routine("morning", "Open Chrome and Spotify")
+    dlg = MemoryDialog(mem)
+    assert not dlg.grab().isNull()
+    dlg.close()
+
 

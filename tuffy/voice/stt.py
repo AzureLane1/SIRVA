@@ -113,13 +113,18 @@ class VoiceListener:
             return
 
         calibrated = False
+        err_backoff = 1.0
         while not self._stop_event.is_set():
             if self._pause_event.is_set():
-                time.sleep(0.12)
+                time.sleep(0.08)
                 continue
 
             audio = None
-            with self._mic_lock:
+            acquired = self._mic_lock.acquire(timeout=0.25)
+            if not acquired:
+                time.sleep(0.08)
+                continue
+            try:
                 if self._stop_event.is_set() or self._pause_event.is_set():
                     continue
                 try:
@@ -127,7 +132,8 @@ class VoiceListener:
                         if not calibrated:
                             self._recognizer.adjust_for_ambient_noise(source, duration=self.ambient_duration)
                             calibrated = True
-                        audio = self._recognizer.listen(source, timeout=2.0, phrase_time_limit=4.5)
+                        audio = self._recognizer.listen(source, timeout=1.4, phrase_time_limit=3.6)
+                    err_backoff = 1.0
                 except sr.WaitTimeoutError:
                     continue
                 except OSError as exc:
@@ -135,12 +141,15 @@ class VoiceListener:
                     logger.warning(msg)
                     if self._on_error:
                         self._on_error(msg)
-                    time.sleep(3.0)
+                    time.sleep(err_backoff)
+                    err_backoff = min(8.0, err_backoff * 1.6)
                     continue
                 except Exception as exc:
                     logger.debug("Wake listener error: %s", exc)
-                    time.sleep(0.5)
+                    time.sleep(0.35)
                     continue
+            finally:
+                self._mic_lock.release()
 
             if audio is None or self._pause_event.is_set() or self._stop_event.is_set():
                 continue
@@ -170,14 +179,14 @@ class VoiceListener:
         with self._mic_lock:
             try:
                 with sr.Microphone(device_index=self.device_index) as source:
-                    self._recognizer.adjust_for_ambient_noise(source, duration=0.25)
+                    self._recognizer.adjust_for_ambient_noise(source, duration=0.2)
                     audio = self._recognizer.listen(
                         source,
                         timeout=self.listen_timeout,
                         phrase_time_limit=self.phrase_time_limit,
                     )
             except sr.WaitTimeoutError:
-                return None, "Didn't hear anything — click the mic or say 'Tuffy' again."
+                return None, "Didn't hear anything — say 'Tuffy' or press Ctrl+Space again."
             except OSError as exc:
                 return None, f"Could not access microphone: {exc}"
             except Exception as exc:

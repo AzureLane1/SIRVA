@@ -135,23 +135,33 @@ class SpeechEngine:
             return False
         finally:
             if tmp_path and os.path.exists(tmp_path):
-                try:
-                    os.remove(tmp_path)
-                except OSError:
-                    pass
+                # Brief retry avoids Windows file-handle lock right after pygame unload
+                for _ in range(4):
+                    try:
+                        os.remove(tmp_path)
+                        break
+                    except OSError:
+                        time.sleep(0.05)
 
     def _speak_pyttsx3(self, text: str) -> None:
+        from tuffy.tools.com_utils import windows_com_context
+
         try:
             import pyttsx3
 
-            engine = pyttsx3.init()
-            engine.setProperty("rate", 185)
-            if self._on_amplitude:
-                self._on_amplitude(0.55)
-            engine.say(text)
-            engine.runAndWait()
-            if self._on_amplitude:
-                self._on_amplitude(0.0)
+            with windows_com_context():
+                engine = pyttsx3.init()
+                engine.setProperty("rate", 185)
+                if self._on_amplitude:
+                    self._on_amplitude(0.55)
+                engine.say(text)
+                engine.runAndWait()
+                try:
+                    engine.stop()
+                except Exception:
+                    pass
+                if self._on_amplitude:
+                    self._on_amplitude(0.0)
         except Exception as exc:
             logger.debug("pyttsx3 fallback unavailable: %s", exc)
             if self._on_amplitude:

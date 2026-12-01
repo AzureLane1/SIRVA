@@ -49,6 +49,8 @@ class TuffyConfig:
     tts_enabled: bool = True
     tts_voice: str = "en-US-AriaNeural"
     tts_rate: str = "+4%"
+    edge_glow_enabled: bool = True
+    learning_enabled: bool = True
     auto_hide_seconds: float = 10.0
     overlay_position: str = "bottom-center"  # bottom-center | top-center | custom
     overlay_x: int | None = None
