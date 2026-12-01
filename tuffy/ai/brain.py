@@ -384,11 +384,11 @@ class TuffyBrain:
                 if tname == "search_laptop_files" and tres.get("results"):
                     paths = [r.get("path", "") for r in tres["results"][:5] if r.get("path")]
                     if paths:
-                        summaries.append(f"search_laptop_files paths={paths}")
+                        summaries.append(f"search_laptop_files paths=[{', '.join(paths)}]")
                 elif tname == "list_folder_contents" and tres.get("entries"):
                     paths = [e.get("path", "") for e in tres["entries"][:6] if e.get("path")]
                     if paths:
-                        summaries.append(f"list_folder_contents paths={paths}")
+                        summaries.append(f"list_folder_contents paths=[{', '.join(paths)}]")
                 elif tname == "list_sticky_notes" and tres.get("notes"):
                     nlist = [(n.get("id"), n.get("title")) for n in tres["notes"][:5]]
                     summaries.append(f"sticky_notes={nlist}")
