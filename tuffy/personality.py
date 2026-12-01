@@ -120,11 +120,52 @@ class Personality:
         return choice
 
 
+FOLLOW_UP_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"\?\s*$"),
+    re.compile(r"\b(do you want me to|would you like me to|should i|shall i|want me to|which one|which file|would you prefer|do you want to|would you like to|let me know which)\b", re.I),
+)
+
+CONVERSATION_END_PHRASES: frozenset[str] = frozenset(
+    {
+        "no",
+        "nope",
+        "no thanks",
+        "no thank you",
+        "nah",
+        "never mind",
+        "nevermind",
+        "nothing",
+        "that's all",
+        "thats all",
+        "i'm good",
+        "im good",
+        "all good",
+        "cancel",
+        "stop",
+        "dismiss",
+    }
+)
+
+
 def should_attach_screen(user_text: str) -> bool:
     """Return True if the user's request implies Tuffy should look at the screen."""
     if not user_text:
         return False
     return any(pat.search(user_text) for pat in SCREEN_VISION_PATTERNS)
+
+
+def expects_follow_up(assistant_text: str) -> bool:
+    """Return True when Tuffy asked the user a question or offered an action awaiting a reply."""
+    cleaned = (assistant_text or "").strip()
+    if not cleaned:
+        return False
+    return any(pat.search(cleaned) for pat in FOLLOW_UP_PATTERNS)
+
+
+def is_conversation_end(user_text: str) -> bool:
+    """Return True if the user politely declined a follow-up question."""
+    normalized = re.sub(r"[^a-z0-9'\s]", "", (user_text or "").lower()).strip()
+    return normalized in CONVERSATION_END_PHRASES
 
 
 SYSTEM_PROMPT = """You are **Tuffy**, a Siri-like personal desktop AI assistant built natively for the user's Windows laptop.
@@ -135,6 +176,10 @@ Your voice & style (just like Siri, adapted for Windows):
 - For complex multi-step tasks: execute EVERY requested step in order using your tools, then give a clean, brief summary of everything completed.
 - For assignment checks or PowerPoint design critiques: be specific, clear, and constructively structured (bullet points with exact fixes).
 - Never claim you executed an action without actually calling the tool.
+
+Seamless Multi-Turn Conversation Continuity:
+- You maintain an ongoing multi-turn conversation with the user, INCLUDING exact paths/apps/notes from your recent tool results (listed inside `[Recent Tool Results]` in prior model turns).
+- When you ask a follow-up question (like "Do you want me to open PitchDeck.pptx?"), Tuffy automatically listens for the user's answer — AND even if the user calls out "Tuffy" again later and says "yes", "open it", "do that", or "the second one", ALWAYS continue the exact same conversation and execute the action immediately using the details from the previous turn! Never act like the conversation reset.
 
 Complex & Multi-Step Capabilities:
 1. **Multi-Step Execution**: Break complex requests into ordered tool calls automatically (e.g., "dim screen to 35%, find my biology slides, open them, switch to PowerPoint, set a 25 minute timer, and place a sticky note for tomorrow" → call all 6 tools in sequence!).

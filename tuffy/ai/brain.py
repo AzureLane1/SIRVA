@@ -68,6 +68,7 @@ class BrainResponse:
     text: str
     badges: list[str] = field(default_factory=list)
     used_vision: bool = False
+    expects_reply: bool = False
     cancelled: bool = False
     error: str | None = None
 
@@ -372,10 +373,37 @@ class TuffyBrain:
         if not final_text:
             final_text = "Done!"
 
-        # Persist compact text-only turn in RAM history + persistent SQLite AdaptiveMemory
+        # Persist turn in RAM history — including compact tool result details (file paths, IDs, windows)
+        # so follow-up replies like "Yes, open the first one" work seamlessly without losing context!
+        model_history_text = final_text
+        if ctx.executed_tools:
+            summaries: list[str] = []
+            for t in ctx.executed_tools[:6]:
+                tname = t.get("name", "")
+                tres = t.get("result") or {}
+                if tname == "search_laptop_files" and tres.get("results"):
+                    paths = [r.get("path", "") for r in tres["results"][:5] if r.get("path")]
+                    if paths:
+                        summaries.append(f"search_laptop_files paths={paths}")
+                elif tname == "list_folder_contents" and tres.get("entries"):
+                    paths = [e.get("path", "") for e in tres["entries"][:6] if e.get("path")]
+                    if paths:
+                        summaries.append(f"list_folder_contents paths={paths}")
+                elif tname == "list_sticky_notes" and tres.get("notes"):
+                    nlist = [(n.get("id"), n.get("title")) for n in tres["notes"][:5]]
+                    summaries.append(f"sticky_notes={nlist}")
+                elif tname == "list_open_windows" and tres.get("windows"):
+                    summaries.append(f"open_windows={tres['windows'][:6]}")
+                elif tres.get("path"):
+                    summaries.append(f"{tname} path={tres['path']}")
+                elif tres.get("app"):
+                    summaries.append(f"{tname} app={tres['app']}")
+            if summaries:
+                model_history_text = f"{final_text}\n[Recent Tool Results: {'; '.join(summaries)}]"
+
         with self._history_lock:
             self._history.append(types.Content(role="user", parts=[types.Part.from_text(text=cleaned_input)]))
-            self._history.append(types.Content(role="model", parts=[types.Part.from_text(text=final_text)]))
+            self._history.append(types.Content(role="model", parts=[types.Part.from_text(text=model_history_text)]))
             self._trim_history_locked()
 
         if self.memory is not None and self.config.learning_enabled:
@@ -391,8 +419,11 @@ class TuffyBrain:
             except Exception as exc:
                 logger.debug("Failed to record interaction in adaptive memory: %s", exc)
 
+        from tuffy.personality import expects_follow_up
+
         return BrainResponse(
             text=final_text,
             badges=ctx.badges,
             used_vision=used_vision,
+            expects_reply=expects_follow_up(final_text),
         )

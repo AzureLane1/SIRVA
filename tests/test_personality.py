@@ -53,3 +53,18 @@ def test_should_attach_screen_for_assignments_and_ppt():
     assert should_attach_screen("Set brightness to 60%") is False
     assert should_attach_screen("Open Spotify") is False
     assert should_attach_screen("Place a sticky note for tomorrow") is False
+
+
+def test_expects_follow_up_and_conversation_end():
+    from tuffy.personality import expects_follow_up, is_conversation_end
+
+    assert expects_follow_up("I found PitchDeck.pptx. Do you want me to open it?") is True
+    assert expects_follow_up("Would you like me to add that to tomorrow's sticky note?") is True
+    assert expects_follow_up("Which file should I open?") is True
+    assert expects_follow_up("Done! Brightness is now at 60%.") is False
+
+    assert is_conversation_end("no thanks") is True
+    assert is_conversation_end("Never mind.") is True
+    assert is_conversation_end("that's all") is True
+    assert is_conversation_end("Yes, open it please") is False
+

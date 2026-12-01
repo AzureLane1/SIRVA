@@ -151,3 +151,55 @@ def test_timer_manager_fires_callback():
     assert res["ok"] is True
     assert ev.wait(timeout=3.0) is True
     assert fired == ["Quick Check"]
+
+
+def test_brain_preserves_tool_findings_for_follow_up_answer(tmp_path: Path):
+    """When Turn 1 finds a file and asks 'Do you want me to open it?', Turn 2 keeps exact file path in history."""
+    store = StickyNoteStore(storage_path=tmp_path / "notes.json")
+    sample = tmp_path / "BiologyDeck.pptx"
+    sample.write_text("slides", encoding="utf-8")
+    cfg = TuffyConfig(gemini_api_key="AQ.test-key")
+
+    seen_turn2_history: list[str] = []
+    call_idx = {"n": 0}
+
+    class FakeTwoTurnModels:
+        def generate_content(self, model, contents, config):
+            call_idx["n"] += 1
+            if call_idx["n"] == 1:
+                fc = SimpleNamespace(
+                    name="search_laptop_files",
+                    args={"query": "BiologyDeck", "folder": str(tmp_path)},
+                )
+                return SimpleNamespace(
+                    function_calls=[fc],
+                    candidates=[SimpleNamespace(content=types.Content(role="model", parts=[]))],
+                    text="",
+                )
+            if call_idx["n"] == 2:
+                return SimpleNamespace(
+                    function_calls=[],
+                    candidates=[],
+                    text="I found BiologyDeck.pptx. Do you want me to open it?",
+                )
+            # Turn 2: capture all prior model history text sent to Gemini
+            for c in contents:
+                if c.role == "model":
+                    for p in c.parts or []:
+                        if getattr(p, "text", None):
+                            seen_turn2_history.append(p.text)
+            return SimpleNamespace(
+                function_calls=[],
+                candidates=[],
+                text="Opening BiologyDeck.pptx now!",
+            )
+
+    brain = TuffyBrain(cfg, store, client=SimpleNamespace(models=FakeTwoTurnModels()))
+    r1 = brain.ask("Find my BiologyDeck presentation")
+    assert r1.expects_reply is True
+    assert "Do you want me to open it?" in r1.text
+
+    r2 = brain.ask("Yes, open it")
+    assert "Opening BiologyDeck.pptx" in r2.text
+    assert any(str(sample) in h for h in seen_turn2_history)
+

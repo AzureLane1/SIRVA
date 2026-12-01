@@ -1,4 +1,4 @@
-"""Main Qt controller orchestrating Siri-style overlay, edge glow, barge-in wake word, adaptive learning, timers, and sticky notes."""
+"""Main Qt controller orchestrating Siri-style overlay, automatic follow-up replies, barge-in wake word, adaptive learning, timers, and sticky notes."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from PyQt6.QtWidgets import QApplication
 from tuffy.ai.brain import TuffyBrain
 from tuffy.config import TuffyConfig
 from tuffy.memory.learning import AdaptiveMemory
-from tuffy.personality import Personality, WakeMatch
+from tuffy.personality import Personality, WakeMatch, is_conversation_end
 from tuffy.tools.com_utils import windows_com_context
 from tuffy.tools.sticky_notes_store import StickyNoteStore
 from tuffy.tools.timers import TimerManager
@@ -29,6 +29,9 @@ from tuffy.voice.stt import VoiceListener
 from tuffy.voice.tts import SpeechEngine
 
 logger = logging.getLogger(__name__)
+
+
+MAX_FOLLOW_UP_TURNS = 4
 
 
 def _to_pynput_hotkey(hotkey: str) -> str:
@@ -52,16 +55,16 @@ def _to_pynput_hotkey(hotkey: str) -> str:
 
 
 class TuffyController(QObject):
-    """Connects all Tuffy subsystems safely with true barge-in cancellation & Windows COM safety."""
+    """Connects all Tuffy subsystems safely with persistent multi-turn conversations, automatic follow-up listening, and barge-in."""
 
     # Cross-thread signals (delivered strictly on the Qt GUI thread)
     sig_show_overlay = pyqtSignal()
     sig_hide_overlay = pyqtSignal()
     sig_state = pyqtSignal(int, object, str)  # turn_id, WaveState, status_text
     sig_audio_level = pyqtSignal(float)
-    sig_transcript = pyqtSignal(int, str)  # turn_id, transcript
-    sig_response = pyqtSignal(int, str, list)  # turn_id, text, badges
-    sig_clear_turn = pyqtSignal(int)  # turn_id
+    sig_user_msg = pyqtSignal(int, str)  # turn_id, user_text
+    sig_tuffy_msg = pyqtSignal(int, str, list)  # turn_id, assistant_text, badges
+    sig_wake_notice = pyqtSignal(int, str)  # turn_id, greeting (non-destructive!)
     sig_auto_hide = pyqtSignal(int)  # turn_id
     sig_summon_voice = pyqtSignal(str)  # optional chained command
     sig_timer_done = pyqtSignal(str)  # timer label
@@ -110,7 +113,6 @@ class TuffyController(QObject):
             on_error=lambda err: logger.warning("VoiceListener: %s", err),
         )
 
-        # Turn-generation barge-in state (allows calling "Tuffy"/"Taffy" while thinking!)
         self._turn_lock = threading.Lock()
         self._turn_id: int = 0
         self._active_cancel: threading.Event | None = None
@@ -124,9 +126,9 @@ class TuffyController(QObject):
         self.sig_hide_overlay.connect(self._hide_all_siri_ui)
         self.sig_state.connect(self._apply_state)
         self.sig_audio_level.connect(self.overlay.set_audio_level)
-        self.sig_transcript.connect(self._apply_transcript)
-        self.sig_response.connect(self._apply_response)
-        self.sig_clear_turn.connect(self._apply_clear_turn)
+        self.sig_user_msg.connect(self._apply_user_msg)
+        self.sig_tuffy_msg.connect(self._apply_tuffy_msg)
+        self.sig_wake_notice.connect(self._apply_wake_notice)
         self.sig_auto_hide.connect(self._apply_auto_hide)
         self.sig_summon_voice.connect(self._handle_summon_on_main)
         self.sig_timer_done.connect(self._announce_timer_done)
@@ -136,6 +138,7 @@ class TuffyController(QObject):
         self.overlay.mic_clicked.connect(lambda: self.summon_interactive(speak_greeting=False))
         self.overlay.vision_clicked.connect(self.trigger_screen_review)
         self.overlay.memory_clicked.connect(self.open_memory_dialog)
+        self.overlay.new_chat_clicked.connect(self.start_new_conversation)
         self.overlay.text_submitted.connect(self.handle_text_command)
         self.overlay.settings_clicked.connect(self.open_settings)
         self.overlay.dismissed.connect(self._on_overlay_dismissed)
@@ -143,6 +146,7 @@ class TuffyController(QObject):
         # System tray actions
         self.tray.summon_requested.connect(lambda: self.summon_interactive(speak_greeting=True))
         self.tray.vision_requested.connect(self.trigger_screen_review)
+        self.tray.new_chat_requested.connect(self.start_new_conversation)
         self.tray.memory_requested.connect(self.open_memory_dialog)
         self.tray.new_sticky_requested.connect(self._create_blank_sticky)
         self.tray.toggle_stickies_requested.connect(self.sticky_manager.toggle_all)
@@ -179,21 +183,27 @@ class TuffyController(QObject):
         self.overlay.set_state(state, status_text)
         self.edge_glow.set_active_state(state, enabled=self.config.edge_glow_enabled)
 
-    def _apply_transcript(self, turn_id: int, text: str) -> None:
+    def _apply_user_msg(self, turn_id: int, text: str) -> None:
         if not self._is_current_turn(turn_id):
             return
-        self.overlay.set_transcript(text)
+        self.overlay.append_user_message(text)
 
-    def _apply_response(self, turn_id: int, text: str, badges: list[str]) -> None:
+    def _apply_tuffy_msg(self, turn_id: int, text: str, badges: list[str]) -> None:
         if turn_id != 0 and not self._is_current_turn(turn_id):
             return
-        self.overlay.set_badges(badges)
-        self.overlay.set_response(text)
+        if badges:
+            self.overlay.set_badges(badges)
+        self.overlay.append_assistant_message(text)
 
-    def _apply_clear_turn(self, turn_id: int) -> None:
+    def _apply_wake_notice(self, turn_id: int, greeting: str) -> None:
+        """Show wake greeting WITHOUT erasing any ongoing conversation on screen."""
         if not self._is_current_turn(turn_id):
             return
-        self.overlay.clear_turn()
+        if self.overlay.has_messages:
+            # Keep the user's previous conversation & Tuffy's pending question visible!
+            self.overlay.set_transcript(f"Tuffy: {greeting}")
+        else:
+            self.overlay.set_response(greeting)
 
     def _apply_auto_hide(self, turn_id: int) -> None:
         if not self._is_current_turn(turn_id):
@@ -234,7 +244,6 @@ class TuffyController(QObject):
 
     # --- Lifecycle ---
     def start(self) -> None:
-        """Start system tray, restore sticky notes, register hotkey, and start wake listener."""
         self.tray.show()
         self.sticky_manager.restore_all()
         self._start_hotkey_listener()
@@ -258,19 +267,28 @@ class TuffyController(QObject):
                 f"Ready — say '{self.config.wake_word.title()}' or press {self.config.hotkey}{mem_note}",
             )
             self.overlay.set_response(
-                "Tuffy is active! Call out 'Tuffy' anytime — even while I'm thinking — to run "
-                "simple or multi-step commands, place sticky notes, or review your screen."
+                "Tuffy is active! Call out 'Tuffy' anytime. When I ask you a follow-up question, "
+                "you can answer right away — and calling 'Tuffy' again continues our conversation without resetting."
             )
             self.overlay.schedule_auto_hide(6.5)
 
     def shutdown(self) -> None:
-        """Cleanly stop all background threads, timers, and exit."""
         self._begin_new_turn()
         self.timers.cancel_all()
         self.voice_listener.stop()
         self._stop_hotkey_listener()
         self.edge_glow.force_hide()
         self.app.quit()
+
+    def start_new_conversation(self) -> None:
+        """Explicitly reset the conversation thread (only when the user clicks 'New')."""
+        self._begin_new_turn()
+        self.brain.clear_history()
+        self.overlay.reset_conversation()
+        self.overlay.show_overlay()
+        self.overlay.set_state(WaveState.IDLE, "Started a fresh conversation")
+        if self.config.wake_word_enabled:
+            self.voice_listener.resume()
 
     def _start_hotkey_listener(self) -> None:
         self._stop_hotkey_listener()
@@ -296,9 +314,8 @@ class TuffyController(QObject):
                 pass
             self._hotkey_listener = None
 
-    # --- Wake Word, Barge-In & Command Flow ---
+    # --- Wake Word, Barge-In, Multi-Turn Continuity & Automatic Follow-Up ---
     def _on_wake_word(self, match: WakeMatch) -> None:
-        """Invoked from background wake thread when the user calls out 'Tuffy' / 'Taffy'."""
         self.sig_summon_voice.emit(match.trailing_command)
 
     def _handle_summon_on_main(self, chained_command: str) -> None:
@@ -308,20 +325,19 @@ class TuffyController(QObject):
             self.summon_interactive(speak_greeting=True)
 
     def summon_interactive(self, speak_greeting: bool = True) -> None:
-        """Interrupt any current thinking/speaking turn, pop up Siri-style wave, greet, and listen."""
+        """Wake Tuffy, keep existing conversation intact, greet naturally, and listen."""
         turn_id, cancel_ev = self._begin_new_turn()
         self.voice_listener.pause()
 
         def _worker() -> None:
             with windows_com_context():
                 try:
-                    self.sig_clear_turn.emit(turn_id)
                     self.sig_show_overlay.emit()
 
                     if speak_greeting:
                         greeting = self.personality.pick_wake_response()
-                        self.sig_state.emit(turn_id, WaveState.SPEAKING, "Tuffy")
-                        self.sig_response.emit(turn_id, greeting, [])
+                        self.sig_state.emit(turn_id, WaveState.SPEAKING, greeting)
+                        self.sig_wake_notice.emit(turn_id, greeting)
                         self.tts.speak(greeting)
                         if cancel_ev.is_set():
                             return
@@ -338,13 +354,11 @@ class TuffyController(QObject):
                         return
 
                     if not transcript:
-                        self.sig_state.emit(turn_id, WaveState.IDLE, "Ready")
-                        if err:
-                            self.sig_response.emit(turn_id, err, [])
+                        self.sig_state.emit(turn_id, WaveState.IDLE, err or "Ready")
                         self.sig_auto_hide.emit(turn_id)
                         return
 
-                    self._process_command_sync(turn_id, cancel_ev, transcript, force_vision=False)
+                    self._run_conversation_chain(turn_id, cancel_ev, transcript, force_vision=False)
                 finally:
                     if self.config.wake_word_enabled and self._is_current_turn(turn_id):
                         self.voice_listener.resume()
@@ -352,7 +366,7 @@ class TuffyController(QObject):
         threading.Thread(target=_worker, name=f"TuffyVoiceTurn-{turn_id}", daemon=True).start()
 
     def handle_text_command(self, text: str, force_vision: bool = False) -> None:
-        """Process a typed or chained voice command, interrupting any older turn cleanly."""
+        """Process a typed or chained voice command inside the ongoing conversation (never resets)."""
         cleaned = text.strip()
         if not cleaned:
             return
@@ -361,9 +375,8 @@ class TuffyController(QObject):
         def _worker() -> None:
             with windows_com_context():
                 try:
-                    self.sig_clear_turn.emit(turn_id)
                     self.sig_show_overlay.emit()
-                    self._process_command_sync(turn_id, cancel_ev, cleaned, force_vision=force_vision)
+                    self._run_conversation_chain(turn_id, cancel_ev, cleaned, force_vision=force_vision)
                 finally:
                     if self.config.wake_word_enabled and self._is_current_turn(turn_id):
                         self.voice_listener.resume()
@@ -371,7 +384,6 @@ class TuffyController(QObject):
         threading.Thread(target=_worker, name=f"TuffyTextTurn-{turn_id}", daemon=True).start()
 
     def trigger_screen_review(self) -> None:
-        """One-click screen commentary: inspect the active tab/assignment/PPT and give feedback."""
         self.handle_text_command(
             "Look at what I'm currently working on on my screen. If it's an assignment or code, "
             "check whether it looks correct and point out any mistakes. If it's a PowerPoint slide "
@@ -379,58 +391,105 @@ class TuffyController(QObject):
             force_vision=True,
         )
 
-    def _process_command_sync(
+    def _run_conversation_chain(
         self,
         turn_id: int,
         cancel_ev: threading.Event,
-        command_text: str,
+        initial_text: str,
         force_vision: bool = False,
     ) -> None:
-        self.sig_transcript.emit(turn_id, command_text)
-        self.sig_state.emit(turn_id, WaveState.THINKING, "Thinking...")
+        """Run a user command and automatically stay listening whenever Tuffy asks a follow-up question."""
+        current_text = initial_text
+        current_force_vision = force_vision
 
-        # Keep wake-word listener ACTIVE while Tuffy is thinking so calling out
-        # "Tuffy" / "Taffy" mid-thought immediately interrupts and responds back!
-        if self.config.wake_word_enabled:
-            self.voice_listener.resume()
-
-        def _on_status(status: str) -> None:
+        for follow_step in range(MAX_FOLLOW_UP_TURNS + 1):
             if cancel_ev.is_set():
                 return
-            if "screen" in status.lower():
-                self.sig_state.emit(turn_id, WaveState.VISION, status)
-            else:
-                self.sig_state.emit(turn_id, WaveState.THINKING, status)
 
-        reply = self.brain.ask(
-            command_text,
-            force_vision=force_vision,
-            before_capture=self._before_screen_capture,
-            after_capture=self._after_screen_capture,
-            on_status=_on_status,
-            cancel_event=cancel_ev,
-        )
+            self.sig_user_msg.emit(turn_id, current_text)
+            self.sig_state.emit(turn_id, WaveState.THINKING, "Thinking...")
 
-        if reply.cancelled or cancel_ev.is_set():
-            return
-
-        self.sig_response.emit(turn_id, reply.text, reply.badges)
-
-        if self.config.tts_enabled and reply.text:
-            # Pause wake listener briefly while speaking so Tuffy doesn't trigger on its own voice
-            self.voice_listener.pause()
-            self.sig_state.emit(turn_id, WaveState.SPEAKING, "Speaking...")
-            self.tts.speak(reply.text)
-            if cancel_ev.is_set():
-                return
+            # Keep wake-word listener ACTIVE while Tuffy is thinking so calling "Tuffy" / "Taffy"
+            # interrupts immediately!
             if self.config.wake_word_enabled:
                 self.voice_listener.resume()
 
-        self.sig_state.emit(turn_id, WaveState.IDLE, f"Say '{self.config.wake_word.title()}' anytime")
-        self.sig_auto_hide.emit(turn_id)
+            def _on_status(status: str) -> None:
+                if cancel_ev.is_set():
+                    return
+                if "screen" in status.lower():
+                    self.sig_state.emit(turn_id, WaveState.VISION, status)
+                else:
+                    self.sig_state.emit(turn_id, WaveState.THINKING, status)
+
+            reply = self.brain.ask(
+                current_text,
+                force_vision=current_force_vision,
+                before_capture=self._before_screen_capture,
+                after_capture=self._after_screen_capture,
+                on_status=_on_status,
+                cancel_event=cancel_ev,
+            )
+
+            if reply.cancelled or cancel_ev.is_set():
+                return
+
+            self.sig_tuffy_msg.emit(turn_id, reply.text, reply.badges)
+
+            if self.config.tts_enabled and reply.text:
+                self.voice_listener.pause()
+                self.sig_state.emit(turn_id, WaveState.SPEAKING, "Speaking...")
+                self.tts.speak(reply.text)
+                if cancel_ev.is_set():
+                    return
+
+            # If Tuffy asked a follow-up question ("Do you want me to open this?"), automatically
+            # listen for the user's answer right away — just like Siri!
+            if (
+                reply.expects_reply
+                and follow_step < MAX_FOLLOW_UP_TURNS
+                and self.voice_listener.is_available
+                and not cancel_ev.is_set()
+            ):
+                self.voice_listener.pause()
+                self.sig_state.emit(turn_id, WaveState.LISTENING, "Listening for your reply...")
+                self.audio_monitor.start()
+                try:
+                    follow_up, _err = self.voice_listener.listen_for_command()
+                finally:
+                    self.audio_monitor.stop()
+
+                if cancel_ev.is_set():
+                    return
+
+                if not follow_up:
+                    # User stayed silent — leave Tuffy's question cleanly on screen and wait
+                    break
+
+                if is_conversation_end(follow_up):
+                    self.sig_user_msg.emit(turn_id, follow_up)
+                    self.sig_tuffy_msg.emit(turn_id, "Okay, let me know if you need anything else!", [])
+                    if self.config.tts_enabled:
+                        self.sig_state.emit(turn_id, WaveState.SPEAKING, "Speaking...")
+                        self.tts.speak("Okay, let me know if you need anything else!")
+                    break
+
+                # Strip accidental leading "Tuffy" if user said "Tuffy, yes open it" during follow-up
+                wake_m = self.voice_listener.detector.match(follow_up)
+                if wake_m.triggered and wake_m.trailing_command:
+                    follow_up = wake_m.trailing_command
+
+                current_text = follow_up
+                current_force_vision = False
+                continue
+
+            break
+
+        if not cancel_ev.is_set():
+            self.sig_state.emit(turn_id, WaveState.IDLE, f"Say '{self.config.wake_word.title()}' anytime")
+            self.sig_auto_hide.emit(turn_id)
 
     def _announce_timer_done(self, label: str) -> None:
-        """Pop up Tuffy and speak aloud when a countdown timer finishes."""
         turn_id, cancel_ev = self._begin_new_turn()
         msg = f"Time's up! Your '{label}' timer has finished."
 
@@ -438,10 +497,9 @@ class TuffyController(QObject):
             with windows_com_context():
                 self.voice_listener.pause()
                 try:
-                    self.sig_clear_turn.emit(turn_id)
                     self.sig_show_overlay.emit()
                     self.sig_state.emit(turn_id, WaveState.SPEAKING, "Timer finished!")
-                    self.sig_response.emit(turn_id, msg, [f"Timer Done: {label}"])
+                    self.sig_tuffy_msg.emit(turn_id, msg, [f"Timer Done: {label}"])
                     self.tts.speak(msg)
                     if not cancel_ev.is_set():
                         self.sig_state.emit(turn_id, WaveState.IDLE, "Ready")

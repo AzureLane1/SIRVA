@@ -51,6 +51,7 @@ class TuffyTray(QObject):
 
     summon_requested = pyqtSignal()
     vision_requested = pyqtSignal()
+    new_chat_requested = pyqtSignal()
     memory_requested = pyqtSignal()
     new_sticky_requested = pyqtSignal()
     toggle_stickies_requested = pyqtSignal()
@@ -73,6 +74,10 @@ class TuffyTray(QObject):
         act_vision = QAction("Check My Screen", menu)
         act_vision.triggered.connect(self.vision_requested.emit)
         menu.addAction(act_vision)
+
+        act_new_chat = QAction("New Conversation (Reset Chat)", menu)
+        act_new_chat.triggered.connect(self.new_chat_requested.emit)
+        menu.addAction(act_new_chat)
 
         act_memory = QAction("Memory & Learned History...", menu)
         act_memory.triggered.connect(self.memory_requested.emit)

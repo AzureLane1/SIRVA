@@ -1,6 +1,8 @@
-"""Siri-style floating translucent pop-up overlay with animated liquid-light rim & sound wave."""
+"""Siri-style floating translucent pop-up overlay with persistent multi-turn thread & sound wave."""
 
 from __future__ import annotations
+
+import html
 
 from PyQt6.QtCore import QEasingCurve, QPoint, QPropertyAnimation, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QConicalGradient, QPainter, QPainterPath, QPen
@@ -31,13 +33,14 @@ from tuffy.ui.waveform import SoundWaveWidget, WaveState
 class TuffyOverlay(QWidget):
     """Always-on-top Siri-inspired floating sound-wave capsule for Windows.
 
-    Features a sleek Apple-Intelligence-style rotating iridescent border, minimal
-    hover-reveal micro-controls, smooth bottom-anchored expansion, and live sound wave.
+    Preserves the active multi-turn conversation thread across wake-ups so calling
+    'Tuffy' again never wipes Tuffy's previous question or context.
     """
 
     mic_clicked = pyqtSignal()
     vision_clicked = pyqtSignal()
     memory_clicked = pyqtSignal()
+    new_chat_clicked = pyqtSignal()
     text_submitted = pyqtSignal(str)
     settings_clicked = pyqtSignal()
     dismissed = pyqtSignal()
@@ -49,6 +52,7 @@ class TuffyOverlay(QWidget):
         self._user_moved = False
         self._border_angle: float = 0.0
         self._hovered: bool = False
+        self._messages: list[tuple[str, str]] = []  # (role: 'user'|'tuffy', text)
 
         self.setWindowTitle("Tuffy")
         self.setWindowFlags(
@@ -57,7 +61,7 @@ class TuffyOverlay(QWidget):
             | Qt.WindowType.Tool
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.setFixedWidth(490)
+        self.setFixedWidth(500)
 
         self._fade_anim = QPropertyAnimation(self, b"windowOpacity")
         self._fade_anim.setDuration(180)
@@ -67,7 +71,6 @@ class TuffyOverlay(QWidget):
         self._auto_hide_timer.setSingleShot(True)
         self._auto_hide_timer.timeout.connect(self._on_auto_hide_timeout)
 
-        # Rotating Siri liquid-light rim animation
         self._rim_timer = QTimer(self)
         self._rim_timer.setInterval(24)
         self._rim_timer.timeout.connect(self._tick_rim)
@@ -81,17 +84,7 @@ class TuffyOverlay(QWidget):
         root.setContentsMargins(20, 14, 20, 16)
         root.setSpacing(9)
 
-        # --- Siri-style Response Card ABOVE the sound-wave capsule (like iOS Siri) ---
-        self._transcript_label = QLabel("")
-        self._transcript_label.setWordWrap(True)
-        self._transcript_label.setStyleSheet(
-            f"color: {ACCENT_CYAN}; font-family: {FONT_FAMILY}; font-size: 12.5px; "
-            f"font-style: italic; background: transparent; padding: 0px 4px;"
-        )
-        self._transcript_label.hide()
-        root.addWidget(self._transcript_label)
-
-        # Action badges row (e.g., Brightness -> 60%, Learned Routine, Viewed: PitchDeck.pptx)
+        # --- Action badges row (e.g., Brightness -> 60%, Learned Routine, Viewed: PitchDeck.pptx) ---
         self._badges_container = QWidget(self)
         self._badges_container.setStyleSheet("background: transparent;")
         self._badges_layout = QHBoxLayout(self._badges_container)
@@ -101,11 +94,11 @@ class TuffyOverlay(QWidget):
         self._badges_container.hide()
         root.addWidget(self._badges_container)
 
-        # Scrollable Siri answer card
+        # --- Scrollable Multi-Turn Siri Conversation Thread ---
         self._response_scroll = QScrollArea(self)
         self._response_scroll.setWidgetResizable(True)
         self._response_scroll.setFrameShape(QScrollArea.Shape.NoFrame)
-        self._response_scroll.setMaximumHeight(230)
+        self._response_scroll.setMaximumHeight(260)
         self._response_scroll.setStyleSheet(
             "QScrollArea { background: rgba(255, 255, 255, 11); border-radius: 14px; }"
             "QScrollBar:vertical { width: 6px; background: transparent; }"
@@ -113,6 +106,7 @@ class TuffyOverlay(QWidget):
         )
         self._response_label = QLabel("")
         self._response_label.setWordWrap(True)
+        self._response_label.setTextFormat(Qt.TextFormat.RichText)
         self._response_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self._response_label.setStyleSheet(
             f"color: {TEXT_PRIMARY}; font-family: {FONT_FAMILY}; font-size: 13.5px; "
@@ -122,13 +116,23 @@ class TuffyOverlay(QWidget):
         self._response_scroll.hide()
         root.addWidget(self._response_scroll)
 
+        # --- Live current utterance caption (optional subtle preview above wave) ---
+        self._transcript_label = QLabel("")
+        self._transcript_label.setWordWrap(True)
+        self._transcript_label.setStyleSheet(
+            f"color: {ACCENT_CYAN}; font-family: {FONT_FAMILY}; font-size: 12px; "
+            f"font-style: italic; background: transparent; padding: 0px 4px;"
+        )
+        self._transcript_label.hide()
+        root.addWidget(self._transcript_label)
+
         # --- Centerpiece: 60 FPS Animated Sound Recording Wave ---
         self.waveform = SoundWaveWidget(self)
         root.addWidget(self.waveform)
 
         # --- Compact Bottom Siri Status & Subtle Action Strip ---
         footer = QHBoxLayout()
-        footer.setSpacing(6)
+        footer.setSpacing(5)
 
         self._dot = QLabel("●")
         self._dot.setStyleSheet(f"color: {ACCENT_CYAN}; font-size: 10px; background: transparent;")
@@ -153,9 +157,9 @@ class TuffyOverlay(QWidget):
             "  color: #CBD5E1;"
             "  border: 1px solid rgba(255, 255, 255, 22);"
             "  border-radius: 12px;"
-            "  font-size: 11.5px;"
+            "  font-size: 11px;"
             "  font-weight: 600;"
-            "  padding: 0px 8px;"
+            "  padding: 0px 7px;"
             "  min-height: 24px;"
             "}"
             "QPushButton:hover {"
@@ -166,7 +170,7 @@ class TuffyOverlay(QWidget):
         )
 
         self._mic_btn = QPushButton("Mic")
-        self._mic_btn.setToolTip("Listen / Interrupt now")
+        self._mic_btn.setToolTip("Listen / Reply now")
         self._mic_btn.setStyleSheet(btn_style)
         self._mic_btn.clicked.connect(self.mic_clicked.emit)
         footer.addWidget(self._mic_btn)
@@ -178,7 +182,7 @@ class TuffyOverlay(QWidget):
         footer.addWidget(self._vision_btn)
 
         self._type_btn = QPushButton("Type")
-        self._type_btn.setToolTip("Type to Siri-style Tuffy")
+        self._type_btn.setToolTip("Type to Tuffy")
         self._type_btn.setStyleSheet(btn_style)
         self._type_btn.clicked.connect(self._toggle_input_row)
         footer.addWidget(self._type_btn)
@@ -189,23 +193,29 @@ class TuffyOverlay(QWidget):
         self._mem_btn.clicked.connect(self.memory_clicked.emit)
         footer.addWidget(self._mem_btn)
 
+        self._new_btn = QPushButton("New")
+        self._new_btn.setToolTip("Start a fresh conversation")
+        self._new_btn.setStyleSheet(btn_style)
+        self._new_btn.clicked.connect(self.new_chat_clicked.emit)
+        footer.addWidget(self._new_btn)
+
         self._settings_btn = QPushButton("⚙")
         self._settings_btn.setToolTip("Tuffy Settings")
-        self._settings_btn.setFixedWidth(26)
+        self._settings_btn.setFixedWidth(25)
         self._settings_btn.setStyleSheet(btn_style)
         self._settings_btn.clicked.connect(self.settings_clicked.emit)
         footer.addWidget(self._settings_btn)
 
         self._close_btn = QPushButton("✕")
-        self._close_btn.setToolTip("Dismiss Tuffy (Esc)")
-        self._close_btn.setFixedWidth(26)
+        self._close_btn.setToolTip("Hide Tuffy (keeps conversation)")
+        self._close_btn.setFixedWidth(25)
         self._close_btn.setStyleSheet(btn_style)
         self._close_btn.clicked.connect(self.hide_overlay)
         footer.addWidget(self._close_btn)
 
         root.addLayout(footer)
 
-        # --- Collapsible Type-to-Tuffy Bar (like iOS Type to Siri) ---
+        # --- Collapsible Type-to-Tuffy Bar ---
         self._input_row = QWidget(self)
         self._input_row.setStyleSheet("background: transparent;")
         in_layout = QHBoxLayout(self._input_row)
@@ -213,7 +223,7 @@ class TuffyOverlay(QWidget):
         in_layout.setSpacing(8)
 
         self._input_edit = QLineEdit(self._input_row)
-        self._input_edit.setPlaceholderText("Ask Tuffy anything — even complex multi-step commands...")
+        self._input_edit.setPlaceholderText("Reply or ask Tuffy anything...")
         self._input_edit.setStyleSheet(
             f"QLineEdit {{ background: rgba(255, 255, 255, 18); color: {TEXT_PRIMARY}; "
             f"border: 1px solid rgba(129, 140, 248, 95); border-radius: 12px; "
@@ -253,7 +263,6 @@ class TuffyOverlay(QWidget):
         return cx, cy
 
     def position_default(self) -> None:
-        """Position the floating sound-wave pill cleanly at bottom-center above the Windows taskbar."""
         screen = QApplication.primaryScreen()
         if screen is None:
             return
@@ -264,7 +273,6 @@ class TuffyOverlay(QWidget):
         self.move(*self._clamp_to_screen(x, y))
 
     def _keep_anchored(self) -> None:
-        """Keep the bottom edge smoothly anchored as the Siri response card expands above the wave."""
         old_bottom = self.y() + self.height()
         old_x = self.x()
         self.adjustSize()
@@ -309,7 +317,69 @@ class TuffyOverlay(QWidget):
         if self.waveform.state == WaveState.IDLE:
             self.hide()
 
-    # --- State & Content Updates ---
+    # --- Multi-Turn Conversation Feed ---
+    @property
+    def has_messages(self) -> bool:
+        return bool(self._messages)
+
+    def _render_messages(self) -> None:
+        if not self._messages:
+            self._response_scroll.hide()
+            self._keep_anchored()
+            return
+
+        blocks: list[str] = []
+        for role, text in self._messages[-10:]:
+            escaped = html.escape(text).replace("\n", "<br/>")
+            if role == "user":
+                blocks.append(
+                    f"<div style='margin-bottom:6px; color:{ACCENT_CYAN}; font-size:12.5px;'>"
+                    f"<b>You:</b> <i>“{escaped}”</i></div>"
+                )
+            else:
+                blocks.append(
+                    f"<div style='margin-bottom:8px; color:{TEXT_PRIMARY}; font-size:13.5px;'>"
+                    f"<b style='color:{ACCENT_INDIGO};'>Tuffy:</b> {escaped}</div>"
+                )
+
+        self._response_label.setText("".join(blocks))
+        self._response_scroll.show()
+        doc_height = self._response_label.sizeHint().height() + 18
+        self._response_scroll.setFixedHeight(max(58, min(260, doc_height)))
+        self._keep_anchored()
+
+        # Scroll smoothly to the newest message at the bottom
+        QTimer.singleShot(
+            0,
+            lambda: self._response_scroll.verticalScrollBar().setValue(
+                self._response_scroll.verticalScrollBar().maximum()
+            ),
+        )
+
+    def append_user_message(self, text: str) -> None:
+        cleaned = text.strip()
+        if not cleaned:
+            return
+        self._messages.append(("user", cleaned))
+        self._transcript_label.hide()
+        self._render_messages()
+
+    def append_assistant_message(self, text: str) -> None:
+        cleaned = text.strip()
+        if not cleaned:
+            return
+        self._messages.append(("tuffy", cleaned))
+        self._render_messages()
+
+    def reset_conversation(self) -> None:
+        """Explicitly start a brand-new conversation thread."""
+        self._messages.clear()
+        self._transcript_label.hide()
+        self.set_badges([])
+        self._response_scroll.hide()
+        self._keep_anchored()
+
+    # --- State & Backwards-Compatible Content Updates ---
     def set_state(self, state: WaveState, status_text: str) -> None:
         self.waveform.set_state(state)
         self._status_label.setText(status_text)
@@ -361,20 +431,16 @@ class TuffyOverlay(QWidget):
         self._keep_anchored()
 
     def set_response(self, text: str) -> None:
+        """Display a standalone response (used for startup/status messages when thread is empty)."""
         cleaned = text.strip()
         if cleaned:
-            self._response_label.setText(cleaned)
-            self._response_scroll.show()
-            doc_height = self._response_label.sizeHint().height() + 12
-            self._response_scroll.setFixedHeight(max(50, min(230, doc_height)))
+            self._messages = [("tuffy", cleaned)]
+            self._render_messages()
         else:
-            self._response_scroll.hide()
-        self._keep_anchored()
+            self.reset_conversation()
 
     def clear_turn(self) -> None:
-        self.set_transcript("")
-        self.set_badges([])
-        self.set_response("")
+        self.reset_conversation()
 
     def show_text_input(self) -> None:
         self._input_row.show()
@@ -405,11 +471,9 @@ class TuffyOverlay(QWidget):
         path = QPainterPath()
         path.addRoundedRect(float(rect.x()), float(rect.y()), float(rect.width()), float(rect.height()), 26.0, 26.0)
 
-        # Frosted obsidian glass fill
         r, g, b, a = OVERLAY_BG_RGBA
         painter.fillPath(path, QColor(r, g, b, a))
 
-        # Living rotating conic iridescent rim (brightens when listening/thinking/speaking)
         cx, cy = self.width() / 2.0, self.height() / 2.0
         rim = QConicalGradient(cx, cy, self._border_angle)
         is_active = self.waveform.state != WaveState.IDLE
@@ -425,7 +489,6 @@ class TuffyOverlay(QWidget):
             col.setAlpha(alpha)
             rim.setColorAt(i / float(n), col)
 
-        # Subtle outer halo
         if is_active:
             halo_pen = QPen(rim, 4.5)
             painter.setOpacity(0.24)
