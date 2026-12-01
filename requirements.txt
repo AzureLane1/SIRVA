@@ -1,0 +1,35 @@
+# Core AI & Configuration
+google-genai>=1.0.0
+python-dotenv>=1.0.0
+
+# Floating Siri-like Sound Wave UI & Sticky Notes
+PyQt6>=6.7.0
+
+# Screen Vision & Active Window Context
+mss>=9.0.1
+Pillow>=10.0.0
+pygetwindow>=0.0.9; sys_platform == "win32"
+
+# Voice: Wake Word, Speech-to-Text, Live Mic Waveform & Neural Text-to-Speech
+SpeechRecognition>=3.10.4
+PyAudio>=0.2.14; sys_platform == "win32"
+sounddevice>=0.4.7
+numpy>=1.26.0
+edge-tts>=6.1.12
+pygame>=2.6.0
+pyttsx3>=2.90
+
+# Windows System Control (Brightness, Volume, Battery, Hotkeys)
+screen-brightness-control>=0.23.0
+pycaw>=20240210; sys_platform == "win32"
+comtypes>=1.4.0; sys_platform == "win32"
+psutil>=6.0.0
+pynput>=1.7.7
+
+# Document Readers (for reading Word, PowerPoint, and PDF files on your laptop)
+pypdf>=4.0.0
+python-docx>=1.1.0
+python-pptx>=1.0.0
+
+# Dev / Testing
+pytest>=8.0.0

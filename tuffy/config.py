@@ -1,0 +1,108 @@
+"""Configuration management for Tuffy.
+
+Loads defaults, persistent user settings from ``~/.tuffy/config.json``, and
+environment overrides from ``.env`` or OS environment variables.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any
+
+try:
+    from dotenv import load_dotenv
+except ImportError:  # pragma: no cover
+    load_dotenv = None
+
+
+APP_DATA_DIR = Path.home() / ".tuffy"
+CONFIG_FILE = APP_DATA_DIR / "config.json"
+STICKY_NOTES_FILE = APP_DATA_DIR / "sticky_notes.json"
+
+
+@dataclass
+class TuffyConfig:
+    """User-configurable settings for Tuffy."""
+
+    gemini_api_key: str = ""
+    model: str = "gemini-2.5-flash"
+    wake_word: str = "tuffy"
+    wake_word_enabled: bool = True
+    hotkey: str = "ctrl+space"
+    tts_enabled: bool = True
+    tts_voice: str = "en-US-AriaNeural"
+    tts_rate: str = "+4%"
+    auto_hide_seconds: float = 10.0
+    overlay_position: str = "bottom-center"  # bottom-center | top-center | custom
+    overlay_x: int | None = None
+    overlay_y: int | None = None
+    mic_device_index: int | None = None
+    energy_threshold: int = 300
+    ambient_noise_duration: float = 0.6
+    listen_timeout: float = 7.0
+    phrase_time_limit: float = 18.0
+    wake_responses: list[str] = field(
+        default_factory=lambda: [
+            "Yes, what can I do for you today?",
+            "Uh huh?",
+            "Yes?",
+            "I'm here! What's up?",
+            "Listening! What do you need?",
+            "Yep, go ahead!",
+            "Right here, how can I help?",
+        ]
+    )
+
+    @classmethod
+    def load(cls, config_path: Path | None = None, env_path: Path | None = None) -> "TuffyConfig":
+        """Load configuration from JSON file and environment variables."""
+        if load_dotenv is not None:
+            if env_path is not None:
+                load_dotenv(dotenv_path=env_path, override=False)
+            else:
+                load_dotenv(override=False)
+
+        path = config_path or CONFIG_FILE
+        data: dict[str, Any] = {}
+        if path.exists():
+            try:
+                raw = json.loads(path.read_text(encoding="utf-8"))
+                if isinstance(raw, dict):
+                    data.update(raw)
+            except (OSError, json.JSONDecodeError):
+                pass
+
+        valid_fields = set(cls.__dataclass_fields__.keys())
+        filtered = {k: v for k, v in data.items() if k in valid_fields}
+        cfg = cls(**filtered)
+
+        # Environment variables override empty or explicitly configured fields
+        env_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
+        if env_key and env_key != "your_gemini_api_key_here" and not cfg.gemini_api_key:
+            cfg.gemini_api_key = env_key.strip()
+
+        if os.getenv("TUFFY_MODEL"):
+            cfg.model = os.environ["TUFFY_MODEL"].strip()
+        if os.getenv("TUFFY_VOICE"):
+            cfg.tts_voice = os.environ["TUFFY_VOICE"].strip()
+        if os.getenv("TUFFY_HOTKEY"):
+            cfg.hotkey = os.environ["TUFFY_HOTKEY"].strip().lower()
+
+        return cfg
+
+    def save(self, config_path: Path | None = None) -> Path:
+        """Persist configuration to disk."""
+        path = config_path or CONFIG_FILE
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            json.dumps(asdict(self), indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        return path
+
+    @property
+    def has_api_key(self) -> bool:
+        return bool(self.gemini_api_key and self.gemini_api_key != "your_gemini_api_key_here")

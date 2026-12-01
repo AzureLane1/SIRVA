@@ -1,0 +1,135 @@
+"""Settings dialog for configuring Tuffy's Gemini API key, voice, wake word, and hotkey."""
+
+from __future__ import annotations
+
+from PyQt6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QDoubleSpinBox,
+    QFormLayout,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from tuffy.config import TuffyConfig
+from tuffy.ui.theme import SETTINGS_STYLESHEET
+
+
+GEMINI_MODELS: tuple[str, ...] = (
+    "gemini-2.5-flash",
+    "gemini-2.5-pro",
+    "gemini-2.0-flash",
+)
+
+EDGE_VOICES: tuple[tuple[str, str], ...] = (
+    ("Aria — US Natural (Recommended)", "en-US-AriaNeural"),
+    ("Jenny — US Friendly", "en-US-JennyNeural"),
+    ("Guy — US Warm Male", "en-US-GuyNeural"),
+    ("Sonia — UK Natural", "en-GB-SoniaNeural"),
+    ("Natasha — AU Friendly", "en-AU-NatashaNeural"),
+)
+
+
+class SettingsDialog(QDialog):
+    """GUI dialog allowing users to configure Tuffy without editing files manually."""
+
+    def __init__(self, config: TuffyConfig, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._config = config
+        self.setWindowTitle("Tuffy Settings")
+        self.setMinimumWidth(460)
+        self.setStyleSheet(SETTINGS_STYLESHEET)
+        self._build_ui()
+
+    def _build_ui(self) -> None:
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(22, 20, 22, 20)
+        layout.setSpacing(14)
+
+        heading = QLabel("Tuffy Settings")
+        heading.setObjectName("heading")
+        layout.addWidget(heading)
+
+        hint = QLabel("Get a free Gemini API key at aistudio.google.com/apikey")
+        hint.setObjectName("hint")
+        layout.addWidget(hint)
+
+        form = QFormLayout()
+        form.setSpacing(10)
+
+        self._api_key = QLineEdit(self._config.gemini_api_key)
+        self._api_key.setEchoMode(QLineEdit.EchoMode.Password)
+        self._api_key.setPlaceholderText("AIza...")
+        form.addRow("Gemini API Key:", self._api_key)
+
+        self._model = QComboBox()
+        self._model.setEditable(True)
+        for m in GEMINI_MODELS:
+            self._model.addItem(m)
+        self._model.setCurrentText(self._config.model)
+        form.addRow("Gemini Model:", self._model)
+
+        self._wake_word = QLineEdit(self._config.wake_word)
+        form.addRow("Wake Word:", self._wake_word)
+
+        self._wake_enabled = QCheckBox("Always listen for wake word ('Tuffy')")
+        self._wake_enabled.setChecked(self._config.wake_word_enabled)
+        form.addRow("", self._wake_enabled)
+
+        self._hotkey = QLineEdit(self._config.hotkey)
+        self._hotkey.setPlaceholderText("ctrl+space")
+        form.addRow("Summon Hotkey:", self._hotkey)
+
+        self._voice = QComboBox()
+        current_idx = 0
+        for idx, (label, voice_id) in enumerate(EDGE_VOICES):
+            self._voice.addItem(label, voice_id)
+            if voice_id == self._config.tts_voice:
+                current_idx = idx
+        self._voice.setCurrentIndex(current_idx)
+        form.addRow("Tuffy Voice:", self._voice)
+
+        self._tts_enabled = QCheckBox("Speak responses aloud (Neural TTS)")
+        self._tts_enabled.setChecked(self._config.tts_enabled)
+        form.addRow("", self._tts_enabled)
+
+        self._auto_hide = QDoubleSpinBox()
+        self._auto_hide.setRange(0.0, 60.0)
+        self._auto_hide.setSingleStep(1.0)
+        self._auto_hide.setSuffix(" sec (0 = stay open)")
+        self._auto_hide.setValue(self._config.auto_hide_seconds)
+        form.addRow("Auto-hide Overlay:", self._auto_hide)
+
+        layout.addLayout(form)
+
+        # Action buttons
+        btn_row = QHBoxLayout()
+        btn_row.addStretch(1)
+
+        cancel_btn = QPushButton("Cancel")
+        cancel_btn.clicked.connect(self.reject)
+        btn_row.addWidget(cancel_btn)
+
+        save_btn = QPushButton("Save Settings")
+        save_btn.setObjectName("primary")
+        save_btn.clicked.connect(self.accept)
+        btn_row.addWidget(save_btn)
+
+        layout.addLayout(btn_row)
+
+    def updated_config(self) -> TuffyConfig:
+        """Apply dialog inputs back onto the config dataclass and return it."""
+        self._config.gemini_api_key = self._api_key.text().strip()
+        self._config.model = self._model.currentText().strip() or "gemini-2.5-flash"
+        self._config.wake_word = self._wake_word.text().strip().lower() or "tuffy"
+        self._config.wake_word_enabled = self._wake_enabled.isChecked()
+        self._config.hotkey = self._hotkey.text().strip().lower() or "ctrl+space"
+        self._config.tts_voice = str(self._voice.currentData() or "en-US-AriaNeural")
+        self._config.tts_enabled = self._tts_enabled.isChecked()
+        self._config.auto_hide_seconds = float(self._auto_hide.value())
+        return self._config

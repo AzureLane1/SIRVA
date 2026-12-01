@@ -1,0 +1,94 @@
+"""Headless PyQt6 UI smoke tests for the floating sound-wave overlay, sticky notes, tray, and settings."""
+
+import os
+from pathlib import Path
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import pytest
+from PyQt6.QtWidgets import QApplication
+
+from tuffy.config import TuffyConfig
+from tuffy.tools.sticky_notes_store import StickyNoteStore
+from tuffy.ui.overlay import TuffyOverlay
+from tuffy.ui.settings_dialog import SettingsDialog
+from tuffy.ui.sticky_note import StickyNoteManager
+from tuffy.ui.tray import create_tuffy_icon
+from tuffy.ui.waveform import SoundWaveWidget, WaveState
+
+
+@pytest.fixture(scope="module")
+def qapp():
+    app = QApplication.instance()
+    if app is None:
+        app = QApplication([])
+    return app
+
+
+def test_sound_wave_widget_renders_all_states(qapp):
+    wave = SoundWaveWidget()
+    wave.resize(440, 72)
+    for st in WaveState:
+        wave.set_state(st)
+        wave.set_audio_level(0.75)
+        wave._tick()
+        pixmap = wave.grab()
+        assert not pixmap.isNull()
+        assert pixmap.width() == 440
+
+
+def test_floating_overlay_and_sticky_note_manager(qapp, tmp_path: Path):
+    overlay = TuffyOverlay(auto_hide_seconds=0)
+    overlay.show_overlay()
+    overlay.set_state(WaveState.LISTENING, "Listening...")
+    overlay.set_transcript("Set brightness to 60%")
+    overlay.set_badges(["Brightness → 60%"])
+    overlay.set_response("I've set your screen brightness to 60%.")
+    qapp.processEvents()
+    pixmap = overlay.grab()
+    assert not pixmap.isNull()
+    overlay.close()
+
+    store = StickyNoteStore(storage_path=tmp_path / "notes.json")
+    mgr = StickyNoteManager(store)
+    note = store.create("Tomorrow", "- [ ] Finish homework", due_label="Tomorrow", color="sky")
+    qapp.processEvents()
+    assert note.id in mgr._windows
+    note_pix = mgr._windows[note.id].grab()
+    assert not note_pix.isNull()
+
+    store.delete(note.id)
+    qapp.processEvents()
+    assert note.id not in mgr._windows
+
+
+def test_settings_dialog_and_tray_icon(qapp):
+    icon = create_tuffy_icon()
+    assert not icon.isNull()
+
+    cfg = TuffyConfig(gemini_api_key="AIza-test", wake_word="tuffy")
+    dlg = SettingsDialog(cfg)
+    updated = dlg.updated_config()
+    assert updated.gemini_api_key == "AIza-test"
+    assert updated.wake_word == "tuffy"
+    dlg.close()
+
+
+def test_controller_initialization_and_tts_cleaner(qapp):
+    from tuffy.controller import TuffyController, _to_pynput_hotkey
+    from tuffy.voice.tts import clean_text_for_speech
+
+    assert _to_pynput_hotkey("ctrl+space") == "<ctrl>+<space>"
+    assert _to_pynput_hotkey("alt+t") == "<alt>+t"
+
+    cleaned = clean_text_for_speech("**Done!** Set brightness to `60%`.\n- [ ] Review slides")
+    assert "**" not in cleaned
+    assert "`" not in cleaned
+    assert "Review slides" in cleaned
+
+    cfg = TuffyConfig(gemini_api_key="", wake_word_enabled=False, tts_enabled=False)
+    ctrl = TuffyController(app=qapp, config=cfg)
+    assert ctrl.overlay is not None
+    assert ctrl.brain is not None
+    ctrl.overlay.close()
+

@@ -1,0 +1,105 @@
+"""Tests for TuffyBrain Gemini function-calling loop, tool schemas, and screen vision."""
+
+from pathlib import Path
+from types import SimpleNamespace
+
+from google.genai import types
+
+from tuffy.ai.brain import TuffyBrain
+from tuffy.config import TuffyConfig
+from tuffy.tools.registry import ToolExecutionContext, TuffyToolset
+from tuffy.tools.sticky_notes_store import StickyNoteStore
+from tuffy.tools.vision import ScreenCapture
+
+
+def test_all_tool_declarations_valid_for_google_genai(tmp_path: Path):
+    """Verify every bound tool method converts cleanly into a Gemini FunctionDeclaration."""
+    store = StickyNoteStore(storage_path=tmp_path / "notes.json")
+    ctx = ToolExecutionContext(sticky_store=store)
+    toolset = TuffyToolset(ctx)
+
+    decls = [types.FunctionDeclaration.from_callable_with_api_option(callable=fn) for fn in toolset.all_tools()]
+    names = {d.name for d in decls}
+    assert "set_screen_brightness" in names
+    assert "open_application" in names
+    assert "search_laptop_files" in names
+    assert "create_sticky_note" in names
+    assert "inspect_screen" in names
+
+
+def test_brain_executes_sticky_note_tool_call(tmp_path: Path):
+    """End-to-end tool loop: Gemini calls create_sticky_note -> note created -> final answer."""
+    store = StickyNoteStore(storage_path=tmp_path / "notes.json")
+    cfg = TuffyConfig(gemini_api_key="test-key")
+
+    call_count = {"n": 0}
+
+    class FakeModels:
+        def generate_content(self, model, contents, config):
+            call_count["n"] += 1
+            if call_count["n"] == 1:
+                fc = SimpleNamespace(
+                    name="create_sticky_note",
+                    args={
+                        "title": "Tomorrow's Tasks",
+                        "content": "- [ ] Finish math assignment\n- [ ] Review PPT",
+                        "due_label": "Tomorrow",
+                        "color": "yellow",
+                    },
+                )
+                return SimpleNamespace(
+                    function_calls=[fc],
+                    candidates=[SimpleNamespace(content=types.Content(role="model", parts=[]))],
+                    text="",
+                )
+            return SimpleNamespace(
+                function_calls=[],
+                candidates=[SimpleNamespace(content=types.Content(role="model", parts=[]))],
+                text="Done! I placed a sticky note on your desktop for tomorrow's tasks.",
+            )
+
+    fake_client = SimpleNamespace(models=FakeModels())
+    brain = TuffyBrain(cfg, store, client=fake_client)
+
+    reply = brain.ask("Place a sticky note with what I need to do tomorrow")
+    assert reply.error is None
+    assert "sticky note" in reply.text.lower()
+    assert len(store.list_notes()) == 1
+    assert store.list_notes()[0].title == "Tomorrow's Tasks"
+    assert any("Sticky Note:" in b for b in reply.badges)
+
+
+def test_brain_proactively_attaches_screenshot_for_ppt_review(tmp_path: Path, monkeypatch):
+    """Asking 'how is this design?' automatically captures screen and sends JPEG bytes to Gemini."""
+    store = StickyNoteStore(storage_path=tmp_path / "notes.json")
+    cfg = TuffyConfig(gemini_api_key="test-key")
+
+    fake_shot = ScreenCapture(
+        image_bytes=b"\xff\xd8\xff\xe0FAKEJPEG",
+        mime_type="image/jpeg",
+        width=1280,
+        height=720,
+        active_window_title="Microsoft PowerPoint - PitchDeck.pptx",
+    )
+    monkeypatch.setattr("tuffy.ai.brain.capture_screen", lambda **kwargs: fake_shot)
+
+    captured_contents = []
+
+    class FakeModels:
+        def generate_content(self, model, contents, config):
+            captured_contents.extend(contents)
+            return SimpleNamespace(
+                function_calls=[],
+                candidates=[],
+                text="Your slide has a clean title, but try increasing contrast on the subtitle.",
+            )
+
+    brain = TuffyBrain(cfg, store, client=SimpleNamespace(models=FakeModels()))
+    reply = brain.ask("How is this design?")
+
+    assert reply.used_vision is True
+    assert "contrast" in reply.text.lower()
+    assert any("Viewed:" in b for b in reply.badges)
+    # Verify image bytes were actually attached to Gemini's request
+    user_parts = captured_contents[0].parts
+    assert any(getattr(p, "inline_data", None) is not None for p in user_parts)
