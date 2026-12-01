@@ -36,6 +36,7 @@ KNOWN_WINDOWS_APPS: dict[str, tuple[str, list[str]]] = {
     "terminal": ("Windows Terminal", ["wt.exe", "powershell.exe"]),
     "settings": ("Windows Settings", ["ms-settings:"]),
     "control panel": ("Control Panel", ["control.exe"]),
+    "sticky notes": ("Windows Sticky Notes", ["shell:AppsFolder\\Microsoft.MicrosoftStickyNotes_8wekyb3d8bbwe!App"]),
     "windows sticky notes": ("Windows Sticky Notes", ["shell:AppsFolder\\Microsoft.MicrosoftStickyNotes_8wekyb3d8bbwe!App"]),
     "microsoft store": ("Microsoft Store", ["ms-windows-store:"]),
     "camera": ("Camera", ["microsoft.windows.camera:"]),

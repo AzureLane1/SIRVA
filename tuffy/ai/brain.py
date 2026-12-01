@@ -224,28 +224,25 @@ class TuffyBrain:
                         )
                     )
 
-                working_contents.append(types.Content(role="tool", parts=response_parts))
-
-                # If Gemini invoked `inspect_screen`, attach the freshly captured pixels right away
+                # If Gemini invoked `inspect_screen`, attach the freshly captured pixels in the same user turn
                 if pending_screen is not None:
-                    working_contents.append(
-                        types.Content(
-                            role="user",
-                            parts=[
-                                types.Part.from_text(
-                                    text=(
-                                        f"Here is the screenshot you requested "
-                                        f"(Active window: '{pending_screen.active_window_title}'). "
-                                        f"Please analyze it carefully to answer the user."
-                                    )
-                                ),
-                                types.Part.from_bytes(
-                                    data=pending_screen.image_bytes,
-                                    mime_type=pending_screen.mime_type,
-                                ),
-                            ],
+                    response_parts.append(
+                        types.Part.from_text(
+                            text=(
+                                f"Here is the screenshot you requested "
+                                f"(Active window: '{pending_screen.active_window_title}'). "
+                                f"Please analyze it carefully to answer the user."
+                            )
                         )
                     )
+                    response_parts.append(
+                        types.Part.from_bytes(
+                            data=pending_screen.image_bytes,
+                            mime_type=pending_screen.mime_type,
+                        )
+                    )
+
+                working_contents.append(types.Content(role="user", parts=response_parts))
 
                 if on_status:
                     on_status("Thinking...")

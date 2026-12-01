@@ -36,6 +36,8 @@ def test_brain_executes_sticky_note_tool_call(tmp_path: Path):
 
     class FakeModels:
         def generate_content(self, model, contents, config):
+            for c in contents:
+                assert c.role in ("user", "model"), f"Invalid Gemini role: {c.role}"
             call_count["n"] += 1
             if call_count["n"] == 1:
                 fc = SimpleNamespace(
