@@ -105,8 +105,8 @@ def test_brain_proactively_attaches_screenshot_for_ppt_review(tmp_path: Path, mo
     assert any(getattr(p, "inline_data", None) is not None for p in user_parts)
 
 
-def test_brain_auto_detects_vertex_express_key(tmp_path: Path, monkeypatch):
-    """AQ.* keys should initialize genai.Client with vertexai=True; AIza* with vertexai=False."""
+def test_brain_routes_ai_studio_aq_keys_by_default_and_supports_vertex_opt_in(tmp_path: Path, monkeypatch):
+    """Google AI Studio AQ.* keys must default to vertexai=False; Vertex AI is explicit opt-in."""
     store = StickyNoteStore(storage_path=tmp_path / "notes.json")
     calls: list[dict] = []
 
@@ -116,13 +116,16 @@ def test_brain_auto_detects_vertex_express_key(tmp_path: Path, monkeypatch):
 
     monkeypatch.setattr("tuffy.ai.brain.genai.Client", fake_client)
 
-    brain_vertex = TuffyBrain(TuffyConfig(gemini_api_key="AQ.fake-vertex-express-key"), store)
+    brain_studio_aq = TuffyBrain(TuffyConfig(gemini_api_key="AQ.fake-ai-studio-key"), store)
+    brain_studio_aq._get_client()
+    assert calls[-1]["vertexai"] is False
+
+    brain_vertex = TuffyBrain(
+        TuffyConfig(gemini_api_key="AQ.fake-vertex-key", use_vertex_ai=True),
+        store,
+    )
     brain_vertex._get_client()
     assert calls[-1]["vertexai"] is True
-
-    brain_studio = TuffyBrain(TuffyConfig(gemini_api_key="AIzaFakeStudioKey"), store)
-    brain_studio._get_client()
-    assert calls[-1]["vertexai"] is False
 
 
 def test_config_default_and_legacy_model_migration(tmp_path: Path):

@@ -66,8 +66,12 @@ class SettingsDialog(QDialog):
 
         self._api_key = QLineEdit(self._config.gemini_api_key)
         self._api_key.setEchoMode(QLineEdit.EchoMode.Password)
-        self._api_key.setPlaceholderText("AIza... or AQ....")
+        self._api_key.setPlaceholderText("AQ.... or AIza...")
         form.addRow("Gemini API Key:", self._api_key)
+
+        self._use_vertex = QCheckBox("Use Vertex AI endpoint (Google Cloud only — leave unchecked for AI Studio)")
+        self._use_vertex.setChecked(self._config.use_vertex_ai)
+        form.addRow("", self._use_vertex)
 
         self._model = QComboBox()
         self._model.setEditable(True)
@@ -127,6 +131,7 @@ class SettingsDialog(QDialog):
     def updated_config(self) -> TuffyConfig:
         """Apply dialog inputs back onto the config dataclass and return it."""
         self._config.gemini_api_key = self._api_key.text().strip()
+        self._config.use_vertex_ai = self._use_vertex.isChecked()
         self._config.model = self._model.currentText().strip() or "gemini-4-hydrogen"
         self._config.wake_word = self._wake_word.text().strip().lower() or "tuffy"
         self._config.wake_word_enabled = self._wake_enabled.isChecked()

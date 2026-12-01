@@ -41,6 +41,7 @@ class TuffyConfig:
     """User-configurable settings for Tuffy."""
 
     gemini_api_key: str = ""
+    use_vertex_ai: bool = False
     model: str = DEFAULT_MODEL
     wake_word: str = "tuffy"
     wake_word_enabled: bool = True

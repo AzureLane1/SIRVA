@@ -79,8 +79,7 @@ class TuffyBrain:
                 "or set GEMINI_API_KEY in your .env file."
             )
         key = self.config.gemini_api_key.strip()
-        use_vertex = key.startswith("AQ.")
-        self._client = genai.Client(api_key=key, vertexai=use_vertex)
+        self._client = genai.Client(api_key=key, vertexai=self.config.use_vertex_ai)
         return self._client
 
     def reconfigure(self, config: TuffyConfig) -> None:
