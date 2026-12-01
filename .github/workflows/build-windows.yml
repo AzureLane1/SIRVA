@@ -1,0 +1,71 @@
+name: Build Windows Tuffy.exe
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies and PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Run Tuffy tests on Windows
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          pytest -v
+
+      - name: Build standalone Tuffy.exe
+        run: |
+          pyinstaller `
+            --noconfirm `
+            --clean `
+            --onefile `
+            --windowed `
+            --name Tuffy `
+            --hidden-import pyttsx3.drivers `
+            --hidden-import pyttsx3.drivers.sapi5 `
+            --hidden-import pynput.keyboard._win32 `
+            --hidden-import pynput.mouse._win32 `
+            --hidden-import comtypes.stream `
+            --collect-all edge_tts `
+            --collect-all screen_brightness_control `
+            launcher.py
+
+      - name: Upload Tuffy.exe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tuffy-Windows-exe
+          path: dist/Tuffy.exe
+
+      - name: Publish Tuffy.exe to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: "Tuffy for Windows (Tuffy.exe)"
+          body: |
+            Standalone Windows build of **Tuffy** — no Python or Git installation required!
+
+            ### How to run
+            1. Download **`Tuffy.exe`** below and double-click it.
+            2. Click the gear icon (**⚙**) and paste your free Gemini API key from https://aistudio.google.com/apikey.
+            3. Say **"Tuffy"** (or press `Ctrl+Space`)!
+          files: dist/Tuffy.exe
+          make_latest: true
