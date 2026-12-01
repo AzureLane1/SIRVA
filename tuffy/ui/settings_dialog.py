@@ -64,7 +64,7 @@ class SettingsDialog(QDialog):
 
         self._api_key = QLineEdit(self._config.gemini_api_key)
         self._api_key.setEchoMode(QLineEdit.EchoMode.Password)
-        self._api_key.setPlaceholderText("AIza...")
+        self._api_key.setPlaceholderText("AIza... or AQ....")
         form.addRow("Gemini API Key:", self._api_key)
 
         self._model = QComboBox()

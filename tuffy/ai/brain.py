@@ -78,7 +78,9 @@ class TuffyBrain:
                 "Gemini API key is not set yet. Open Tuffy Settings (tray icon or gear button) "
                 "or set GEMINI_API_KEY in your .env file."
             )
-        self._client = genai.Client(api_key=self.config.gemini_api_key)
+        key = self.config.gemini_api_key.strip()
+        use_vertex = key.startswith("AQ.")
+        self._client = genai.Client(api_key=key, vertexai=use_vertex)
         return self._client
 
     def reconfigure(self, config: TuffyConfig) -> None:

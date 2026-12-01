@@ -103,3 +103,24 @@ def test_brain_proactively_attaches_screenshot_for_ppt_review(tmp_path: Path, mo
     # Verify image bytes were actually attached to Gemini's request
     user_parts = captured_contents[0].parts
     assert any(getattr(p, "inline_data", None) is not None for p in user_parts)
+
+
+def test_brain_auto_detects_vertex_express_key(tmp_path: Path, monkeypatch):
+    """AQ.* keys should initialize genai.Client with vertexai=True; AIza* with vertexai=False."""
+    store = StickyNoteStore(storage_path=tmp_path / "notes.json")
+    calls: list[dict] = []
+
+    def fake_client(**kwargs):
+        calls.append(kwargs)
+        return SimpleNamespace(**kwargs)
+
+    monkeypatch.setattr("tuffy.ai.brain.genai.Client", fake_client)
+
+    brain_vertex = TuffyBrain(TuffyConfig(gemini_api_key="AQ.fake-vertex-express-key"), store)
+    brain_vertex._get_client()
+    assert calls[-1]["vertexai"] is True
+
+    brain_studio = TuffyBrain(TuffyConfig(gemini_api_key="AIzaFakeStudioKey"), store)
+    brain_studio._get_client()
+    assert calls[-1]["vertexai"] is False
+
