@@ -20,11 +20,22 @@ def test_all_tool_declarations_valid_for_google_genai(tmp_path: Path):
 
     decls = [types.FunctionDeclaration.from_callable_with_api_option(callable=fn) for fn in toolset.all_tools()]
     names = {d.name for d in decls}
-    assert "set_screen_brightness" in names
-    assert "open_application" in names
-    assert "search_laptop_files" in names
-    assert "create_sticky_note" in names
-    assert "inspect_screen" in names
+    for expected in (
+        "set_screen_brightness",
+        "open_application",
+        "update_application",
+        "check_app_updates",
+        "type_text_into_app",
+        "write_in_word",
+        "add_powerpoint_slide",
+        "write_in_excel",
+        "write_in_onenote",
+        "press_keyboard_shortcut",
+        "search_laptop_files",
+        "create_sticky_note",
+        "inspect_screen",
+    ):
+        assert expected in names
 
 
 def test_brain_executes_sticky_note_tool_call(tmp_path: Path):

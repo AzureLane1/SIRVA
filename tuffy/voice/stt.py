@@ -1,4 +1,4 @@
-"""Continuous wake-word ('Tuffy') listener and active command speech-to-text."""
+"""Fast, far-field high-sensitivity wake-word ('Tuffy') listener and active command speech-to-text."""
 
 from __future__ import annotations
 
@@ -18,26 +18,31 @@ except ImportError:  # pragma: no cover
 
 
 class VoiceListener:
-    """Listens in the background for 'Tuffy' and captures follow-up voice commands.
+    """Listens continuously with far-field sensitivity for 'Tuffy' and captures follow-up commands.
 
-    Uses a pause gate (``pause()`` / ``resume()``) so Tuffy never hears its own
-    TTS voice and never fights for microphone access during active command capture.
+    Key responsiveness optimizations:
+    - Uses a low energy threshold (default 90, configurable down to 40) with a capped ambient
+      ceiling so far-away / soft voices are still heard reliably.
+    - Keeps the microphone stream continuously open during passive wake listening instead of
+      re-opening WASAPI/PyAudio every second (eliminates ~400ms blind gaps on Windows).
+    - Uses fast wake timing (pause_threshold=0.42s, phrase_time_limit=2.6s) so calling out
+      "Tuffy" triggers quickly!
     """
 
     def __init__(
         self,
         wake_word: str = "tuffy",
         device_index: int | None = None,
-        energy_threshold: int = 300,
-        ambient_duration: float = 0.6,
-        listen_timeout: float = 7.0,
-        phrase_time_limit: float = 18.0,
+        energy_threshold: int = 90,
+        ambient_duration: float = 0.4,
+        listen_timeout: float = 7.5,
+        phrase_time_limit: float = 20.0,
         on_wake: Callable[[WakeMatch], None] | None = None,
         on_error: Callable[[str], None] | None = None,
     ) -> None:
         self.detector = WakePhraseDetector(wake_word=wake_word)
         self.device_index = device_index
-        self.energy_threshold = energy_threshold
+        self.energy_threshold = max(25, int(energy_threshold))
         self.ambient_duration = ambient_duration
         self.listen_timeout = listen_timeout
         self.phrase_time_limit = phrase_time_limit
@@ -48,16 +53,24 @@ class VoiceListener:
         self._pause_event = threading.Event()
         self._thread: threading.Thread | None = None
         self._mic_lock = threading.Lock()
-        self._recognizer = self._build_recognizer()
+        self._wake_recognizer = self._build_recognizer(is_wake=True)
+        self._cmd_recognizer = self._build_recognizer(is_wake=False)
 
-    def _build_recognizer(self):
+    def _build_recognizer(self, *, is_wake: bool):
         if sr is None:
             return None
         rec = sr.Recognizer()
         rec.energy_threshold = self.energy_threshold
-        rec.dynamic_energy_threshold = True
-        rec.pause_threshold = 0.85
-        rec.non_speaking_duration = 0.45
+        # Disable runaway dynamic drift so far-field / quiet voices stay detectable!
+        rec.dynamic_energy_threshold = False
+        if is_wake:
+            rec.pause_threshold = 0.42
+            rec.non_speaking_duration = 0.20
+            rec.phrase_threshold = 0.14
+        else:
+            rec.pause_threshold = 0.72
+            rec.non_speaking_duration = 0.35
+            rec.phrase_threshold = 0.18
         return rec
 
     @property
@@ -66,6 +79,14 @@ class VoiceListener:
 
     def update_wake_word(self, wake_word: str) -> None:
         self.detector = WakePhraseDetector(wake_word=wake_word)
+
+    def set_sensitivity(self, energy_threshold: int) -> None:
+        """Update microphone pickup threshold (lower = more sensitive / hears further away)."""
+        self.energy_threshold = max(25, min(600, int(energy_threshold)))
+        if self._wake_recognizer is not None:
+            self._wake_recognizer.energy_threshold = self.energy_threshold
+        if self._cmd_recognizer is not None:
+            self._cmd_recognizer.energy_threshold = self.energy_threshold
 
     def start(self) -> bool:
         """Start the background wake-word listener thread."""
@@ -94,11 +115,11 @@ class VoiceListener:
         """Resume wake-word listening."""
         self._pause_event.clear()
 
-    def _transcribe_audio(self, audio) -> str:
-        if self._recognizer is None:
+    def _transcribe_audio(self, recognizer, audio) -> str:
+        if recognizer is None:
             return ""
         try:
-            return str(self._recognizer.recognize_google(audio)).strip()
+            return str(recognizer.recognize_google(audio)).strip()
         except sr.UnknownValueError:
             return ""
         except sr.RequestError as exc:
@@ -108,79 +129,100 @@ class VoiceListener:
             logger.debug("STT error: %s", exc)
             return ""
 
+    def _calibrate_capped(self, recognizer, source) -> None:
+        """Measure ambient room noise briefly without letting the threshold exceed far-field sensitivity."""
+        if recognizer is None:
+            return
+        try:
+            recognizer.adjust_for_ambient_noise(source, duration=self.ambient_duration)
+            # Cap the calibrated threshold near the user's configured sensitivity so Tuffy
+            # STILL hears quiet or far-away voices instead of drifting deaf!
+            measured = float(recognizer.energy_threshold)
+            capped = max(35.0, min(measured, float(self.energy_threshold) * 1.25))
+            recognizer.energy_threshold = capped
+        except Exception:
+            recognizer.energy_threshold = self.energy_threshold
+
+    def _handle_wake_audio_async(self, audio) -> None:
+        """Transcribe a wake audio chunk on a short worker thread so the mic NEVER stops listening."""
+        transcript = self._transcribe_audio(self._wake_recognizer, audio)
+        if not transcript or self._pause_event.is_set() or self._stop_event.is_set():
+            return
+        match = self.detector.match(transcript)
+        if match.triggered and self._on_wake is not None:
+            logger.info("Wake word matched (%s): %r", match.matched_alias, transcript)
+            self.pause()
+            try:
+                self._on_wake(match)
+            except Exception:
+                logger.exception("on_wake callback raised an exception")
+
     def _wake_loop(self) -> None:
-        if sr is None or self._recognizer is None:
+        if sr is None or self._wake_recognizer is None:
             return
 
         calibrated = False
         err_backoff = 1.0
         while not self._stop_event.is_set():
             if self._pause_event.is_set():
-                time.sleep(0.08)
+                time.sleep(0.06)
                 continue
 
-            audio = None
-            acquired = self._mic_lock.acquire(timeout=0.25)
+            acquired = self._mic_lock.acquire(timeout=0.2)
             if not acquired:
-                time.sleep(0.08)
+                time.sleep(0.06)
                 continue
             try:
-                if self._stop_event.is_set() or self._pause_event.is_set():
-                    continue
-                try:
-                    with sr.Microphone(device_index=self.device_index) as source:
-                        if not calibrated:
-                            self._recognizer.adjust_for_ambient_noise(source, duration=self.ambient_duration)
-                            calibrated = True
-                        audio = self._recognizer.listen(source, timeout=1.4, phrase_time_limit=3.6)
+                with sr.Microphone(device_index=self.device_index) as source:
+                    if not calibrated:
+                        self._calibrate_capped(self._wake_recognizer, source)
+                        calibrated = True
                     err_backoff = 1.0
-                except sr.WaitTimeoutError:
-                    continue
-                except OSError as exc:
-                    msg = f"Microphone not available: {exc}"
-                    logger.warning(msg)
-                    if self._on_error:
-                        self._on_error(msg)
-                    time.sleep(err_backoff)
-                    err_backoff = min(8.0, err_backoff * 1.6)
-                    continue
-                except Exception as exc:
-                    logger.debug("Wake listener error: %s", exc)
-                    time.sleep(0.35)
-                    continue
+
+                    # Keep stream continuously open while unpaused -> zero blind gaps & fast pickup!
+                    while not self._stop_event.is_set() and not self._pause_event.is_set():
+                        try:
+                            audio = self._wake_recognizer.listen(
+                                source,
+                                timeout=0.9,
+                                phrase_time_limit=2.6,
+                            )
+                        except sr.WaitTimeoutError:
+                            continue
+                        if self._pause_event.is_set() or self._stop_event.is_set():
+                            break
+                        threading.Thread(
+                            target=self._handle_wake_audio_async,
+                            args=(audio,),
+                            name="TuffyWakeSTT",
+                            daemon=True,
+                        ).start()
+            except OSError as exc:
+                msg = f"Microphone not available: {exc}"
+                logger.warning(msg)
+                if self._on_error:
+                    self._on_error(msg)
+                time.sleep(err_backoff)
+                err_backoff = min(6.0, err_backoff * 1.5)
+            except Exception as exc:
+                logger.debug("Wake listener error: %s", exc)
+                time.sleep(0.25)
             finally:
                 self._mic_lock.release()
 
-            if audio is None or self._pause_event.is_set() or self._stop_event.is_set():
-                continue
-
-            transcript = self._transcribe_audio(audio)
-            if not transcript:
-                continue
-
-            match = self.detector.match(transcript)
-            if match.triggered and self._on_wake is not None:
-                logger.info("Wake word matched (%s): %r", match.matched_alias, transcript)
-                # Pause immediately so controller owns the mic for greeting + command
-                self.pause()
-                try:
-                    self._on_wake(match)
-                except Exception:
-                    logger.exception("on_wake callback raised an exception")
-
     def listen_for_command(self) -> tuple[str | None, str | None]:
-        """Actively listen for a single spoken command after wake-up or hotkey.
+        """Actively listen for a single spoken command with far-field sensitivity.
 
         Returns ``(transcript, error_message)``.
         """
-        if sr is None or self._recognizer is None:
+        if sr is None or self._cmd_recognizer is None:
             return None, "SpeechRecognition is not installed. You can type your request below."
 
+        self._cmd_recognizer.energy_threshold = self.energy_threshold
         with self._mic_lock:
             try:
                 with sr.Microphone(device_index=self.device_index) as source:
-                    self._recognizer.adjust_for_ambient_noise(source, duration=0.2)
-                    audio = self._recognizer.listen(
+                    audio = self._cmd_recognizer.listen(
                         source,
                         timeout=self.listen_timeout,
                         phrase_time_limit=self.phrase_time_limit,
@@ -192,7 +234,7 @@ class VoiceListener:
             except Exception as exc:
                 return None, f"Microphone error: {exc}"
 
-        text = self._transcribe_audio(audio)
+        text = self._transcribe_audio(self._cmd_recognizer, audio)
         if not text:
             return None, "I couldn't quite catch that — try again or type below."
         return text, None

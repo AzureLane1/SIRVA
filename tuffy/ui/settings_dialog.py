@@ -87,6 +87,23 @@ class SettingsDialog(QDialog):
         self._wake_enabled.setChecked(self._config.wake_word_enabled)
         form.addRow("", self._wake_enabled)
 
+        self._mic_sens = QComboBox()
+        sens_presets = [
+            ("Ultra Far-Field — quiet / across room (50)", 50),
+            ("Far-Field — Recommended (90)", 90),
+            ("Balanced Desk Distance (150)", 150),
+            ("Noisy Room (260)", 260),
+        ]
+        best_idx = 1
+        best_diff = 9999
+        for idx, (label, val) in enumerate(sens_presets):
+            self._mic_sens.addItem(label, val)
+            if abs(val - int(self._config.energy_threshold)) < best_diff:
+                best_diff = abs(val - int(self._config.energy_threshold))
+                best_idx = idx
+        self._mic_sens.setCurrentIndex(best_idx)
+        form.addRow("Mic Sensitivity:", self._mic_sens)
+
         self._hotkey = QLineEdit(self._config.hotkey)
         self._hotkey.setPlaceholderText("ctrl+space")
         form.addRow("Summon Hotkey:", self._hotkey)
@@ -143,6 +160,7 @@ class SettingsDialog(QDialog):
         self._config.model = self._model.currentText().strip() or "gemini-4-hydrogen"
         self._config.wake_word = self._wake_word.text().strip().lower() or "tuffy"
         self._config.wake_word_enabled = self._wake_enabled.isChecked()
+        self._config.energy_threshold = int(self._mic_sens.currentData() or 90)
         self._config.hotkey = self._hotkey.text().strip().lower() or "ctrl+space"
         self._config.tts_voice = str(self._voice.currentData() or "en-US-AriaNeural")
         self._config.tts_enabled = self._tts_enabled.isChecked()

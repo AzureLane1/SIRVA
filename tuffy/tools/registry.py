@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from tuffy.memory.learning import AdaptiveMemory
-from tuffy.tools import apps, brightness, files, system_info, volume, windows_extra
+from tuffy.tools import apps, brightness, files, office, system_info, volume, windows_extra
 from tuffy.tools.sticky_notes_store import StickyNoteStore
 from tuffy.tools.timers import TimerManager
 from tuffy.tools.vision import ScreenCapture, capture_screen, get_active_window_info
@@ -21,6 +21,7 @@ class ToolExecutionContext:
     timers: TimerManager | None = None
     before_capture: Callable[[], None] | None = None
     after_capture: Callable[[], None] | None = None
+    before_type: Callable[[], None] | None = None
     badges: list[str] = field(default_factory=list)
     executed_tools: list[dict[str, Any]] = field(default_factory=list)
     captured_screen: ScreenCapture | None = None
@@ -95,12 +96,135 @@ class TuffyToolset:
         return res
 
     def list_installed_applications(self, filter_text: str = "") -> dict[str, Any]:
-        """List installed Windows Start Menu apps, optionally filtered by keyword.
+        """List ALL installed Windows apps (Desktop, Office, and Microsoft Store/UWP), optionally filtered by keyword.
 
         Args:
             filter_text: Optional partial app name to filter results.
         """
         return apps.list_installed_apps(filter_text=filter_text)
+
+    def check_app_updates(self) -> dict[str, Any]:
+        """Check which installed Windows apps have updates available via winget."""
+        res = apps.check_app_updates()
+        self.ctx.record_badge(res)
+        return res
+
+    def update_application(self, app_name: str = "all") -> dict[str, Any]:
+        """Update a specific Windows application by name (e.g., 'Chrome', 'Spotify', 'Discord') or 'all' apps via winget.
+
+        Args:
+            app_name: Name of the app to update, or 'all' to update all installed apps.
+        """
+        res = apps.update_app(app_name=app_name)
+        self.ctx.record_badge(res)
+        return res
+
+    def _prep_typing(self) -> None:
+        if self.ctx.before_type is not None:
+            try:
+                self.ctx.before_type()
+            except Exception:
+                pass
+
+    def type_text_into_app(
+        self,
+        text: str,
+        target_app: str = "",
+        live_typing: bool = True,
+        press_enter: bool = False,
+    ) -> dict[str, Any]:
+        """Type or insert text into any open Windows app (Word, PowerPoint, Excel, OneNote, Chrome, Notepad, etc.).
+
+        Args:
+            text: Full text or topic content to type into the app.
+            target_app: Optional app/window name to focus first (e.g., 'Word', 'PowerPoint', 'Excel', 'OneNote', 'Chrome'). Leave empty to type into whatever app is currently active.
+            live_typing: True for visible keystroke typing on shorter text; long paragraphs paste cleanly.
+            press_enter: Whether to press Enter after typing.
+        """
+        self._prep_typing()
+        res = office.type_into_app(
+            text=text,
+            target_app=target_app,
+            live_typing=live_typing,
+            press_enter=press_enter,
+        )
+        self.ctx.record_badge(res)
+        return res
+
+    def write_in_word(self, content: str, heading: str = "") -> dict[str, Any]:
+        """Write a topic heading and paragraphs directly into the open Microsoft Word document.
+
+        Args:
+            content: Main paragraphs or essay content to type into Word.
+            heading: Optional topic heading placed above the paragraphs.
+        """
+        self._prep_typing()
+        res = office.write_in_word(content=content, heading=heading)
+        self.ctx.record_badge(res)
+        return res
+
+    def add_powerpoint_slide(
+        self,
+        title: str,
+        bullets: str = "",
+        speaker_notes: str = "",
+    ) -> dict[str, Any]:
+        """Add a new slide with title, bullet points, and optional speaker notes into the open Microsoft PowerPoint presentation.
+
+        Args:
+            title: Slide title.
+            bullets: Newline-separated bullet points for the slide body.
+            speaker_notes: Optional presenter notes for the slide.
+        """
+        self._prep_typing()
+        res = office.add_powerpoint_slide(
+            title=title,
+            bullets=bullets,
+            speaker_notes=speaker_notes,
+        )
+        self.ctx.record_badge(res)
+        return res
+
+    def write_in_excel(
+        self,
+        cell: str = "A1",
+        value: str = "",
+        table_json: str = "",
+    ) -> dict[str, Any]:
+        """Write a value, Excel formula (e.g. '=SUM(B2:B10)'), or 2D JSON table into active Microsoft Excel.
+
+        Args:
+            cell: Starting cell coordinate such as 'A1' or 'B4'.
+            value: Single text, number, or Excel formula to write into the cell.
+            table_json: Optional JSON 2D array of rows, e.g. '[[\"Item\",\"Cost\"],[\"Books\",45]]'.
+        """
+        self._prep_typing()
+        res = office.write_in_excel(cell=cell, value=value, table_json=table_json)
+        self.ctx.record_badge(res)
+        return res
+
+    def write_in_onenote(self, content: str, title: str = "") -> dict[str, Any]:
+        """Type or insert topic notes directly into the currently open Microsoft OneNote page.
+
+        Args:
+            content: Notes or topic content to type into OneNote.
+            title: Optional heading/title for the note section.
+        """
+        self._prep_typing()
+        res = office.write_in_onenote(content=content, title=title)
+        self.ctx.record_badge(res)
+        return res
+
+    def press_keyboard_shortcut(self, keys: str) -> dict[str, Any]:
+        """Send a keyboard shortcut to the currently active app (e.g., 'ctrl+s', 'ctrl+b', 'ctrl+z', 'f5').
+
+        Args:
+            keys: Key combination joined by '+', such as 'ctrl+s' or 'f5'.
+        """
+        self._prep_typing()
+        res = office.press_keyboard_shortcut(keys=keys)
+        self.ctx.record_badge(res)
+        return res
 
     def open_website(self, url: str) -> dict[str, Any]:
         """Open a website URL in the user's default browser.
@@ -459,6 +583,14 @@ class TuffyToolset:
             self.mute_system_audio,
             self.open_application,
             self.list_installed_applications,
+            self.check_app_updates,
+            self.update_application,
+            self.type_text_into_app,
+            self.write_in_word,
+            self.add_powerpoint_slide,
+            self.write_in_excel,
+            self.write_in_onenote,
+            self.press_keyboard_shortcut,
             self.open_website,
             self.search_web,
             self.list_open_windows,

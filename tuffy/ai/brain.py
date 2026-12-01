@@ -29,6 +29,14 @@ TOOL_STATUS_LABELS: dict[str, str] = {
     "mute_system_audio": "Updating audio...",
     "open_application": "Opening app...",
     "list_installed_applications": "Checking installed apps...",
+    "check_app_updates": "Checking app updates...",
+    "update_application": "Updating app...",
+    "type_text_into_app": "Typing for you...",
+    "write_in_word": "Writing in Word...",
+    "add_powerpoint_slide": "Adding PowerPoint slide...",
+    "write_in_excel": "Writing in Excel...",
+    "write_in_onenote": "Writing in OneNote...",
+    "press_keyboard_shortcut": "Sending shortcut...",
     "open_website": "Opening browser...",
     "search_web": "Searching the web...",
     "list_open_windows": "Checking open windows...",
@@ -173,6 +181,7 @@ class TuffyBrain:
         force_vision: bool = False,
         before_capture: Callable[[], None] | None = None,
         after_capture: Callable[[], None] | None = None,
+        before_type: Callable[[], None] | None = None,
         on_status: Callable[[str], None] | None = None,
         cancel_event: threading.Event | None = None,
     ) -> BrainResponse:
@@ -201,6 +210,7 @@ class TuffyBrain:
             timers=self.timers,
             before_capture=before_capture,
             after_capture=after_capture,
+            before_type=before_type,
         )
         toolset = TuffyToolset(ctx)
         tool_map = toolset.by_name()

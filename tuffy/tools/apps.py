@@ -1,25 +1,20 @@
-"""Smart Windows application launcher & URL opener.
-
-Combines:
-1. Curated aliases for popular Windows & Office apps (PowerPoint/PPT, Word, Excel,
-   Chrome, Edge, VS Code, Spotify, Discord, Calculator, Settings, Sticky Notes, etc.).
-2. Live indexing of Windows Start Menu shortcuts (``.lnk``).
-3. ``PATH`` executables and fuzzy name matching.
-"""
+"""Universal Windows application discovery, launcher (ALL desktop + Store/UWP apps), and winget app updater."""
 
 from __future__ import annotations
 
 import difflib
+import json
 import os
 import platform
 import shutil
 import subprocess
+import time
 import webbrowser
 from pathlib import Path
 from typing import Any
 
 
-# Maps spoken/friendly names -> Windows launch command, URI, or executable name
+# Curated fast aliases for popular built-in, Office, and third-party Windows apps
 KNOWN_WINDOWS_APPS: dict[str, tuple[str, list[str]]] = {
     "notepad": ("Notepad", ["notepad.exe"]),
     "calculator": ("Calculator", ["calc.exe"]),
@@ -39,7 +34,9 @@ KNOWN_WINDOWS_APPS: dict[str, tuple[str, list[str]]] = {
     "sticky notes": ("Windows Sticky Notes", ["shell:AppsFolder\\Microsoft.MicrosoftStickyNotes_8wekyb3d8bbwe!App"]),
     "windows sticky notes": ("Windows Sticky Notes", ["shell:AppsFolder\\Microsoft.MicrosoftStickyNotes_8wekyb3d8bbwe!App"]),
     "microsoft store": ("Microsoft Store", ["ms-windows-store:"]),
+    "store": ("Microsoft Store", ["ms-windows-store:"]),
     "camera": ("Camera", ["microsoft.windows.camera:"]),
+    "photos": ("Photos", ["ms-photos:"]),
     "clock": ("Clock", ["ms-clock:"]),
     "calendar": ("Calendar", ["outlookcal:"]),
     "mail": ("Mail", ["outlookmail:"]),
@@ -49,6 +46,7 @@ KNOWN_WINDOWS_APPS: dict[str, tuple[str, list[str]]] = {
     "microsoft edge": ("Microsoft Edge", ["msedge"]),
     "firefox": ("Mozilla Firefox", ["firefox"]),
     "brave": ("Brave Browser", ["brave"]),
+    "opera": ("Opera", ["opera"]),
     "powerpoint": ("Microsoft PowerPoint", ["powerpnt"]),
     "ppt": ("Microsoft PowerPoint", ["powerpnt"]),
     "microsoft powerpoint": ("Microsoft PowerPoint", ["powerpnt"]),
@@ -57,7 +55,8 @@ KNOWN_WINDOWS_APPS: dict[str, tuple[str, list[str]]] = {
     "excel": ("Microsoft Excel", ["excel"]),
     "microsoft excel": ("Microsoft Excel", ["excel"]),
     "outlook": ("Microsoft Outlook", ["outlook"]),
-    "onenote": ("Microsoft OneNote", ["onenote"]),
+    "onenote": ("Microsoft OneNote", ["onenote:", "onenote"]),
+    "microsoft onenote": ("Microsoft OneNote", ["onenote:", "onenote"]),
     "teams": ("Microsoft Teams", ["ms-teams:", "msteams"]),
     "vs code": ("Visual Studio Code", ["code"]),
     "vscode": ("Visual Studio Code", ["code"]),
@@ -73,20 +72,29 @@ KNOWN_WINDOWS_APPS: dict[str, tuple[str, list[str]]] = {
     "steam": ("Steam", ["steam:"]),
     "notion": ("Notion", ["notion"]),
     "figma": ("Figma", ["figma"]),
+    "canva": ("Canva", ["canva"]),
 }
+
+# In-memory cache of ALL Windows apps from Get-StartApps (desktop + Microsoft Store / UWP)
+_START_APPS_CACHE: dict[str, tuple[str, str]] = {}  # lower_name -> (display_name, AppID)
+_START_APPS_CACHE_TS: float = 0.0
+_CACHE_TTL_SECONDS: float = 180.0
 
 
 def _start_menu_dirs() -> list[Path]:
-    """Return Windows Start Menu program directories."""
+    """Return Windows Start Menu, Desktop, and local program directories."""
     dirs: list[Path] = []
     program_data = os.environ.get("PROGRAMDATA", r"C:\ProgramData")
     appdata = os.environ.get("APPDATA", "")
     local_appdata = os.environ.get("LOCALAPPDATA", "")
+    home = Path.home()
 
     candidates = [
         Path(program_data) / "Microsoft" / "Windows" / "Start Menu" / "Programs",
         Path(appdata) / "Microsoft" / "Windows" / "Start Menu" / "Programs" if appdata else None,
         Path(local_appdata) / "Programs" if local_appdata else None,
+        home / "Desktop",
+        Path(os.environ.get("PUBLIC", r"C:\Users\Public")) / "Desktop",
     ]
     for p in candidates:
         if p and p.exists():
@@ -95,7 +103,7 @@ def _start_menu_dirs() -> list[Path]:
 
 
 def index_start_menu_apps(extra_dirs: list[Path] | None = None) -> dict[str, Path]:
-    """Scan Start Menu shortcuts (.lnk) and return lowercase name -> Path mapping."""
+    """Scan Start Menu & Desktop shortcuts (.lnk) and return lowercase name -> Path mapping."""
     shortcuts: dict[str, Path] = {}
     search_dirs = list(extra_dirs) if extra_dirs is not None else _start_menu_dirs()
     for base in search_dirs:
@@ -111,13 +119,56 @@ def index_start_menu_apps(extra_dirs: list[Path] | None = None) -> dict[str, Pat
     return shortcuts
 
 
+def index_all_windows_start_apps(force_refresh: bool = False) -> dict[str, tuple[str, str]]:
+    """Query PowerShell Get-StartApps to index EVERY installed Windows Desktop + Microsoft Store/UWP app."""
+    global _START_APPS_CACHE, _START_APPS_CACHE_TS
+
+    if platform.system() != "Windows":
+        return {}
+
+    now = time.time()
+    if not force_refresh and _START_APPS_CACHE and (now - _START_APPS_CACHE_TS) < _CACHE_TTL_SECONDS:
+        return _START_APPS_CACHE
+
+    try:
+        res = subprocess.run(
+            ["powershell", "-NoProfile", "-Command", "Get-StartApps | ConvertTo-Json -Compress"],
+            capture_output=True,
+            text=True,
+            timeout=8,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            check=False,
+        )
+        raw = (res.stdout or "").strip()
+        if not raw:
+            return _START_APPS_CACHE
+        data = json.loads(raw)
+        if isinstance(data, dict):
+            data = [data]
+        parsed: dict[str, tuple[str, str]] = {}
+        for item in data:
+            if not isinstance(item, dict):
+                continue
+            name = str(item.get("Name", "")).strip()
+            app_id = str(item.get("AppID", "")).strip()
+            if name and app_id and "uninstall" not in name.lower():
+                parsed[name.lower()] = (name, app_id)
+        if parsed:
+            _START_APPS_CACHE = parsed
+            _START_APPS_CACHE_TS = now
+    except Exception:
+        pass
+    return _START_APPS_CACHE
+
+
 def resolve_app_match(
     app_name: str,
     start_menu_index: dict[str, Path] | None = None,
+    start_apps_index: dict[str, tuple[str, str]] | None = None,
 ) -> tuple[str, str, str] | None:
     """Resolve *app_name* to ``(display_name, target, launch_kind)``.
 
-    ``launch_kind`` is one of ``"uri"``, ``"shortcut"``, ``"start"``, or ``"exec"``.
+    ``launch_kind`` is one of ``"uri"``, ``"uwp"``, ``"shortcut"``, ``"start"``, or ``"exec"``.
     """
     query = app_name.strip().lower()
     if not query:
@@ -130,20 +181,30 @@ def resolve_app_match(
         kind = "uri" if (":" in cmd and not cmd.lower().endswith(".exe")) else "start"
         return (display, cmd, kind)
 
-    # 2. Exact Start Menu shortcut lookup
+    # 2. Exact match in ALL Windows Start Apps (Desktop + Microsoft Store/UWP)
+    uwp_idx = start_apps_index if start_apps_index is not None else index_all_windows_start_apps()
+    if query in uwp_idx:
+        display, app_id = uwp_idx[query]
+        return (display, f"shell:AppsFolder\\{app_id}", "uwp")
+
+    # 3. Exact Start Menu / Desktop shortcut lookup
     index = start_menu_index if start_menu_index is not None else index_start_menu_apps()
     if query in index:
         path = index[query]
         return (path.stem, str(path), "shortcut")
 
-    # 3. Substring match in Start Menu shortcuts (e.g. "powerpoint" -> "powerpoint 2019")
+    # 4. Substring match across ALL Windows Start Apps & Start Menu shortcuts
+    for name, (display, app_id) in uwp_idx.items():
+        if query in name:
+            return (display, f"shell:AppsFolder\\{app_id}", "uwp")
+
     for name, path in index.items():
         if query in name:
             return (path.stem, str(path), "shortcut")
 
-    # 4. Fuzzy match across known aliases + Start Menu shortcuts
-    all_keys = list(KNOWN_WINDOWS_APPS.keys()) + list(index.keys())
-    close = difflib.get_close_matches(query, all_keys, n=1, cutoff=0.68)
+    # 5. Fuzzy match across known aliases + ALL Start Apps + Start Menu shortcuts
+    all_keys = list(KNOWN_WINDOWS_APPS.keys()) + list(uwp_idx.keys()) + list(index.keys())
+    close = difflib.get_close_matches(query, all_keys, n=1, cutoff=0.62)
     if close:
         best = close[0]
         if best in KNOWN_WINDOWS_APPS:
@@ -151,10 +212,13 @@ def resolve_app_match(
             cmd = cmds[0]
             kind = "uri" if (":" in cmd and not cmd.lower().endswith(".exe")) else "start"
             return (display, cmd, kind)
+        if best in uwp_idx:
+            display, app_id = uwp_idx[best]
+            return (display, f"shell:AppsFolder\\{app_id}", "uwp")
         path = index[best]
         return (path.stem, str(path), "shortcut")
 
-    # 5. Executable directly on PATH
+    # 6. Executable directly on PATH
     found_exec = shutil.which(query) or shutil.which(f"{query}.exe")
     if found_exec:
         return (app_name.strip(), found_exec, "exec")
@@ -163,13 +227,18 @@ def resolve_app_match(
 
 
 def _launch_windows_target(target: str, kind: str) -> None:
-    """Launch a resolved Windows shortcut, URI, or executable."""
-    if kind in ("shortcut", "uri"):
+    """Launch a resolved Windows shortcut, URI, UWP AppID, or executable."""
+    if kind == "uwp":
+        subprocess.Popen(
+            ["explorer.exe", target],
+            shell=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    elif kind in ("shortcut", "uri"):
         os.startfile(target)  # type: ignore[attr-defined]
     elif kind == "exec":
         subprocess.Popen([target], close_fds=True)
     else:
-        # Windows `start "" <target>` handles App Paths registry entries like powerpnt/winword/chrome!
         subprocess.Popen(
             ["cmd", "/c", "start", "", target],
             shell=False,
@@ -178,12 +247,17 @@ def _launch_windows_target(target: str, kind: str) -> None:
 
 
 def open_app(app_name: str) -> dict[str, Any]:
-    """Open an application installed on the laptop by its friendly name."""
+    """Open ANY application installed on the Windows laptop (Desktop, Office, or Microsoft Store/UWP)."""
     match = resolve_app_match(app_name)
+    if match is None:
+        # Refresh Start Apps cache once in case the user just installed a new app
+        if platform.system() == "Windows":
+            fresh = index_all_windows_start_apps(force_refresh=True)
+            match = resolve_app_match(app_name, start_apps_index=fresh)
     if match is None:
         return {
             "ok": False,
-            "error": f"I couldn't find an installed app matching '{app_name}'.",
+            "error": f"I couldn't find an installed app matching '{app_name}'. Try list_installed_applications to check exact names.",
         }
 
     display_name, target, kind = match
@@ -217,10 +291,13 @@ def open_app(app_name: str) -> dict[str, Any]:
         }
 
 
-def list_installed_apps(filter_text: str = "", limit: int = 40) -> dict[str, Any]:
-    """List apps found in the Windows Start Menu (optionally filtered by keyword)."""
-    index = index_start_menu_apps()
-    names = sorted({p.stem for p in index.values()}, key=str.lower)
+def list_installed_apps(filter_text: str = "", limit: int = 80) -> dict[str, Any]:
+    """List ALL installed Windows apps (Start Apps + Store/UWP + Start Menu), optionally filtered."""
+    uwp_idx = index_all_windows_start_apps()
+    lnk_idx = index_start_menu_apps()
+
+    names_set = {display for display, _ in uwp_idx.values()} | {p.stem for p in lnk_idx.values()}
+    names = sorted(names_set, key=str.lower)
     if filter_text.strip():
         needle = filter_text.strip().lower()
         names = [n for n in names if needle in n.lower()]
@@ -228,8 +305,97 @@ def list_installed_apps(filter_text: str = "", limit: int = 40) -> dict[str, Any
         "ok": True,
         "count": len(names),
         "apps": names[:limit],
-        "message": f"Found {len(names)} Start Menu apps.",
+        "message": f"Found {len(names)} installed app(s).",
     }
+
+
+def check_app_updates() -> dict[str, Any]:
+    """Check which installed Windows apps have updates available via winget."""
+    if platform.system() != "Windows":
+        return {"ok": False, "error": "App update checking via winget is only available on Windows."}
+    if not shutil.which("winget"):
+        return {"ok": False, "error": "winget (Windows App Installer) was not found on this PC."}
+    try:
+        res = subprocess.run(
+            ["winget", "upgrade", "--accept-source-agreements"],
+            capture_output=True,
+            text=True,
+            timeout=25,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            check=False,
+        )
+        output = (res.stdout or res.stderr or "").strip()
+        return {
+            "ok": True,
+            "output": output[:4000],
+            "badge": "Checked App Updates",
+            "message": "Checked Windows apps for available updates.",
+        }
+    except Exception as exc:
+        return {"ok": False, "error": f"Failed to check app updates: {exc}"}
+
+
+def update_app(app_name: str = "all") -> dict[str, Any]:
+    """Update a specific Windows app by name (e.g. 'Chrome', 'Spotify') or 'all' apps via winget."""
+    if platform.system() != "Windows":
+        return {"ok": False, "error": "App updating via winget is only available on Windows."}
+    if not shutil.which("winget"):
+        return {"ok": False, "error": "winget (Windows App Installer) was not found on this PC."}
+
+    target = app_name.strip()
+    if not target or target.lower() in ("all", "everything", "all apps"):
+        cmd = [
+            "winget", "upgrade", "--all",
+            "--accept-package-agreements", "--accept-source-agreements",
+        ]
+        label = "All Apps"
+    else:
+        cmd = [
+            "winget", "upgrade", "--name", target,
+            "--accept-package-agreements", "--accept-source-agreements",
+        ]
+        label = target
+
+    try:
+        # Launch update cleanly in background terminal window if updating all, or wait briefly for single app
+        if label == "All Apps":
+            subprocess.Popen(
+                ["cmd", "/c", "start", "Tuffy App Updater", *cmd],
+                shell=False,
+            )
+            return {
+                "ok": True,
+                "target": label,
+                "badge": "Updating All Apps",
+                "message": "Started updating all your Windows apps via winget.",
+            }
+
+        res = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            check=False,
+        )
+        out = (res.stdout or res.stderr or "").strip()
+        ok = res.returncode == 0 or "No available upgrade found" in out or "already installed" in out.lower()
+        return {
+            "ok": ok,
+            "target": label,
+            "output": out[-1200:],
+            "badge": f"Updated {label}",
+            "message": out.splitlines()[-1] if out else f"Finished updating {label}.",
+        }
+    except subprocess.TimeoutExpired:
+        return {
+            "ok": True,
+            "target": label,
+            "badge": f"Updating {label}",
+            "message": f"Update for {label} is still running in the background.",
+        }
+    except Exception as exc:
+        return {"ok": False, "error": f"Failed to update '{label}': {exc}"}
 
 
 def open_url(url: str) -> dict[str, Any]:

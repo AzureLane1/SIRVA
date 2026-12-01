@@ -34,6 +34,24 @@ def test_index_and_fuzzy_match_start_menu_shortcuts(tmp_path: Path):
     assert found[2] == "shortcut"
 
     # Fuzzy match for typo
-    fuzzy = resolve_app_match("powerpint", start_menu_index=idx)
+    fuzzy = resolve_app_match("powerpint", start_menu_index=idx, start_apps_index={})
     assert fuzzy is not None
     assert fuzzy[0] == "Microsoft PowerPoint"
+
+
+def test_resolve_uwp_and_store_start_apps():
+    fake_uwp = {
+        "capcut": ("CapCut", "ByteDance.CapCut_1234!App"),
+        "microsoft whiteboard": ("Microsoft Whiteboard", "Microsoft.Whiteboard_8wekyb3d8bbwe!App"),
+    }
+    m1 = resolve_app_match("capcut", start_menu_index={}, start_apps_index=fake_uwp)
+    assert m1 is not None
+    assert m1[0] == "CapCut"
+    assert m1[2] == "uwp"
+    assert m1[1].startswith("shell:AppsFolder\\")
+
+    m2 = resolve_app_match("whiteboard", start_menu_index={}, start_apps_index=fake_uwp)
+    assert m2 is not None
+    assert m2[0] == "Microsoft Whiteboard"
+    assert m2[2] == "uwp"
+

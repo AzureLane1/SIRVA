@@ -56,10 +56,10 @@ class TuffyConfig:
     overlay_x: int | None = None
     overlay_y: int | None = None
     mic_device_index: int | None = None
-    energy_threshold: int = 300
-    ambient_noise_duration: float = 0.6
-    listen_timeout: float = 7.0
-    phrase_time_limit: float = 18.0
+    energy_threshold: int = 90
+    ambient_noise_duration: float = 0.4
+    listen_timeout: float = 7.5
+    phrase_time_limit: float = 20.0
     wake_responses: list[str] = field(
         default_factory=lambda: [
             "Yes, what can I do for you today?",
@@ -98,6 +98,10 @@ class TuffyConfig:
         # Auto-upgrade retired Gemini 2.x model IDs to Gemini 4 Hydrogen
         if cfg.model.strip().lower() in DEPRECATED_MODELS:
             cfg.model = DEFAULT_MODEL
+
+        # Upgrade old high default (300) to far-field sensitive threshold (90)
+        if cfg.energy_threshold == 300:
+            cfg.energy_threshold = 90
 
         # Environment variables override empty or explicitly configured fields
         env_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")

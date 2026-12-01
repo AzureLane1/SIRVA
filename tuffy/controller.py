@@ -243,11 +243,27 @@ class TuffyController(QObject):
         self.sig_capture_visibility.emit(True, ev)
         ev.wait(timeout=0.5)
 
+    def _before_typing_into_app(self) -> None:
+        """Briefly release focus from Tuffy so keystrokes go straight into Word/PPT/Excel/OneNote."""
+        ev = threading.Event()
+        self.sig_capture_visibility.emit(False, ev)
+        ev.wait(timeout=0.4)
+        time.sleep(0.12)
+        ev2 = threading.Event()
+        self.sig_capture_visibility.emit(True, ev2)
+        ev2.wait(timeout=0.4)
+
     # --- Lifecycle ---
     def start(self) -> None:
         self.tray.show()
         self.sticky_manager.restore_all()
         self._start_hotkey_listener()
+
+        # Pre-warm cached wake greetings (<30ms Siri reply!) and ALL Windows apps index in background
+        self.tts.prewarm_phrases(self.config.wake_responses)
+        from tuffy.tools.apps import index_all_windows_start_apps
+
+        threading.Thread(target=index_all_windows_start_apps, name="TuffyAppIndexWarm", daemon=True).start()
 
         if self.config.wake_word_enabled:
             self.voice_listener.start()
@@ -428,6 +444,7 @@ class TuffyController(QObject):
                 force_vision=current_force_vision,
                 before_capture=self._before_screen_capture,
                 after_capture=self._after_screen_capture,
+                before_type=self._before_typing_into_app,
                 on_status=_on_status,
                 cancel_event=cancel_ev,
             )
@@ -549,7 +566,9 @@ class TuffyController(QObject):
             self.config.save()
             self.brain.reconfigure(self.config)
             self.tts.configure(self.config.tts_voice, self.config.tts_rate, self.config.tts_enabled)
+            self.tts.prewarm_phrases(self.config.wake_responses)
             self.voice_listener.update_wake_word(self.config.wake_word)
+            self.voice_listener.set_sensitivity(self.config.energy_threshold)
             self.tray.set_wake_checked(self.config.wake_word_enabled)
             self.overlay._auto_hide_seconds = self.config.auto_hide_seconds
             if not self.config.edge_glow_enabled:
