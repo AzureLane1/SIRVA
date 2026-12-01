@@ -124,3 +124,14 @@ def test_brain_auto_detects_vertex_express_key(tmp_path: Path, monkeypatch):
     brain_studio._get_client()
     assert calls[-1]["vertexai"] is False
 
+
+def test_config_default_and_legacy_model_migration(tmp_path: Path):
+    """Default model should be gemini-4-hydrogen, and saved gemini-2.5-flash configs auto-upgrade."""
+    assert TuffyConfig().model == "gemini-4-hydrogen"
+
+    cfg_path = tmp_path / "config.json"
+    cfg_path.write_text('{"model": "gemini-2.5-flash", "gemini_api_key": "AQ.test"}', encoding="utf-8")
+    loaded = TuffyConfig.load(config_path=cfg_path)
+    assert loaded.model == "gemini-4-hydrogen"
+
+

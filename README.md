@@ -1,6 +1,6 @@
 # Tuffy — Siri-like Desktop AI Assistant for Windows
 
-**Tuffy** is a floating, voice-activated desktop AI assistant for **Windows 10 / 11** powered by **Google Gemini 2.5 Flash** and **PyQt6**. Instead of a static orb, Tuffy pops up as a translucent glassmorphic **live sound recording wave** whenever you call out **"Tuffy"** (or press `Ctrl+Space`).
+**Tuffy** is a floating, voice-activated desktop AI assistant for **Windows 10 / 11** powered by **Google Gemini 4 Hydrogen** and **PyQt6**. Instead of a static orb, Tuffy pops up as a translucent glassmorphic **live sound recording wave** whenever you call out **"Tuffy"** (or press `Ctrl+Space`).
 
 ## Features
 
@@ -63,7 +63,7 @@ tuffy/
 ├── personality.py           # Wake phrase matcher, Siri-like responses, vision intent detector
 ├── controller.py            # Main Qt controller wiring voice, hotkey, AI brain, UI & sticky notes
 ├── ai/
-│   └── brain.py             # Gemini 2.5 Flash multimodal agent with function calling & memory
+│   └── brain.py             # Gemini 4 Hydrogen multimodal agent with function calling & memory
 ├── tools/
 │   ├── registry.py          # Unified Gemini tool declarations & execution dispatcher
 │   ├── brightness.py        # Windows WMI / DDC-CI screen brightness control

@@ -21,9 +21,11 @@ from tuffy.ui.theme import SETTINGS_STYLESHEET
 
 
 GEMINI_MODELS: tuple[str, ...] = (
-    "gemini-2.5-flash",
-    "gemini-2.5-pro",
-    "gemini-2.0-flash",
+    "gemini-4-hydrogen",
+    "gemini-3.5-flash-lite",
+    "gemini-3.8-flash",
+    "gemini-4-neon",
+    "gemini-4-carbon",
 )
 
 EDGE_VOICES: tuple[tuple[str, str], ...] = (
@@ -125,7 +127,7 @@ class SettingsDialog(QDialog):
     def updated_config(self) -> TuffyConfig:
         """Apply dialog inputs back onto the config dataclass and return it."""
         self._config.gemini_api_key = self._api_key.text().strip()
-        self._config.model = self._model.currentText().strip() or "gemini-2.5-flash"
+        self._config.model = self._model.currentText().strip() or "gemini-4-hydrogen"
         self._config.wake_word = self._wake_word.text().strip().lower() or "tuffy"
         self._config.wake_word_enabled = self._wake_enabled.isChecked()
         self._config.hotkey = self._hotkey.text().strip().lower() or "ctrl+space"

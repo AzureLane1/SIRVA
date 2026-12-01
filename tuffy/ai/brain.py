@@ -1,4 +1,4 @@
-"""Gemini 2.5 Flash multimodal agent with native function calling and screen vision."""
+"""Gemini 4 Hydrogen multimodal agent with native function calling and screen vision."""
 
 from __future__ import annotations
 
@@ -170,7 +170,6 @@ class TuffyBrain:
             system_instruction=SYSTEM_PROMPT,
             tools=toolset.all_tools(),
             automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
-            temperature=0.45,
         )
 
         final_text = ""

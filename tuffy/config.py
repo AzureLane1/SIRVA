@@ -23,12 +23,25 @@ CONFIG_FILE = APP_DATA_DIR / "config.json"
 STICKY_NOTES_FILE = APP_DATA_DIR / "sticky_notes.json"
 
 
+DEFAULT_MODEL = "gemini-4-hydrogen"
+
+DEPRECATED_MODELS: frozenset[str] = frozenset(
+    {
+        "gemini-2.5-flash",
+        "gemini-2.5-pro",
+        "gemini-2.5-flash-lite",
+        "gemini-2.0-flash",
+        "gemini-2.0-flash-lite",
+    }
+)
+
+
 @dataclass
 class TuffyConfig:
     """User-configurable settings for Tuffy."""
 
     gemini_api_key: str = ""
-    model: str = "gemini-2.5-flash"
+    model: str = DEFAULT_MODEL
     wake_word: str = "tuffy"
     wake_word_enabled: bool = True
     hotkey: str = "ctrl+space"
@@ -78,6 +91,10 @@ class TuffyConfig:
         valid_fields = set(cls.__dataclass_fields__.keys())
         filtered = {k: v for k, v in data.items() if k in valid_fields}
         cfg = cls(**filtered)
+
+        # Auto-upgrade retired Gemini 2.x model IDs to Gemini 4 Hydrogen
+        if cfg.model.strip().lower() in DEPRECATED_MODELS:
+            cfg.model = DEFAULT_MODEL
 
         # Environment variables override empty or explicitly configured fields
         env_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
