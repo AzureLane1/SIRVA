@@ -213,6 +213,7 @@ class TuffyController(QObject):
     def _hide_all_siri_ui(self) -> None:
         self.edge_glow.force_hide()
         self.overlay.hide()
+        self.overlay.reset_conversation()
 
     def _handle_capture_visibility(self, visible: bool, done_event: threading.Event) -> None:
         try:

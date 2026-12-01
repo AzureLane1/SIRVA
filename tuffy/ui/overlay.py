@@ -298,8 +298,10 @@ class TuffyOverlay(QWidget):
             self.raise_()
 
     def hide_overlay(self) -> None:
+        """Hide the floating overlay and clear its on-screen conversation (memory remains saved)."""
         self._auto_hide_timer.stop()
         self.hide()
+        self.reset_conversation()
         self.dismissed.emit()
 
     def schedule_auto_hide(self, seconds: float | None = None) -> None:
@@ -316,6 +318,7 @@ class TuffyOverlay(QWidget):
             return
         if self.waveform.state == WaveState.IDLE:
             self.hide()
+            self.reset_conversation()
 
     # --- Multi-Turn Conversation Feed ---
     @property
