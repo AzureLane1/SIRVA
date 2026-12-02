@@ -138,8 +138,11 @@ class SettingsDialog(QDialog):
 
         layout.addLayout(form)
 
-        # Action buttons
+        # Action buttons + creator credit
         btn_row = QHBoxLayout()
+        credit = QLabel("Created by Vivencio Michael Araneta")
+        credit.setObjectName("hint")
+        btn_row.addWidget(credit)
         btn_row.addStretch(1)
 
         cancel_btn = QPushButton("Cancel")

@@ -1,4 +1,8 @@
-"""TUFFY — Siri-like Desktop AI Assistant for Windows."""
+"""TUFFY — Siri-like Desktop AI Assistant for Windows.
 
-__version__ = "1.0.0"
+Created by Vivencio Michael Araneta.
+"""
+
+__version__ = "2.1.0"
 __app_name__ = "Tuffy"
+__author__ = "Vivencio Michael Araneta"

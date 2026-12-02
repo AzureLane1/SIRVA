@@ -61,7 +61,8 @@ jobs:
           tag_name: latest
           name: "Tuffy for Windows (Tuffy.exe)"
           body: |
-            Standalone Windows build of **Tuffy** — no Python or Git installation required!
+            Standalone Windows build of **Tuffy** — created by **Vivencio Michael Araneta**.
+            No Python or Git installation required!
 
             ### How to run
             1. Download **`Tuffy.exe`** below and double-click it.

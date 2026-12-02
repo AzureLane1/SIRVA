@@ -1,5 +1,7 @@
 # Tuffy — Siri-like Desktop AI Assistant for Windows
 
+*Created by **Vivencio Michael Araneta***
+
 **Tuffy** is a floating, voice-activated desktop AI assistant for **Windows 10 / 11** powered by **Google Gemini 4 Hydrogen** and **PyQt6**. Instead of a static orb, Tuffy pops up as a translucent glassmorphic **live sound recording wave** whenever you call out **"Tuffy"** (or press `Ctrl+Space`).
 
 ## Features
