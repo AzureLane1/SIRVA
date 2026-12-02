@@ -62,11 +62,11 @@ jobs:
           name: "Tuffy for Windows (Tuffy.exe)"
           body: |
             Standalone Windows build of **Tuffy** — created by **Vivencio Michael Araneta**.
-            No Python or Git installation required!
+            **Ready to use out-of-the-box** — no Python, Git, or API key setup required!
 
             ### How to run
             1. Download **`Tuffy.exe`** below and double-click it.
-            2. Click the gear icon (**⚙**) and paste your free Gemini API key from https://aistudio.google.com/apikey.
-            3. Say **"Tuffy"** (or press `Ctrl+Space`)!
+            2. Say **"Tuffy"** (or press `Ctrl+Space`) and start using it right away!
+            *(Optional: power users can also paste their own Gemini API key in **⚙ Settings**.)*
           files: dist/Tuffy.exe
           make_latest: true

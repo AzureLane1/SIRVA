@@ -24,9 +24,9 @@ STICKY_NOTES_FILE = APP_DATA_DIR / "sticky_notes.json"
 
 
 DEFAULT_MODEL = "gemini-4-hydrogen"
-# Optional: set this to your deployed Cloudflare Worker URL (see backend/cloudflare-worker/README.md)
-# so every user who downloads Tuffy.exe gets full Gemini AI out-of-the-box with zero API key setup!
-DEFAULT_BACKEND_URL = ""
+# Deployed Tuffy Cloud Cloudflare Worker (keeps GEMINI_API_KEY encrypted on the server
+# so every Tuffy.exe user gets full Gemini 4 AI + Screen Vision out-of-the-box with zero setup!)
+DEFAULT_BACKEND_URL = "https://tuffy-cloud-backend.michaelaraneta457.workers.dev"
 
 DEPRECATED_MODELS: frozenset[str] = frozenset(
     {
@@ -107,12 +107,16 @@ class TuffyConfig:
         if cfg.energy_threshold == 300:
             cfg.energy_threshold = 90
 
+        # Ensure empty saved backend_url upgrades to the hosted Tuffy Cloud backend
+        if not cfg.backend_url.strip() and DEFAULT_BACKEND_URL:
+            cfg.backend_url = DEFAULT_BACKEND_URL
+
         # Environment variables override empty or explicitly configured fields
         env_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
         if env_key and env_key != "your_gemini_api_key_here" and not cfg.gemini_api_key:
             cfg.gemini_api_key = env_key.strip()
 
-        if os.getenv("TUFFY_BACKEND_URL") and not cfg.backend_url:
+        if os.getenv("TUFFY_BACKEND_URL"):
             cfg.backend_url = os.environ["TUFFY_BACKEND_URL"].strip().rstrip("/")
         if os.getenv("TUFFY_MODEL"):
             cfg.model = os.environ["TUFFY_MODEL"].strip()

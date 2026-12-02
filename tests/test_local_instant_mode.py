@@ -68,3 +68,10 @@ def test_hosted_cloud_backend_url_configures_genai_client(tmp_path: Path, monkey
     assert client is not None
     assert captured["vertexai"] is False
     assert captured["http_options"].base_url == "https://tuffy-cloud-backend.example.workers.dev"
+
+    # Default fresh config is ready out-of-the-box with the hosted Tuffy Cloud backend
+    default_cfg = TuffyConfig()
+    assert default_cfg.has_cloud_backend is True
+    assert default_cfg.has_ai_access is True
+    assert "tuffy-cloud-backend.michaelaraneta457.workers.dev" in default_cfg.backend_url
+
