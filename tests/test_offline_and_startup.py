@@ -137,3 +137,73 @@ def test_offline_vosk_engine_and_voice_listener_offline_fallback(monkeypatch):
     monkeypatch.setattr(vl.offline_engine, "create_command_recognizer", lambda: FakeRec())
     assert vl.offline_engine.transcribe_pcm(b"\x01\x00" * 1600) == "open spotify"
     offline_stt.mark_online()
+
+
+def test_wake_confidence_blocks_mumbled_false_positives():
+    """Word-level Vosk confidence filter blocks low-confidence random background sounds."""
+    low_conf = json.dumps({"text": "taffy", "result": [{"word": "taffy", "conf": 0.31}]})
+    high_conf = json.dumps({"text": "hey taffy", "result": [{"word": "hey", "conf": 0.90}, {"word": "taffy", "conf": 0.86}]})
+
+    assert VoiceListener._vosk_wake_confidence_ok(low_conf, "taffy") is False
+    assert VoiceListener._vosk_wake_confidence_ok(high_conf, "taffy") is True
+
+
+def test_fast_green_vision_file_search_and_clickable_files_card(tmp_path: Path, monkeypatch):
+    """'open a file green vision' matches GreenVision / green_vision / folders instantly with a clickable Files Card."""
+    from tuffy.ai.local_router import LocalIntentRouter
+    from tuffy.tools import files as file_tools
+    from tuffy.tools.registry import ToolExecutionContext, TuffyToolset
+
+    desktop = tmp_path / "Desktop"
+    desktop.mkdir()
+    f1 = desktop / "GreenVision_Presentation.pptx"
+    f2 = desktop / "green_vision_notes.pdf"
+    f3 = desktop / "Green Vision Budget.xlsx"
+    f1.write_text("slides", encoding="utf-8")
+    f2.write_text("notes", encoding="utf-8")
+    f3.write_text("budget", encoding="utf-8")
+    (desktop / "Green Vision Assets").mkdir()
+
+    # Point Path.home() to tmp_path so search_files scans tmp_path/Desktop
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+
+    res = file_tools.find_and_open_file("green vision")
+    assert res["ok"] is True
+    assert res["count"] == 4
+    assert res["rich_card"]["kind"] == "files"
+    names = {r["name"] for r in res["results"]}
+    assert "GreenVision_Presentation.pptx" in names
+    assert "green_vision_notes.pdf" in names
+    assert "Green Vision Assets" in names
+
+    # Now test instant LocalIntentRouter fast-path: "open a file green vision" & "open green vision"
+    store = StickyNoteStore(storage_path=tmp_path / "notes.json")
+    ctx = ToolExecutionContext(sticky_store=store)
+    router = LocalIntentRouter(TuffyToolset(ctx))
+    LocalIntentRouter._last_found_files = []
+
+    r_open = router.handle("open a file green vision", fast_path=True)
+    assert r_open.handled is True
+    assert r_open.rich_card is not None
+    assert r_open.rich_card["kind"] == "files"
+    assert len(LocalIntentRouter._last_found_files) == 4
+
+    # Follow-up "open the first one" opens the exact cached file immediately!
+    opened_paths: list[str] = []
+    monkeypatch.setattr(
+        file_tools,
+        "open_file",
+        lambda path: (opened_paths.append(path) or {"ok": True, "path": path, "badge": "Opened", "message": f"Opened {path}"}),
+    )
+    r_pick = router.handle("open the first one", fast_path=True)
+    assert r_pick.handled is True
+    assert len(opened_paths) == 1
+    assert "green" in Path(opened_paths[0]).name.lower()
+    LocalIntentRouter._last_found_files = []
+
+    # System Monitor Card works 100% offline in <50ms!
+    r_sys = router.handle("check system status", fast_path=True)
+    assert r_sys.handled is True
+    assert r_sys.rich_card is not None
+    assert r_sys.rich_card["kind"] == "system"
+

@@ -196,16 +196,22 @@ class OfflineVoskEngine:
                     pass
         return None
 
-    def create_wake_recognizer(self, wake_phrases: list[str]) -> Any | None:
-        """Create a fast constrained-grammar KaldiRecognizer specifically tuned for the wake word."""
+    def create_wake_recognizer(self, wake_phrases: list[str] | None = None) -> Any | None:
+        """Create a full-vocabulary KaldiRecognizer with word confidence scores for wake spotting.
+
+        Using the full English vocabulary prevents random words ('coffee', 'stuff', 'the',
+        coughs, clicks) from being force-mapped to 'Tuffy', eliminating false wake-ups!
+        """
         model = self._model
         if model is None or _vosk is None:
             return None
-        vocab = sorted({p.strip().lower() for p in wake_phrases if p.strip()})
-        if "[unk]" not in vocab:
-            vocab.append("[unk]")
         try:
-            return _vosk.KaldiRecognizer(model, float(self.sample_rate), json.dumps(vocab))
+            rec = _vosk.KaldiRecognizer(model, float(self.sample_rate))
+            try:
+                rec.SetWords(True)
+            except Exception:
+                pass
+            return rec
         except Exception as exc:
             logger.debug("Could not create Vosk wake recognizer: %s", exc)
             return None

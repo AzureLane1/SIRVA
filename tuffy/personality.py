@@ -20,7 +20,6 @@ DEFAULT_WAKE_ALIASES: tuple[str, ...] = (
     "toughie",
     "tuff y",
     "duffy",
-    "stuffy",
 )
 
 WAKE_PREFIXES: tuple[str, ...] = (

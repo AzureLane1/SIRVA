@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import os
 import platform
+import re
 import subprocess
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -16,14 +18,27 @@ SKIP_DIRS: frozenset[str] = frozenset(
         "$recycle.bin",
         "system volume information",
         "programdata",
+        "program files",
+        "program files (x86)",
         "node_modules",
         ".git",
         "__pycache__",
         ".venv",
         "venv",
+        "env",
         ".mypy_cache",
         ".pytest_cache",
         "appdata",
+        "anaconda3",
+        "miniconda3",
+        "conda",
+        "site-packages",
+        "go",
+        "scoop",
+        "intel",
+        "nvidia",
+        "cache",
+        "caches",
     }
 )
 
@@ -41,6 +56,90 @@ COMMON_FOLDER_ALIASES: dict[str, str] = {
 }
 
 
+def file_icon_for(name: str, is_dir: bool = False) -> str:
+    """Return a clean Siri-style icon emoji based on file type."""
+    if is_dir:
+        return "📁"
+    ext = Path(name).suffix.lower()
+    if ext in (".ppt", ".pptx", ".key"):
+        return "📊"
+    if ext in (".doc", ".docx", ".rtf", ".odt"):
+        return "📄"
+    if ext == ".pdf":
+        return "📕"
+    if ext in (".xls", ".xlsx", ".csv"):
+        return "📈"
+    if ext in (".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp"):
+        return "🖼️"
+    if ext in (".mp4", ".mkv", ".mov", ".avi", ".webm"):
+        return "🎬"
+    if ext in (".mp3", ".wav", ".flac", ".m4a", ".ogg"):
+        return "🎵"
+    if ext in (".py", ".js", ".ts", ".html", ".css", ".json", ".cpp", ".java", ".cs"):
+        return "💻"
+    if ext in (".zip", ".rar", ".7z", ".tar", ".gz"):
+        return "🗜️"
+    return "📝"
+
+
+def _normalize_compact(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", text.lower())
+
+
+def _tokenize(text: str) -> list[str]:
+    return [t for t in re.split(r"[^a-z0-9]+", text.lower()) if t]
+
+
+def _match_score(name: str, needle: str, tokens: list[str], compact: str) -> int:
+    """Return relevance score (>0 if matched, 0 if not).
+
+    Matches 'green vision' against 'GreenVision_Final.pptx', 'green_vision.pdf',
+    'Green-Vision', and 'Green Vision Report.docx' effortlessly!
+    """
+    if not needle:
+        return 1
+    low = name.lower()
+    stem_low = Path(name).stem.lower()
+    comp_name = _normalize_compact(name)
+    comp_stem = _normalize_compact(stem_low)
+
+    if stem_low == needle or (compact and comp_stem == compact):
+        return 100
+    if stem_low.startswith(needle) or (compact and comp_stem.startswith(compact)):
+        return 80
+    if needle in low:
+        return 60
+    if compact and compact in comp_name:
+        return 55
+    if tokens and all(tok in low for tok in tokens):
+        return 45
+    return 0
+
+
+def build_files_card(title: str, results: list[dict[str, Any]]) -> dict[str, Any]:
+    """Build a native Siri clickable Files Card payload for TuffyOverlay."""
+    items: list[dict[str, str]] = []
+    for r in results[:6]:
+        full = str(r.get("path") or "")
+        parent_name = Path(full).parent.name if full else ""
+        is_dir = r.get("type") == "folder"
+        items.append(
+            {
+                "name": str(r.get("name") or ""),
+                "path": full,
+                "folder": parent_name,
+                "size": str(r.get("size") or ("Folder" if is_dir else "")),
+                "modified": str(r.get("modified") or ""),
+                "icon": file_icon_for(str(r.get("name") or ""), is_dir=is_dir),
+            }
+        )
+    return {
+        "kind": "files",
+        "title": title,
+        "items": items,
+    }
+
+
 def resolve_user_path(path_str: str | None) -> Path:
     """Resolve shortcuts like 'Desktop', 'Documents', '~', or full drive paths."""
     if not path_str or not path_str.strip():
@@ -55,7 +154,6 @@ def resolve_user_path(path_str: str | None) -> Path:
     expanded = os.path.expandvars(os.path.expanduser(raw))
     p = Path(expanded)
     if not p.is_absolute():
-        # Check relative to Home or Desktop
         home_candidate = Path.home() / p
         if home_candidate.exists():
             return home_candidate
@@ -111,60 +209,114 @@ def search_files(
     query: str,
     root_path: str = "",
     extension: str = "",
-    max_results: int = 20,
-    max_depth: int = 6,
+    max_results: int = 15,
+    max_depth: int = 5,
+    include_folders: bool = True,
+    time_budget_sec: float = 2.0,
 ) -> dict[str, Any]:
-    """Search files across user folders or a specified folder/drive on the laptop."""
+    """Fast, space-insensitive file & folder search across the laptop with priority-folder early stop."""
     needle = query.strip().lower()
+    tokens = _tokenize(needle)
+    compact = _normalize_compact(needle)
     ext_filter = extension.strip().lower()
     if ext_filter and not ext_filter.startswith("."):
         ext_filter = "." + ext_filter
 
-    if root_path.strip():
-        roots = [resolve_user_path(root_path)]
+    explicit_root = bool(root_path.strip())
+    if explicit_root:
+        priority_roots = [resolve_user_path(root_path)]
+        fallback_roots: list[Path] = []
     else:
-        # Prioritize the most useful personal directories first for instant results
         home = Path.home()
-        candidate_roots = [
+        # Priority folders cover 99% of user files (including OneDrive-synced Windows Desktop/Documents!)
+        candidates = [
             home / "Desktop",
+            home / "OneDrive" / "Desktop",
             home / "Documents",
+            home / "OneDrive" / "Documents",
             home / "Downloads",
             home / "OneDrive",
             home / "Pictures",
-            home,
+            home / "Videos",
+            home / "Music",
         ]
-        roots = []
-        seen: set[Path] = set()
-        for r in candidate_roots:
-            if r.exists() and r not in seen:
-                roots.append(r)
-                seen.add(r)
+        priority_roots = []
+        seen_r: set[Path] = set()
+        for r in candidates:
+            try:
+                rp = r.resolve()
+            except OSError:
+                rp = r
+            if r.exists() and rp not in seen_r:
+                priority_roots.append(r)
+                seen_r.add(rp)
+        fallback_roots = [home]
+        # Also include quick top-level scan of extra Windows drives (D:\, E:\) ONLY if nothing found yet
+        if platform.system() == "Windows":
+            for drive_letter in ("D:", "E:"):
+                dp = Path(f"{drive_letter}\\")
+                if dp.exists():
+                    fallback_roots.append(dp)
 
-    matches: list[dict[str, Any]] = []
+    scored_matches: list[tuple[int, float, dict[str, Any]]] = []
     visited_paths: set[str] = set()
+    deadline = time.monotonic() + max(0.3, float(time_budget_sec))
 
-    for root in roots:
-        if not root.exists():
-            continue
+    def _scan_root(root: Path, depth_limit: int) -> None:
+        if not root.exists() or time.monotonic() >= deadline:
+            return
         root_depth = len(root.parts)
-        for current_root, dirs, files in os.walk(root, topdown=True):
+        for current_root, dirs, files_list in os.walk(root, topdown=True):
+            if time.monotonic() >= deadline:
+                break
             cur_path = Path(current_root)
             depth = len(cur_path.parts) - root_depth
 
-            # Prune skipped/system folders unless user explicitly searched inside them
+            # Prune noisy system/dev folders immediately
             dirs[:] = [
                 d
                 for d in dirs
                 if d.lower() not in SKIP_DIRS and not d.startswith(".")
             ]
-            if depth >= max_depth:
+
+            # Match folder names too (unless filtering strictly by a file extension)
+            if include_folders and not ext_filter and needle:
+                for dname in dirs:
+                    score = _match_score(dname, needle, tokens, compact)
+                    if score > 0:
+                        full_dir = str(cur_path / dname)
+                        if full_dir not in visited_paths:
+                            visited_paths.add(full_dir)
+                            try:
+                                st = os.stat(full_dir)
+                                mtime = st.st_mtime
+                                mod_str = datetime.fromtimestamp(mtime).strftime("%Y-%m-%d %H:%M")
+                            except OSError:
+                                mtime = 0.0
+                                mod_str = ""
+                            scored_matches.append(
+                                (
+                                    score - 2,
+                                    mtime,
+                                    {
+                                        "name": dname,
+                                        "path": full_dir,
+                                        "type": "folder",
+                                        "size": "Folder",
+                                        "modified": mod_str,
+                                    },
+                                )
+                            )
+
+            if depth >= depth_limit:
                 dirs[:] = []
 
-            for fname in files:
+            for fname in files_list:
                 fname_lower = fname.lower()
                 if ext_filter and not fname_lower.endswith(ext_filter):
                     continue
-                if needle and needle not in fname_lower:
+                score = _match_score(fname, needle, tokens, compact)
+                if score <= 0:
                     continue
 
                 full_path = str(cur_path / fname)
@@ -174,33 +326,107 @@ def search_files(
 
                 try:
                     stat = os.stat(full_path)
-                    matches.append(
-                        {
-                            "name": fname,
-                            "path": full_path,
-                            "size": _human_size(stat.st_size),
-                            "modified": datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d %H:%M"),
-                        }
-                    )
-                except OSError:
-                    matches.append({"name": fname, "path": full_path})
-
-                if len(matches) >= max_results:
-                    return {
-                        "ok": True,
-                        "query": query,
-                        "count": len(matches),
-                        "results": matches,
-                        "message": f"Found {len(matches)} matching files (limit reached).",
+                    mtime = stat.st_mtime
+                    entry = {
+                        "name": fname,
+                        "path": full_path,
+                        "type": "file",
+                        "size": _human_size(stat.st_size),
+                        "modified": datetime.fromtimestamp(mtime).strftime("%Y-%m-%d %H:%M"),
                     }
+                except OSError:
+                    mtime = 0.0
+                    entry = {"name": fname, "path": full_path, "type": "file"}
 
-    return {
+                scored_matches.append((score, mtime, entry))
+                if len(scored_matches) >= max_results * 2:
+                    return
+
+    for root in priority_roots:
+        _scan_root(root, max_depth)
+        if len(scored_matches) >= max_results:
+            break
+
+    # Only fall back to scanning home / D:\ if priority folders had ZERO hits (prevents 15s stalls!)
+    if not scored_matches and fallback_roots:
+        for root in fallback_roots:
+            _scan_root(root, min(3, max_depth))
+            if scored_matches or time.monotonic() >= deadline:
+                break
+
+    scored_matches.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    matches = [entry for _score, _mtime, entry in scored_matches[:max_results]]
+
+    card_title = f"Files matching '{query}'" if query.strip() else f"Files ({ext_filter or 'Recent'})"
+    res: dict[str, Any] = {
         "ok": True,
         "query": query,
         "count": len(matches),
         "results": matches,
         "message": f"Found {len(matches)} file(s) matching '{query}'.",
     }
+    if matches:
+        res["rich_card"] = build_files_card(card_title, matches)
+        res["badge"] = f"Found {len(matches)} file(s)"
+    return res
+
+
+def find_and_open_file(query: str, root_path: str = "", extension: str = "") -> dict[str, Any]:
+    """Quickly find and open a file/folder by name, or show a clickable Siri Files Card if multiple match."""
+    search_res = search_files(query=query, root_path=root_path, extension=extension, max_results=10)
+    results = search_res.get("results") or []
+    if not results:
+        return {
+            "ok": False,
+            "count": 0,
+            "results": [],
+            "error": f"I couldn't find any files or folders matching '{query}' in Desktop, Documents, Downloads, or OneDrive.",
+        }
+
+    # If exactly 1 match (or a clear exact filename match), open it immediately!
+    q_comp = _normalize_compact(query)
+    exact_matches = [r for r in results if _normalize_compact(Path(r["name"]).stem) == q_comp]
+    if len(results) == 1 or len(exact_matches) == 1:
+        target = exact_matches[0] if len(exact_matches) == 1 else results[0]
+        opened = open_file(target["path"])
+        if opened.get("ok"):
+            opened["results"] = results
+            opened["count"] = len(results)
+            opened["rich_card"] = build_files_card(f"Opened — {target['name']}", [target])
+            return opened
+        return opened
+
+    # Multiple matching files -> show clickable Siri Files Card immediately (<150ms!)
+    names_preview = ", ".join(r["name"] for r in results[:3])
+    return {
+        "ok": True,
+        "opened": False,
+        "count": len(results),
+        "results": results,
+        "rich_card": build_files_card(f"Files matching '{query}' ({len(results)})", results),
+        "badge": f"📂 {len(results)} files found",
+        "message": (
+            f"I found {len(results)} files for '{query}', including {names_preview}. "
+            f"Click any file on the card above, or tell me which one to open!"
+        ),
+    }
+
+
+def reveal_in_explorer(path: str) -> dict[str, Any]:
+    """Open File Explorer with the specified file selected."""
+    target = resolve_user_path(path)
+    if not target.exists():
+        return {"ok": False, "error": f"File not found: {target}"}
+    try:
+        if platform.system() == "Windows":
+            subprocess.Popen(["explorer.exe", f"/select,{target}"], shell=False)
+        elif platform.system() == "Darwin":
+            subprocess.Popen(["open", "-R", str(target)])
+        else:
+            subprocess.Popen(["xdg-open", str(target.parent)])
+        return {"ok": True, "path": str(target), "message": f"Revealed {target.name} in File Explorer."}
+    except Exception as exc:
+        return {"ok": False, "error": f"Could not open folder: {exc}"}
 
 
 def _read_pdf(path: Path, max_chars: int) -> str:

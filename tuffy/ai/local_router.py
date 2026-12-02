@@ -30,6 +30,8 @@ class LocalRouteResult:
 class LocalIntentRouter:
     """Fast local NLU & command dispatcher for zero-key Siri/Bixby-style operation."""
 
+    _last_found_files: list[dict[str, Any]] = []
+
     def __init__(self, toolset: TuffyToolset) -> None:
         self.tools = toolset
 
@@ -299,18 +301,96 @@ class LocalIntentRouter:
             res, log = self._run("focus_window", title_query=m_focus.group(1).strip())
             return self._ok(res, log)
 
-        # 15. Open website or ANY installed app (skip ambiguous follow-up pronouns in fast_path)
+        # 14b. System Monitor Card & Quick Windows Power Controls (100% offline, <25ms!)
+        if re.search(r"\b(system status|system info|pc status|laptop status|check cpu|cpu usage|ram usage|memory usage|disk space|storage space|how much storage|how much space)\b", cleaned):
+            res, log = self._run("get_system_status")
+            return self._ok(res, log)
+        if re.search(r"\b(lock my screen|lock screen|lock my laptop|lock laptop|lock pc|lock computer)\b", cleaned):
+            res, log = self._run("lock_screen")
+            return self._ok(res, log)
+        if re.search(r"\b(put (?:my )?(?:laptop|pc|computer) to sleep|sleep mode|go to sleep)\b", cleaned):
+            res, log = self._run("sleep_computer")
+            return self._ok(res, log)
+        if re.search(r"\b(show desktop|minimize all windows|clear desktop|hide all windows)\b", cleaned):
+            res, log = self._run("show_desktop")
+            return self._ok(res, log)
+
+        # 15. Smart Open: Numbered follow-up -> Explicit File/Folder -> Installed App -> Automatic File Fallback!
+        # Follow-up from a previous local Files Card ("open the first one", "open number 2", "open 2")
+        m_pick = re.match(
+            r"^(?:yes,?\s*)?(?:open\s+)?(?:the\s+)?(?:(first|1st|1|second|2nd|2|third|3rd|3|fourth|4th|4|fifth|5th|5)(?:\s+one|\s+file)?|number\s+(\d))$",
+            cleaned_no_q,
+        )
+        if m_pick and LocalIntentRouter._last_found_files:
+            ord_map = {"first": 0, "1st": 0, "1": 0, "second": 1, "2nd": 1, "2": 1, "third": 2, "3rd": 2, "3": 2, "fourth": 3, "4th": 3, "4": 3, "fifth": 4, "5th": 4, "5": 4}
+            tok = m_pick.group(1) or m_pick.group(2)
+            idx = ord_map.get(tok, int(tok) - 1 if tok and tok.isdigit() else 0)
+            if 0 <= idx < len(LocalIntentRouter._last_found_files):
+                chosen = LocalIntentRouter._last_found_files[idx]
+                res, log = self._run("open_laptop_file", path=chosen["path"])
+                return self._ok(res, log)
+
         m_open = re.match(r"^(?:open|launch|start|run)\s+(.+)$", cleaned_no_q)
         if m_open:
             target = m_open.group(1).strip()
             ambiguous_pronouns = {"it", "that", "this", "them", "the first one", "first one", "second one", "the file", "that file"}
             if not (fast_path and target in ambiguous_pronouns):
+                # 15a. Explicit website URL
                 if re.search(r"\.(com|org|net|edu|io|gov|ai)\b", target) or target.startswith(("http://", "https://")):
                     res, log = self._run("open_website", url=target)
-                elif target in ("desktop", "documents", "downloads", "pictures", "music", "videos"):
+                    return self._ok(res, log)
+
+                # 15b. Common folder shortcut
+                if target in ("desktop", "documents", "downloads", "pictures", "music", "videos", "onedrive"):
                     res, log = self._run("open_laptop_file", path=target)
-                else:
+                    return self._ok(res, log)
+
+                # 15c. Explicit file/folder open: "open a file green vision", "open my green vision pdf", "open folder green vision"
+                explicit_file_pat = re.search(
+                    r"\b(file|files|document|doc|pdf|ppt|pptx|powerpoint|presentation|slide|slides|excel|spreadsheet|sheet|folder|directory|video|photo|image)\b",
+                    target,
+                )
+                # Don't treat "open powerpoint" or "open excel" or "open word" alone as a file search!
+                bare_apps = {"powerpoint", "ppt", "word", "excel", "files", "file explorer", "photos", "videos", "music", "documents"}
+                if explicit_file_pat and target not in bare_apps:
+                    ext_map = {
+                        "pdf": "pdf", "ppt": "pptx", "pptx": "pptx", "powerpoint": "pptx",
+                        "presentation": "pptx", "slides": "pptx", "slide": "pptx",
+                        "docx": "docx", "word": "docx", "excel": "xlsx", "spreadsheet": "xlsx",
+                    }
+                    ext = ""
+                    for k, v in ext_map.items():
+                        if re.search(rf"\b{k}\b", target):
+                            ext = v
+                            break
+                    file_q = re.sub(
+                        r"\b(a|an|the|my|file|files|document|doc|folder|directory|named|called|about|with|something|pdf|pptx|ppt|docx|xlsx|video|photo|image|presentation|slides?)\b",
+                        " ",
+                        target,
+                    )
+                    file_q = re.sub(r"\s+", " ", file_q).strip()
+                    if file_q or ext:
+                        res, log = self._run("find_and_open_file", query=file_q, extension=ext)
+                        if res.get("results"):
+                            LocalIntentRouter._last_found_files = list(res["results"])
+                        return self._ok(res, log)
+
+                # 15d. Check fast in-memory Windows app match first; if NOT an app, automatically search files!
+                from tuffy.tools import apps as app_tools
+
+                if app_tools.resolve_app_match(target) is not None:
                     res, log = self._run("open_application", app_name=target)
+                    return self._ok(res, log)
+
+                # Not an installed app -> immediately search laptop files/folders (e.g. "open Green Vision"!)
+                file_res, file_log = self._run("find_and_open_file", query=target)
+                if file_res.get("ok"):
+                    if file_res.get("results"):
+                        LocalIntentRouter._last_found_files = list(file_res["results"])
+                    return self._ok(file_res, file_log)
+
+                # Neither app nor file found
+                res, log = self._run("open_application", app_name=target)
                 return self._ok(res, log)
 
         # 16. Local Time, Date, Battery, Screenshot

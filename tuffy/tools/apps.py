@@ -249,11 +249,9 @@ def _launch_windows_target(target: str, kind: str) -> None:
 def open_app(app_name: str) -> dict[str, Any]:
     """Open ANY application installed on the Windows laptop (Desktop, Office, or Microsoft Store/UWP)."""
     match = resolve_app_match(app_name)
-    if match is None:
-        # Refresh Start Apps cache once in case the user just installed a new app
-        if platform.system() == "Windows":
-            fresh = index_all_windows_start_apps(force_refresh=True)
-            match = resolve_app_match(app_name, start_apps_index=fresh)
+    if match is None and platform.system() == "Windows" and not _START_APPS_CACHE:
+        fresh = index_all_windows_start_apps(force_refresh=True)
+        match = resolve_app_match(app_name, start_apps_index=fresh)
     if match is None:
         return {
             "ok": False,

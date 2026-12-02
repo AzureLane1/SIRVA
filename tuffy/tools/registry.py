@@ -295,16 +295,35 @@ class TuffyToolset:
         folder: str = "",
         extension: str = "",
     ) -> dict[str, Any]:
-        """Search for files across the user's laptop by filename keyword or extension.
+        """Search for files & folders across the user's laptop by keyword or extension and show a clickable Files Card.
 
         Args:
-            query: Substring to match in filenames (can be empty if filtering by extension).
-            folder: Optional folder shortcut ('Desktop', 'Documents', 'Downloads') or drive/path (e.g. 'C:\\Users').
+            query: Keyword to match in filenames or folders (space-insensitive, e.g. 'green vision').
+            folder: Optional folder shortcut ('Desktop', 'Documents', 'Downloads', 'OneDrive') or full path.
             extension: Optional file extension such as 'pptx', 'pdf', 'docx', 'py'.
         """
         res = files.search_files(query=query, root_path=folder, extension=extension)
         if res.get("ok"):
             self.ctx.record_badge({"badge": f"Searched '{query or extension}'"})
+            self.ctx.record_card(res)
+        return res
+
+    def find_and_open_file(
+        self,
+        query: str,
+        folder: str = "",
+        extension: str = "",
+    ) -> dict[str, Any]:
+        """Find a file or folder by name and open it right away (or show a clickable Files Card if multiple match).
+
+        Args:
+            query: File or folder name keyword (e.g. 'green vision', 'PitchDeck').
+            folder: Optional folder shortcut ('Desktop', 'Documents', 'Downloads', 'OneDrive').
+            extension: Optional extension filter ('pdf', 'pptx', 'docx', 'xlsx').
+        """
+        res = files.find_and_open_file(query=query, root_path=folder, extension=extension)
+        self.ctx.record_badge(res)
+        self.ctx.record_card(res)
         return res
 
     def list_folder_contents(self, path: str = "Desktop") -> dict[str, Any]:
@@ -735,6 +754,31 @@ class TuffyToolset:
         self.ctx.record_badge(res)
         return res
 
+    def get_system_status(self) -> dict[str, Any]:
+        """Show live CPU, RAM, Disk Storage, Battery, and Online/Offline status in Tuffy's System Monitor Card."""
+        res = system_info.get_system_status()
+        self.ctx.record_badge(res)
+        self.ctx.record_card(res)
+        return res
+
+    def lock_screen(self) -> dict[str, Any]:
+        """Lock the Windows laptop screen immediately."""
+        res = system_info.lock_screen()
+        self.ctx.record_badge(res)
+        return res
+
+    def sleep_computer(self) -> dict[str, Any]:
+        """Put the Windows laptop into sleep mode."""
+        res = system_info.sleep_computer()
+        self.ctx.record_badge(res)
+        return res
+
+    def show_desktop(self) -> dict[str, Any]:
+        """Minimize all open windows to reveal the Windows desktop."""
+        res = system_info.show_desktop()
+        self.ctx.record_badge(res)
+        return res
+
     def all_tools(self) -> list[Callable[..., dict[str, Any]]]:
         """Return the full list of bound tool callables for Gemini."""
         return [
@@ -760,6 +804,7 @@ class TuffyToolset:
             self.get_clipboard,
             self.set_clipboard,
             self.search_laptop_files,
+            self.find_and_open_file,
             self.list_folder_contents,
             self.read_laptop_file,
             self.open_laptop_file,
@@ -792,6 +837,10 @@ class TuffyToolset:
             self.tell_joke,
             self.set_alarm,
             self.set_auto_startup,
+            self.get_system_status,
+            self.lock_screen,
+            self.sleep_computer,
+            self.show_desktop,
         ]
 
     def by_name(self) -> dict[str, Callable[..., dict[str, Any]]]:

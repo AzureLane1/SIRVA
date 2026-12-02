@@ -75,13 +75,104 @@ class SiriRichCardWidget(QFrame):
             self._render_dictionary(card)
         elif kind == "metric":
             self._render_metric(card)
+        elif kind == "files":
+            self._render_files(card)
+        elif kind == "system":
+            self._render_system(card)
         else:
             return
         self.show()
 
     def _open_link(self, url: str) -> None:
+        if url.startswith("fileopen://"):
+            import urllib.parse
+            from tuffy.tools import files as file_tools
+
+            path = urllib.parse.unquote(url[len("fileopen://") :])
+            file_tools.open_file(path)
+            return
+        if url.startswith("filereveal://"):
+            import urllib.parse
+            from tuffy.tools import files as file_tools
+
+            path = urllib.parse.unquote(url[len("filereveal://") :])
+            file_tools.reveal_in_explorer(path)
+            return
         if url.startswith(("http://", "https://")):
             webbrowser.open(url)
+
+    def _render_files(self, card: dict[str, Any]) -> None:
+        import urllib.parse
+
+        header = QLabel(f"📂  {card.get('title', 'Matching Files')}")
+        header.setStyleSheet(
+            f"color: {ACCENT_CYAN}; font-family: {FONT_FAMILY}; font-size: 12.5px; "
+            f"font-weight: 700; background: transparent;"
+        )
+        self._layout.addWidget(header)
+
+        for idx, item in enumerate((card.get("items") or [])[:5], start=1):
+            icon = str(item.get("icon") or "📄")
+            name = html.escape(str(item.get("name") or ""))
+            folder = html.escape(str(item.get("folder") or ""))
+            size = html.escape(str(item.get("size") or ""))
+            mod = html.escape(str(item.get("modified") or ""))
+            raw_path = str(item.get("path") or "")
+            open_href = "fileopen://" + urllib.parse.quote(raw_path)
+            rev_href = "filereveal://" + urllib.parse.quote(raw_path)
+
+            meta_parts = [p for p in (folder, size, mod) if p]
+            meta = " · ".join(meta_parts)
+            row_html = (
+                f"<span style='color:{TEXT_MUTED}; font-weight:700;'>{idx}.</span> "
+                f"{icon} <a href='{html.escape(open_href)}' style='color:{TEXT_PRIMARY}; text-decoration:none; font-weight:600;'>"
+                f"{name}</a>"
+                f"&nbsp;&nbsp;<a href='{html.escape(rev_href)}' style='color:{ACCENT_INDIGO}; text-decoration:none; font-size:11px;'>[Folder]</a><br/>"
+                f"<span style='color:{TEXT_MUTED}; font-size:11px;'>{meta}</span>"
+            )
+            row = QLabel(row_html)
+            row.setWordWrap(True)
+            row.setTextFormat(Qt.TextFormat.RichText)
+            row.setOpenExternalLinks(False)
+            row.linkActivated.connect(self._open_link)
+            row.setStyleSheet(
+                f"background: rgba(255, 255, 255, 8); border-radius: 10px; padding: 7px 10px; "
+                f"font-family: {FONT_FAMILY}; font-size: 12.5px;"
+            )
+            self._layout.addWidget(row)
+
+    def _render_system(self, card: dict[str, Any]) -> None:
+        status_pill = "🟢 Online" if card.get("online", True) else "🟠 Offline Mode"
+        header = QLabel(f"⚡  {card.get('title', 'System Monitor')}   ·   {status_pill}")
+        header.setStyleSheet(
+            f"color: {ACCENT_CYAN}; font-family: {FONT_FAMILY}; font-size: 12.5px; "
+            f"font-weight: 700; background: transparent;"
+        )
+        self._layout.addWidget(header)
+
+        tiles = [
+            ("CPU", f"{card.get('cpu_pct', 0)}%", "Processor"),
+            ("RAM", f"{card.get('ram_pct', 0)}%", str(card.get("ram_detail") or "")),
+            ("Storage", f"{card.get('disk_free_gb', 0)} GB", f"free / {card.get('disk_total_gb', 0)} GB"),
+            ("Power", str(card.get("battery") or "OK"), ""),
+        ]
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        for label, val, sub in tiles:
+            sub_html = f"<br/><span style='color:{TEXT_MUTED}; font-size:10px;'>{html.escape(sub)}</span>" if sub else ""
+            tile = QLabel(
+                f"<span style='color:{ACCENT_CYAN}; font-size:10.5px; font-weight:700;'>{label}</span><br/>"
+                f"<span style='color:{TEXT_PRIMARY}; font-size:14px; font-weight:700;'>{html.escape(val)}</span>"
+                f"{sub_html}"
+            )
+            tile.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            tile.setTextFormat(Qt.TextFormat.RichText)
+            tile.setStyleSheet(
+                f"background: rgba(255, 255, 255, 9); border-radius: 10px; padding: 7px 6px; "
+                f"font-family: {FONT_FAMILY};"
+            )
+            row.addWidget(tile, 1)
+        self._layout.addLayout(row)
 
     def _render_news(self, card: dict[str, Any]) -> None:
         header = QLabel(f"📰  {card.get('title', 'Top Headlines')}")

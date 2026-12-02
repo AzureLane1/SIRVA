@@ -190,6 +190,26 @@ def test_siri_rich_card_renders_all_kinds_and_clears_on_hide(qapp):
             "value": "5,825.00 PHP",
             "detail": "Live rate: 1 USD = 58.2500 PHP",
         },
+        {
+            "kind": "files",
+            "title": "Files matching 'green vision' (2)",
+            "items": [
+                {"icon": "📊", "name": "GreenVision_Final.pptx", "folder": "Desktop", "size": "2.4 MB", "modified": "2026-12-02 10:00", "path": "/tmp/GreenVision_Final.pptx"},
+                {"icon": "📕", "name": "green_vision_notes.pdf", "folder": "Documents", "size": "410 KB", "modified": "2026-12-01 18:30", "path": "/tmp/green_vision_notes.pdf"},
+            ],
+        },
+        {
+            "kind": "system",
+            "title": "System Monitor",
+            "online": True,
+            "cpu_pct": 18,
+            "ram_pct": 52,
+            "ram_detail": "8.3 / 16.0 GB",
+            "disk_free_gb": 142.5,
+            "disk_total_gb": 512.0,
+            "disk_pct": 72,
+            "battery": "84% (Charging)",
+        },
     ]
 
     for card in sample_cards:

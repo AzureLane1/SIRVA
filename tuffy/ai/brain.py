@@ -76,6 +76,11 @@ TOOL_STATUS_LABELS: dict[str, str] = {
     "tell_joke": "Thinking of a joke...",
     "set_alarm": "Setting alarm...",
     "set_auto_startup": "Updating startup setting...",
+    "find_and_open_file": "Finding your file...",
+    "get_system_status": "Checking system stats...",
+    "lock_screen": "Locking screen...",
+    "sleep_computer": "Putting laptop to sleep...",
+    "show_desktop": "Showing desktop...",
 }
 
 FALLBACK_MODEL = "gemini-3.5-flash-lite"
