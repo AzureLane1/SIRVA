@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from tuffy.memory.learning import AdaptiveMemory
-from tuffy.tools import apps, brightness, files, office, system_info, volume, windows_extra
+from tuffy.tools import apps, brightness, files, office, siri_cards, system_info, volume, windows_extra
 from tuffy.tools.sticky_notes_store import StickyNoteStore
 from tuffy.tools.timers import TimerManager
 from tuffy.tools.vision import ScreenCapture, capture_screen, get_active_window_info
@@ -25,11 +25,17 @@ class ToolExecutionContext:
     badges: list[str] = field(default_factory=list)
     executed_tools: list[dict[str, Any]] = field(default_factory=list)
     captured_screen: ScreenCapture | None = None
+    rich_card: dict[str, Any] | None = None
 
     def record_badge(self, result: dict[str, Any]) -> None:
         badge = result.get("badge")
         if isinstance(badge, str) and badge and badge not in self.badges:
             self.badges.append(badge)
+
+    def record_card(self, result: dict[str, Any]) -> None:
+        card = result.get("rich_card")
+        if isinstance(card, dict) and card.get("kind"):
+            self.rich_card = card
 
 
 class TuffyToolset:
@@ -237,7 +243,12 @@ class TuffyToolset:
         return res
 
     def search_web(self, query: str, site: str = "google") -> dict[str, Any]:
-        """Search the web in the user's browser (supports google, youtube, wikipedia, scholar, github).
+        """Open a web search tab in the user's browser (supports google, youtube, wikipedia, scholar, github).
+
+        ONLY call this when the user explicitly asks to open a browser, Google, YouTube, or a web page.
+        For news, weather, facts, definitions, math, or conversions, use get_news, get_weather,
+        web_lookup, define_word, calculate_math, or convert_currency_or_units instead so results
+        appear directly inside Tuffy without opening extra browser tabs.
 
         Args:
             query: Search query terms.
@@ -573,6 +584,147 @@ class TuffyToolset:
         self.ctx.record_badge(res)
         return res
 
+    # --- Native Siri In-Overlay Cards & Utilities (No Browser Tabs!) ---
+    def get_news(self, topic: str = "", limit: int = 5) -> dict[str, Any]:
+        """Fetch live news headlines and display them directly inside Tuffy's floating News Card (no browser tab!).
+
+        Args:
+            topic: Optional news topic such as 'technology', 'Philippines', 'NBA', 'AI', or '' for top headlines.
+            limit: Number of headlines to fetch (1 to 8, default 5).
+        """
+        res = siri_cards.get_news(topic=topic, limit=limit)
+        self.ctx.record_badge(res)
+        self.ctx.record_card(res)
+        return res
+
+    def get_weather(self, city: str = "") -> dict[str, Any]:
+        """Fetch live weather and 3-day forecast and display inside Tuffy's Weather Card (no browser tab!).
+
+        Args:
+            city: City name such as 'Manila', 'Tokyo', 'New York', or '' to auto-detect the user's location.
+        """
+        res = siri_cards.get_weather(city=city)
+        self.ctx.record_badge(res)
+        self.ctx.record_card(res)
+        return res
+
+    def web_lookup(self, query: str) -> dict[str, Any]:
+        """Look up live facts, people, places, or concepts and show a Siri Knowledge Card inside Tuffy without opening a browser tab.
+
+        Args:
+            query: Topic, person, concept, or factual question to look up.
+        """
+        res = siri_cards.web_lookup(query=query)
+        self.ctx.record_badge(res)
+        self.ctx.record_card(res)
+        return res
+
+    def define_word(self, word: str) -> dict[str, Any]:
+        """Look up the dictionary definition, pronunciation, and example sentence in Tuffy's Dictionary Card.
+
+        Args:
+            word: English word to define.
+        """
+        res = siri_cards.define_word(word=word)
+        self.ctx.record_badge(res)
+        self.ctx.record_card(res)
+        return res
+
+    def calculate_math(self, expression: str) -> dict[str, Any]:
+        """Evaluate math, percentages, or tips and display Tuffy's Siri Calculator Card.
+
+        Args:
+            expression: Arithmetic expression such as '245 * 18', '15% of 840', or 'sqrt(144) + 5'.
+        """
+        res = siri_cards.calculate_math(expression=expression)
+        self.ctx.record_badge(res)
+        self.ctx.record_card(res)
+        return res
+
+    def convert_currency_or_units(self, amount: float, from_unit: str, to_unit: str) -> dict[str, Any]:
+        """Convert live currencies (USD, PHP, EUR, JPY, etc.) or units (C/F, km/mi, kg/lbs, GB/MB) inside Tuffy's Converter Card.
+
+        Args:
+            amount: Numeric amount to convert.
+            from_unit: Source currency code or unit (e.g. 'USD', 'pesos', 'km', 'C', 'lbs').
+            to_unit: Target currency code or unit (e.g. 'PHP', 'dollars', 'miles', 'F', 'kg').
+        """
+        res = siri_cards.convert_currency_or_units(amount=amount, from_unit=from_unit, to_unit=to_unit)
+        self.ctx.record_badge(res)
+        self.ctx.record_card(res)
+        return res
+
+    def get_world_clock(self, city: str) -> dict[str, Any]:
+        """Show the live local time in any major city worldwide inside Tuffy's World Clock Card.
+
+        Args:
+            city: City or country name (e.g. 'Tokyo', 'London', 'New York', 'Manila').
+        """
+        res = siri_cards.get_world_clock(city=city)
+        self.ctx.record_badge(res)
+        self.ctx.record_card(res)
+        return res
+
+    def control_media(self, action: str) -> dict[str, Any]:
+        """Control Windows music and video playback (play, pause, next, previous, stop).
+
+        Args:
+            action: One of 'play', 'pause', 'toggle', 'next', 'previous', or 'stop'.
+        """
+        res = siri_cards.control_media(action=action)
+        self.ctx.record_badge(res)
+        return res
+
+    def flip_coin_or_roll_dice(self, mode: str = "coin", sides: int = 6, max_num: int = 100) -> dict[str, Any]:
+        """Flip a coin, roll dice, or pick a random number with a Siri visual card.
+
+        Args:
+            mode: 'coin', 'dice', or 'random'.
+            sides: Number of sides when mode is 'dice' (default 6).
+            max_num: Upper bound when mode is 'random' (default 100).
+        """
+        res = siri_cards.flip_coin_or_roll_dice(mode=mode, sides=sides, max_num=max_num)
+        self.ctx.record_badge(res)
+        self.ctx.record_card(res)
+        return res
+
+    def tell_joke(self) -> dict[str, Any]:
+        """Tell a clean, lighthearted Siri-style joke."""
+        return siri_cards.tell_joke()
+
+    def set_alarm(self, time_str: str, label: str = "Alarm") -> dict[str, Any]:
+        """Set a spoken clock alarm for a specific time of day (e.g. '7:30 AM', '6 PM', '18:45').
+
+        Args:
+            time_str: Clock time such as '7:30 AM' or '6 PM'.
+            label: Friendly alarm label such as 'Wake up' or 'Meeting'.
+        """
+        if self.ctx.timers is None:
+            return {"ok": False, "error": "Timer manager is not initialized."}
+        try:
+            secs, target_label = siri_cards.parse_alarm_seconds(time_str)
+        except ValueError as exc:
+            return {"ok": False, "error": str(exc)}
+        clean_label = label.strip() or "Alarm"
+        res = self.ctx.timers.create_timer(seconds=secs, label=f"{clean_label} ({target_label})")
+        if res.get("ok"):
+            hrs, rem = divmod(secs, 3600)
+            mins = max(1, rem // 60)
+            detail = f"Rings in {hrs}h {mins}m" if hrs > 0 else f"Rings in {mins} min"
+            card = {
+                "kind": "metric",
+                "category": f"Alarm — {clean_label}",
+                "expression": "Scheduled for",
+                "value": f"⏰ {target_label}",
+                "detail": detail,
+            }
+            res["rich_card"] = card
+            res["badge"] = f"⏰ Alarm {target_label}"
+            res["message"] = f"Alarm set for {target_label} ({clean_label})."
+            self.ctx.record_badge(res)
+            self.ctx.record_card(res)
+        return res
+
     def all_tools(self) -> list[Callable[..., dict[str, Any]]]:
         """Return the full list of bound tool callables for Gemini."""
         return [
@@ -618,6 +770,17 @@ class TuffyToolset:
             self.get_current_time_and_date,
             self.get_laptop_battery,
             self.save_desktop_screenshot,
+            self.get_news,
+            self.get_weather,
+            self.web_lookup,
+            self.define_word,
+            self.calculate_math,
+            self.convert_currency_or_units,
+            self.get_world_clock,
+            self.control_media,
+            self.flip_coin_or_roll_dice,
+            self.tell_joke,
+            self.set_alarm,
         ]
 
     def by_name(self) -> dict[str, Callable[..., dict[str, Any]]]:

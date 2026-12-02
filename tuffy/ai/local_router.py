@@ -1,9 +1,10 @@
-"""Zero-API-key Local Instant Mode router so Tuffy works out-of-the-box like Bixby/Siri.
+"""Zero-API-key Local Instant Mode router so Tuffy works out-of-the-box like Siri & Bixby.
 
-Handles everyday desktop commands immediately without needing a Gemini API key or
-cloud backend: brightness, volume, opening ALL Windows/Store apps, winget updates,
-sticky notes, laptop file search, timers, live typing into Word/PPT/Excel/OneNote,
-window switching, web search, battery, time/date, screenshots, and creator info.
+Handles everyday desktop & Siri commands immediately without needing a Gemini API key or
+cloud backend: live in-overlay News, Weather, Knowledge Lookup, Dictionary, Calculator,
+Currency/Unit Converter, World Clock, Media Playback, Alarms, Coin/Dice/Jokes, brightness,
+volume, opening/updating ALL Windows/Store apps, sticky notes, laptop file search, timers,
+live typing into Word/PPT/Excel/OneNote, window switching, battery, time/date, and screenshots.
 """
 
 from __future__ import annotations
@@ -23,10 +24,11 @@ class LocalRouteResult:
     text: str
     badges: list[str] = field(default_factory=list)
     executed_tools: list[dict[str, Any]] = field(default_factory=list)
+    rich_card: dict[str, Any] | None = None
 
 
 class LocalIntentRouter:
-    """Fast local NLU & command dispatcher for zero-key Bixby/Siri-style operation."""
+    """Fast local NLU & command dispatcher for zero-key Siri/Bixby-style operation."""
 
     def __init__(self, toolset: TuffyToolset) -> None:
         self.tools = toolset
@@ -36,10 +38,20 @@ class LocalIntentRouter:
         res = fn(**kwargs)
         return res, [{"name": fn_name, "args": kwargs, "result": res}]
 
+    def _ok(self, res: dict[str, Any], log: list[dict[str, Any]], fallback_text: str = "") -> LocalRouteResult:
+        return LocalRouteResult(
+            handled=True,
+            text=res.get("message") or res.get("error") or fallback_text,
+            badges=list(self.tools.ctx.badges),
+            executed_tools=log,
+            rich_card=self.tools.ctx.rich_card,
+        )
+
     def handle(self, user_text: str) -> LocalRouteResult:
         raw = user_text.strip()
         lower = raw.lower()
         cleaned = re.sub(r"^(?:please|can you|could you|hey tuffy|tuffy|taffy)\s*,?\s*", "", lower).strip()
+        cleaned_no_q = cleaned.rstrip("?!. ")
 
         # 1. Creator & identity
         if re.search(r"\b(who created you|who made you|who built you|your creator|who is your creator|who designed you)\b", cleaned):
@@ -64,58 +76,163 @@ class LocalIntentRouter:
             return LocalRouteResult(
                 handled=True,
                 text=(
-                    "I'm Tuffy, created by Vivencio Michael Araneta! Right out of the box I can open or update any app, "
-                    "adjust brightness and volume, place sticky notes, search your laptop files, set timers, type into "
-                    "Word, PowerPoint, Excel, or OneNote, and search the web. Add a Gemini API key or Cloud Backend in "
-                    "Settings to also unlock AI screen review and essay writing!"
+                    "I'm Tuffy, created by Vivencio Michael Araneta! Just like Siri on Windows, I can show live "
+                    "news, weather, definitions, math, currency & unit conversions, world clocks, and quick answers "
+                    "right inside my pop-up card — plus control media, alarms, timers, brightness, volume, sticky notes, "
+                    "all your apps, files, and Office typing!"
                 ),
             )
 
-        # 2. Brightness control
+        # 2. Siri Fun Utilities: Coin Flip, Dice Roll, Random Number, Jokes
+        if re.search(r"\b(flip a coin|toss a coin|heads or tails)\b", cleaned):
+            res, log = self._run("flip_coin_or_roll_dice", mode="coin")
+            return self._ok(res, log)
+
+        m_dice = re.search(r"\broll\s+(?:a\s+)?(?:d(\d+)|(\d+)[\s-]sided\s+di(?:ce|e)|di(?:ce|e))\b", cleaned)
+        if m_dice:
+            sides = int(m_dice.group(1) or m_dice.group(2) or 6)
+            res, log = self._run("flip_coin_or_roll_dice", mode="dice", sides=sides)
+            return self._ok(res, log)
+
+        m_rand = re.search(r"\b(?:random number|pick a number)(?:.*?\b(?:to|and|between\s+\d+\s+and)\s+(\d+))?", cleaned)
+        if m_rand:
+            hi = int(m_rand.group(1) or 100)
+            res, log = self._run("flip_coin_or_roll_dice", mode="random", max_num=hi)
+            return self._ok(res, log)
+
+        if re.search(r"\b(tell me a joke|tell a joke|say a joke|make me laugh)\b", cleaned):
+            res, log = self._run("tell_joke")
+            return self._ok(res, log)
+
+        # 3. Media Playback Controls (Play / Pause / Next / Previous / Stop)
+        if re.search(r"\b(pause|resume|play)\s+(the\s+)?(music|song|track|video|media|spotify|audio)\b", cleaned) or cleaned_no_q in ("pause", "resume", "play music", "pause music", "stop music", "next song", "skip song", "next track", "previous song", "previous track"):
+            if "next" in cleaned or "skip" in cleaned:
+                act = "next"
+            elif "prev" in cleaned or "back" in cleaned:
+                act = "previous"
+            elif "stop" in cleaned:
+                act = "stop"
+            else:
+                act = "play"
+            res, log = self._run("control_media", action=act)
+            return self._ok(res, log)
+        if re.search(r"\b(next|skip|previous|prev)\s+(the\s+)?(song|track|music|video)\b", cleaned):
+            act = "next" if ("next" in cleaned or "skip" in cleaned) else "previous"
+            res, log = self._run("control_media", action=act)
+            return self._ok(res, log)
+
+        # 4. Clock Alarms (e.g., "set an alarm for 7:30 AM", "wake me up at 6 PM")
+        m_alarm = re.search(r"\b(?:set\s+(?:an?\s+)?alarm|wake\s+me\s+up)\s+(?:for|at)\s+(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)\b", cleaned)
+        if m_alarm:
+            time_str = m_alarm.group(1).strip()
+            m_lbl = re.search(r"\b(?:called|named|labeled)\s+([a-z0-9 ]+)$", cleaned_no_q)
+            label = m_lbl.group(1).strip().title() if m_lbl else "Alarm"
+            res, log = self._run("set_alarm", time_str=time_str, label=label)
+            return self._ok(res, log)
+
+        # 5. Native Siri Live News Card (NO browser tab!)
+        if re.search(r"\b(news|headlines)\b", cleaned) and not re.search(r"\b(open|browser|chrome|edge|website)\b", cleaned):
+            topic = re.sub(
+                r"\b(show me|give me|get|fetch|read|check|tell me|what'?s|what is|are|the|latest|today'?s|top|breaking|current|news|headlines|about|on|for|in|today)\b",
+                " ",
+                cleaned_no_q,
+            )
+            topic = re.sub(r"\s+", " ", topic).strip()
+            res, log = self._run("get_news", topic=topic)
+            return self._ok(res, log)
+
+        # 6. Native Siri Live Weather & 3-Day Forecast Card (NO browser tab!)
+        if re.search(r"\b(weather|forecast|temperature|is it raining|will it rain)\b", cleaned):
+            m_city = re.search(r"\b(?:in|for|at)\s+([a-zA-Z][a-zA-Z\s\-]{1,40})$", cleaned_no_q)
+            city = m_city.group(1).strip() if m_city else ""
+            city = re.sub(r"\b(today|tomorrow|right now|now|outside)\b", "", city).strip()
+            res, log = self._run("get_weather", city=city)
+            return self._ok(res, log)
+
+        # 7. Native Siri Dictionary Card
+        m_def = (
+            re.match(r"^(?:define|definition\s+of|meaning\s+of)\s+([a-zA-Z\-]+)$", cleaned_no_q)
+            or re.match(r"^what\s+does\s+([a-zA-Z\-]+)\s+mean$", cleaned_no_q)
+        )
+        if m_def:
+            res, log = self._run("define_word", word=m_def.group(1).strip())
+            return self._ok(res, log)
+
+        # 8. Native Siri Currency & Unit Converter Card
+        m_conv = re.search(
+            r"(?:convert\s+|how\s+(?:much|many)\s+(?:is|are)\s+)?(\d+(?:\.\d+)?)\s*([a-zA-Z°$€£¥₱]+)\s+(?:to|in|into)\s+([a-zA-Z°$€£¥₱]+)\b",
+            cleaned_no_q,
+        )
+        if m_conv and "brightness" not in cleaned and "volume" not in cleaned and "timer" not in cleaned:
+            amount = float(m_conv.group(1))
+            from_u = m_conv.group(2)
+            to_u = m_conv.group(3)
+            res, log = self._run("convert_currency_or_units", amount=amount, from_unit=from_u, to_unit=to_u)
+            if res.get("ok"):
+                return self._ok(res, log)
+
+        # 9. Native Siri Calculator Card (math & percentages)
+        m_math = re.match(
+            r"^(?:calculate|compute|solve|what'?s|what\s+is)\s+([\d\s\+\-\*\/\%\(\)\.\^×÷a-z]+)$",
+            cleaned_no_q,
+        )
+        math_candidate = m_math.group(1).strip() if m_math else (cleaned_no_q if re.match(r"^[\d\.\(\)\s]+[\+\-\*\/\^×÷%][\d\.\(\)\s\+\-\*\/\^×÷%a-z]+$", cleaned_no_q) else "")
+        if math_candidate and re.search(r"\d", math_candidate) and re.search(r"(\+|\-|\*|\/|\^|×|÷|%|percent\s+of|\btimes\b|\bplus\b|\bminus\b|\bdivided\s+by\b|\bsqrt\b)", math_candidate):
+            res, log = self._run("calculate_math", expression=math_candidate)
+            if res.get("ok"):
+                return self._ok(res, log)
+
+        # 10. Native Siri World Clock Card (must run BEFORE local time check!)
+        m_wclock = re.search(r"\b(?:what(?:'s| is)?\s+the\s+time|what\s+time\s+is\s+it|current\s+time|time)\s+in\s+([a-zA-Z][a-zA-Z\s\/\-]{1,40})$", cleaned_no_q)
+        if m_wclock:
+            res, log = self._run("get_world_clock", city=m_wclock.group(1).strip())
+            return self._ok(res, log)
+
+        # 11. Brightness control
         if "brightness" in cleaned or re.search(r"\b(dim|brighten)\s+(the\s+)?(screen|display|laptop)\b", cleaned):
             if re.search(r"\b(what|check|current|get)\b", cleaned):
                 res, log = self._run("get_screen_brightness")
-                return LocalRouteResult(True, res.get("message") or res.get("error", ""), list(self.tools.ctx.badges), log)
+                return self._ok(res, log)
 
             # Relative adjustment: "increase brightness by 20" / "turn brightness down 15"
             rel_up = re.search(r"\b(increase|raise|up|brighter|higher)\b.*?(\d{1,3})\s*%?", cleaned)
             rel_dn = re.search(r"\b(decrease|lower|down|dimmer|reduce)\b.*?(\d{1,3})\s*%?", cleaned)
             if rel_up and "to " not in cleaned:
                 res, log = self._run("adjust_screen_brightness", delta=int(rel_up.group(2)))
-                return LocalRouteResult(True, res.get("message") or res.get("error", ""), list(self.tools.ctx.badges), log)
+                return self._ok(res, log)
             if rel_dn and "to " not in cleaned:
                 res, log = self._run("adjust_screen_brightness", delta=-int(rel_dn.group(2)))
-                return LocalRouteResult(True, res.get("message") or res.get("error", ""), list(self.tools.ctx.badges), log)
+                return self._ok(res, log)
             if re.search(r"\b(brighter|turn it up|brightness up)\b", cleaned) and not re.search(r"\d", cleaned):
                 res, log = self._run("adjust_screen_brightness", delta=15)
-                return LocalRouteResult(True, res.get("message") or res.get("error", ""), list(self.tools.ctx.badges), log)
+                return self._ok(res, log)
             if re.search(r"\b(dimmer|turn it down|brightness down)\b", cleaned) and not re.search(r"\d", cleaned):
                 res, log = self._run("adjust_screen_brightness", delta=-15)
-                return LocalRouteResult(True, res.get("message") or res.get("error", ""), list(self.tools.ctx.badges), log)
+                return self._ok(res, log)
 
             res, log = self._run("set_screen_brightness", level=cleaned)
-            return LocalRouteResult(True, res.get("message") or res.get("error", ""), list(self.tools.ctx.badges), log)
+            return self._ok(res, log)
 
-        # 3. Volume & mute
+        # 12. Volume & mute
         if re.search(r"\bunmute\b", cleaned):
             res, log = self._run("mute_system_audio", muted=False)
-            return LocalRouteResult(True, res.get("message") or res.get("error", ""), list(self.tools.ctx.badges), log)
+            return self._ok(res, log)
         if re.search(r"\bmute\b", cleaned):
             res, log = self._run("mute_system_audio", muted=True)
-            return LocalRouteResult(True, res.get("message") or res.get("error", ""), list(self.tools.ctx.badges), log)
+            return self._ok(res, log)
         if "volume" in cleaned:
             m_vol = re.search(r"(\d{1,3})\s*%?", cleaned)
             if m_vol:
                 res, log = self._run("set_system_volume", level=int(m_vol.group(1)))
-                return LocalRouteResult(True, res.get("message") or res.get("error", ""), list(self.tools.ctx.badges), log)
+                return self._ok(res, log)
             if "high" in cleaned or "max" in cleaned:
                 res, log = self._run("set_system_volume", level=85)
-                return LocalRouteResult(True, res.get("message") or res.get("error", ""), list(self.tools.ctx.badges), log)
+                return self._ok(res, log)
             if "low" in cleaned:
                 res, log = self._run("set_system_volume", level=20)
-                return LocalRouteResult(True, res.get("message") or res.get("error", ""), list(self.tools.ctx.badges), log)
+                return self._ok(res, log)
 
-        # 4. Sticky Notes (create, list, delete)
+        # 13. Sticky Notes (create, list, delete)
         if "sticky note" in cleaned or "sticky notes" in cleaned or re.search(r"\bplace\s+a?\s*note\b", cleaned):
             if re.search(r"\b(list|show|what are|read)\b", cleaned) and not re.search(r"\b(place|create|add|new|make)\b", cleaned):
                 res, log = self._run("list_sticky_notes")
@@ -128,12 +245,11 @@ class LocalIntentRouter:
             m_del = re.search(r"\b(?:delete|remove|close)\s+(?:the\s+)?sticky\s+notes?\s+(.+)$", cleaned)
             if m_del:
                 res, log = self._run("delete_sticky_note", identifier=m_del.group(1).strip())
-                return LocalRouteResult(True, res.get("message") or res.get("error", ""), list(self.tools.ctx.badges), log)
+                return self._ok(res, log)
 
             if re.search(r"\b(place|create|add|new|make|put)\b", cleaned):
                 due = "Tomorrow" if "tomorrow" in cleaned else ("Today" if "today" in cleaned else "")
                 title = "To-Do for Tomorrow" if due == "Tomorrow" else "Sticky Note"
-                # Extract content after colon or after 'saying/that/put/for tomorrow'
                 body = ""
                 if ":" in raw:
                     body = raw.split(":", 1)[1].strip()
@@ -143,13 +259,13 @@ class LocalIntentRouter:
                 items = [x.strip() for x in re.split(r",|\band\b", body) if x.strip()]
                 formatted = "\n".join(f"- [ ] {it}" for it in items) if len(items) > 1 else f"- [ ] {body}"
                 res, log = self._run("create_sticky_note", title=title, content=formatted, due_label=due, color="yellow")
-                return LocalRouteResult(True, res.get("message") or res.get("error", ""), list(self.tools.ctx.badges), log)
+                return self._ok(res, log)
 
-        # 5. Timers
+        # 14. Timers
         if "timer" in cleaned:
             if re.search(r"\b(cancel|stop|clear)\b", cleaned):
                 res, log = self._run("cancel_all_timers")
-                return LocalRouteResult(True, res.get("message") or res.get("error", ""), list(self.tools.ctx.badges), log)
+                return self._ok(res, log)
             m_min = re.search(r"(\d+(?:\.\d+)?)\s*(minute|min|minutes|mins|second|sec|seconds|secs|hour|hours|hr)", cleaned)
             if m_min:
                 val = float(m_min.group(1))
@@ -158,19 +274,19 @@ class LocalIntentRouter:
                 m_lbl = re.search(r"\bfor\s+([a-z0-9 ]+)$", cleaned)
                 label = m_lbl.group(1).strip().title() if m_lbl else "Timer"
                 res, log = self._run("set_timer", minutes=minutes, label=label)
-                return LocalRouteResult(True, res.get("message") or res.get("error", ""), list(self.tools.ctx.badges), log)
+                return self._ok(res, log)
 
-        # 6. Check / Update Windows apps (winget)
+        # 15. Check / Update Windows apps (winget)
         if re.search(r"\b(check|list|any)\b.*\b(app\s+)?updates?\b", cleaned):
             res, log = self._run("check_app_updates")
-            return LocalRouteResult(True, res.get("message") or res.get("error", ""), list(self.tools.ctx.badges), log)
+            return self._ok(res, log)
         m_upd = re.match(r"^(?:update|upgrade)\s+(.+)$", cleaned)
         if m_upd:
             target = m_upd.group(1).strip()
             res, log = self._run("update_application", app_name=target)
-            return LocalRouteResult(True, res.get("message") or res.get("error", ""), list(self.tools.ctx.badges), log)
+            return self._ok(res, log)
 
-        # 7. Live Typing into Word, PowerPoint, Excel, OneNote, or active app
+        # 16. Live Typing into Word, PowerPoint, Excel, OneNote, or active app
         m_type = re.match(r"^(?:type|write)\s+(.+?)(?:\s+(?:in|into|on)\s+(word|powerpoint|ppt|excel|onenote|[a-z0-9 ]+))?$", raw, re.I)
         if m_type and not re.search(r"\b(essay|paragraph|article|story|report|summary|about)\b", cleaned):
             text_to_type = m_type.group(1).strip().strip("\"'")
@@ -184,17 +300,17 @@ class LocalIntentRouter:
                 res, log = self._run("write_in_excel", cell="A1", value=text_to_type)
             else:
                 res, log = self._run("type_text_into_app", text=text_to_type, target_app=target)
-            return LocalRouteResult(True, res.get("message") or res.get("error", ""), list(self.tools.ctx.badges), log)
+            return self._ok(res, log)
 
-        # 8. Web search
-        m_web = re.match(r"^search\s+(?:(google|youtube|wikipedia|scholar|github)\s+(?:for\s+)?)?(.+)$", cleaned)
+        # 17. Explicit browser search ONLY when user specifically says google/youtube/wikipedia/scholar/github
+        m_web = re.match(r"^search\s+(google|youtube|wikipedia|scholar|github)\s+(?:for\s+)?(.+)$", cleaned)
         if m_web and "file" not in cleaned and "folder" not in cleaned:
-            site = m_web.group(1) or "google"
+            site = m_web.group(1)
             q = m_web.group(2).strip()
             res, log = self._run("search_web", query=q, site=site)
-            return LocalRouteResult(True, res.get("message") or res.get("error", ""), list(self.tools.ctx.badges), log)
+            return self._ok(res, log)
 
-        # 9. Search laptop files
+        # 18. Search laptop files
         m_find = re.match(r"^(?:find|search\s+files?\s+for|locate)\s+(.+)$", cleaned)
         if m_find:
             q = re.sub(r"\b(my|file|files|on my laptop|on laptop)\b", "", m_find.group(1)).strip()
@@ -210,13 +326,13 @@ class LocalIntentRouter:
                 log,
             )
 
-        # 10. Switch / focus window
+        # 19. Switch / focus window
         m_focus = re.match(r"^(?:switch to|focus|go to)\s+(.+)$", cleaned)
         if m_focus:
             res, log = self._run("focus_window", title_query=m_focus.group(1).strip())
-            return LocalRouteResult(True, res.get("message") or res.get("error", ""), list(self.tools.ctx.badges), log)
+            return self._ok(res, log)
 
-        # 11. Open website or ANY installed app
+        # 20. Open website or ANY installed app
         m_open = re.match(r"^(?:open|launch|start|run)\s+(.+)$", cleaned)
         if m_open:
             target = m_open.group(1).strip()
@@ -226,34 +342,47 @@ class LocalIntentRouter:
                 res, log = self._run("open_laptop_file", path=target)
             else:
                 res, log = self._run("open_application", app_name=target)
-            return LocalRouteResult(True, res.get("message") or res.get("error", ""), list(self.tools.ctx.badges), log)
+            return self._ok(res, log)
 
-        # 12. Time, Date, Battery, Screenshot
+        # 21. Local Time, Date, Battery, Screenshot
         if re.search(r"\b(what time|current time|time is it|what'?s the date|today'?s date|what day is)\b", cleaned):
             res, log = self._run("get_current_time_and_date")
-            return LocalRouteResult(True, res.get("message") or "", list(self.tools.ctx.badges), log)
+            return self._ok(res, log)
 
         if re.search(r"\b(battery|charge|charging)\b", cleaned):
             res, log = self._run("get_laptop_battery")
-            return LocalRouteResult(True, res.get("message") or res.get("error", ""), list(self.tools.ctx.badges), log)
+            return self._ok(res, log)
 
         if re.search(r"\b(take a screenshot|save screenshot|screenshot)\b", cleaned):
             res, log = self._run("save_desktop_screenshot")
-            return LocalRouteResult(True, res.get("message") or res.get("error", ""), list(self.tools.ctx.badges), log)
+            return self._ok(res, log)
 
-        # 13. Explicit "remember that X is Y"
+        # 22. Explicit "remember that X is Y"
         m_rem = re.match(r"^remember\s+(?:that\s+)?(.+?)\s+is\s+(.+)$", cleaned)
         if m_rem:
             res, log = self._run("remember_preference", key=m_rem.group(1).strip(), value=m_rem.group(2).strip())
-            return LocalRouteResult(True, res.get("message") or res.get("error", ""), list(self.tools.ctx.badges), log)
+            return self._ok(res, log)
+
+        # 23. Native Siri Knowledge Lookup (NO browser tab!) — "who is ...", "what is ...", "look up ...", "search ..."
+        m_know = re.match(
+            r"^(?:who\s+is|who\s+was|what\s+is|what\s+are|what\s+was|tell\s+me\s+about|look\s+up|search\s+for|search|explain)\s+(?:a\s+|an\s+|the\s+)?(.+)$",
+            cleaned_no_q,
+        )
+        if m_know:
+            topic = m_know.group(1).strip()
+            if topic:
+                res, log = self._run("web_lookup", query=topic)
+                if res.get("ok"):
+                    return self._ok(res, log)
 
         # Not a local deterministic command -> needs Gemini AI (API key or Hosted Tuffy Cloud Backend)
         return LocalRouteResult(
             handled=False,
             text=(
-                "I'm currently in Local Instant Mode (zero API key needed for apps, brightness, volume, "
-                "sticky notes, timers, file search, updates, and direct typing). To unlock full AI screen "
-                "review, essay writing, and complex multi-step reasoning, add a free Gemini API key or a "
-                "Tuffy Cloud Backend URL in ⚙ Settings!"
+                "I'm currently in Local Instant Mode (zero API key needed for live news, weather, quick answers, "
+                "dictionary, calculator, currency/unit conversions, world clock, media playback, alarms, apps, "
+                "brightness, volume, sticky notes, timers, file search, updates, and direct typing). To unlock full "
+                "AI screen review, essay writing, and multi-step reasoning, connect your Tuffy Cloud Backend or add "
+                "a free Gemini API key in ⚙ Settings!"
             ),
         )

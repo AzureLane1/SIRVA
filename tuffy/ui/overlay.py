@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from tuffy.ui.siri_card import SiriRichCardWidget
 from tuffy.ui.theme import (
     ACCENT_CYAN,
     ACCENT_INDIGO,
@@ -93,6 +94,10 @@ class TuffyOverlay(QWidget):
         self._badges_layout.addStretch(1)
         self._badges_container.hide()
         root.addWidget(self._badges_container)
+
+        # --- Native Siri Rich Visual Card (News, Weather, Knowledge, Dictionary, Calculator, World Clock) ---
+        self.rich_card = SiriRichCardWidget(self)
+        root.addWidget(self.rich_card)
 
         # --- Scrollable Multi-Turn Siri Conversation Thread ---
         self._response_scroll = QScrollArea(self)
@@ -374,10 +379,16 @@ class TuffyOverlay(QWidget):
         self._messages.append(("tuffy", cleaned))
         self._render_messages()
 
+    def set_rich_card(self, card: dict | None) -> None:
+        """Render or clear a native Siri visual card inside the floating overlay."""
+        self.rich_card.set_card(card)
+        self._keep_anchored()
+
     def reset_conversation(self) -> None:
         """Explicitly start a brand-new conversation thread."""
         self._messages.clear()
         self._transcript_label.hide()
+        self.rich_card.clear_card()
         self.set_badges([])
         self._response_scroll.hide()
         self._keep_anchored()

@@ -64,6 +64,7 @@ class TuffyController(QObject):
     sig_audio_level = pyqtSignal(float)
     sig_user_msg = pyqtSignal(int, str)  # turn_id, user_text
     sig_tuffy_msg = pyqtSignal(int, str, list)  # turn_id, assistant_text, badges
+    sig_rich_card = pyqtSignal(int, object)  # turn_id, rich_card dict | None
     sig_wake_notice = pyqtSignal(int, str)  # turn_id, greeting (non-destructive!)
     sig_auto_hide = pyqtSignal(int)  # turn_id
     sig_summon_voice = pyqtSignal(str)  # optional chained command
@@ -130,6 +131,7 @@ class TuffyController(QObject):
         self.sig_audio_level.connect(self.overlay.set_audio_level)
         self.sig_user_msg.connect(self._apply_user_msg)
         self.sig_tuffy_msg.connect(self._apply_tuffy_msg)
+        self.sig_rich_card.connect(self._apply_rich_card)
         self.sig_wake_notice.connect(self._apply_wake_notice)
         self.sig_auto_hide.connect(self._apply_auto_hide)
         self.sig_summon_voice.connect(self._handle_summon_on_main)
@@ -197,6 +199,11 @@ class TuffyController(QObject):
         if badges:
             self.overlay.set_badges(badges)
         self.overlay.append_assistant_message(text)
+
+    def _apply_rich_card(self, turn_id: int, card: object) -> None:
+        if turn_id != 0 and not self._is_current_turn(turn_id):
+            return
+        self.overlay.set_rich_card(card if isinstance(card, dict) else None)
 
     def _apply_wake_notice(self, turn_id: int, greeting: str) -> None:
         """Show wake greeting WITHOUT erasing any ongoing conversation on screen."""
@@ -456,6 +463,7 @@ class TuffyController(QObject):
             if reply.cancelled or cancel_ev.is_set():
                 return
 
+            self.sig_rich_card.emit(turn_id, reply.rich_card)
             self.sig_tuffy_msg.emit(turn_id, reply.text, reply.badges)
 
             if self.config.tts_enabled and reply.text:

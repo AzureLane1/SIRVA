@@ -134,4 +134,76 @@ def test_overlay_clears_visual_chat_on_hide_but_preserves_memory(qapp):
     ctrl.overlay.close()
 
 
+def test_siri_rich_card_renders_all_kinds_and_clears_on_hide(qapp):
+    overlay = TuffyOverlay(auto_hide_seconds=0)
+    overlay.show_overlay()
+
+    sample_cards = [
+        {
+            "kind": "news",
+            "title": "News — Technology",
+            "items": [
+                {"title": "AI Desktop Assistants Go Mainstream", "source": "TechDaily", "time": "Tue, 01 Dec 2026", "url": "https://example.com/1"},
+                {"title": "Windows Adds Faster Voice Controls", "source": "PCWorld", "time": "Tue, 01 Dec 2026", "url": "https://example.com/2"},
+            ],
+        },
+        {
+            "kind": "weather",
+            "location": "Manila, Philippines",
+            "icon": "⛅",
+            "temp_c": 31,
+            "temp_f": 88,
+            "feels_c": 35,
+            "condition": "Partly cloudy",
+            "humidity": 72,
+            "wind_kph": 14,
+            "forecast": [
+                {"day": "Today", "icon": "⛅", "condition": "Partly cloudy", "high_c": 33, "low_c": 26},
+                {"day": "Wed", "icon": "🌦️", "condition": "Light rain", "high_c": 31, "low_c": 25},
+                {"day": "Thu", "icon": "☀️", "condition": "Clear sky", "high_c": 34, "low_c": 26},
+            ],
+        },
+        {
+            "kind": "knowledge",
+            "title": "Albert Einstein",
+            "subtitle": "German-born theoretical physicist",
+            "summary": "Albert Einstein developed the theory of relativity, one of the two pillars of modern physics.",
+            "url": "https://en.wikipedia.org/wiki/Albert_Einstein",
+            "source": "Wikipedia",
+        },
+        {
+            "kind": "dictionary",
+            "word": "serendipity",
+            "phonetic": "/ˌsɛɹ.ənˈdɪp.ɪ.ti/",
+            "meanings": [
+                {
+                    "pos": "noun",
+                    "definition": "The occurrence of finding valuable or agreeable things not sought for.",
+                    "example": "Meeting her at the conference was pure serendipity.",
+                }
+            ],
+        },
+        {
+            "kind": "metric",
+            "category": "Currency Exchange",
+            "expression": "100.00 USD",
+            "value": "5,825.00 PHP",
+            "detail": "Live rate: 1 USD = 58.2500 PHP",
+        },
+    ]
+
+    for card in sample_cards:
+        overlay.set_rich_card(card)
+        qapp.processEvents()
+        assert overlay.rich_card.isVisible() is True
+        pix = overlay.grab()
+        assert not pix.isNull()
+
+    # Hiding overlay must clear the rich card cleanly
+    overlay.hide_overlay()
+    assert overlay.rich_card.isVisible() is False
+    overlay.close()
+
+
+
 

@@ -64,6 +64,17 @@ TOOL_STATUS_LABELS: dict[str, str] = {
     "get_current_time_and_date": "Checking time...",
     "get_laptop_battery": "Checking battery...",
     "save_desktop_screenshot": "Saving screenshot...",
+    "get_news": "Fetching live news...",
+    "get_weather": "Checking weather...",
+    "web_lookup": "Looking that up...",
+    "define_word": "Checking dictionary...",
+    "calculate_math": "Calculating...",
+    "convert_currency_or_units": "Converting...",
+    "get_world_clock": "Checking world clock...",
+    "control_media": "Controlling media...",
+    "flip_coin_or_roll_dice": "Rolling...",
+    "tell_joke": "Thinking of a joke...",
+    "set_alarm": "Setting alarm...",
 }
 
 FALLBACK_MODEL = "gemini-3.5-flash-lite"
@@ -75,6 +86,7 @@ class BrainResponse:
 
     text: str
     badges: list[str] = field(default_factory=list)
+    rich_card: dict[str, Any] | None = None
     used_vision: bool = False
     expects_reply: bool = False
     cancelled: bool = False
@@ -236,6 +248,7 @@ class TuffyBrain:
             return BrainResponse(
                 text=local_res.text,
                 badges=local_res.badges,
+                rich_card=local_res.rich_card,
                 expects_reply=expects_follow_up(local_res.text),
             )
 
@@ -458,6 +471,7 @@ class TuffyBrain:
         return BrainResponse(
             text=final_text,
             badges=ctx.badges,
+            rich_card=ctx.rich_card,
             used_vision=used_vision,
             expects_reply=expects_follow_up(final_text),
         )

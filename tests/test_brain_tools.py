@@ -34,6 +34,17 @@ def test_all_tool_declarations_valid_for_google_genai(tmp_path: Path):
         "search_laptop_files",
         "create_sticky_note",
         "inspect_screen",
+        "get_news",
+        "get_weather",
+        "web_lookup",
+        "define_word",
+        "calculate_math",
+        "convert_currency_or_units",
+        "get_world_clock",
+        "control_media",
+        "flip_coin_or_roll_dice",
+        "tell_joke",
+        "set_alarm",
     ):
         assert expected in names
 
