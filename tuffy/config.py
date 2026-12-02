@@ -24,6 +24,9 @@ STICKY_NOTES_FILE = APP_DATA_DIR / "sticky_notes.json"
 
 
 DEFAULT_MODEL = "gemini-4-hydrogen"
+# Optional: set this to your deployed Cloudflare Worker URL (see backend/cloudflare-worker/README.md)
+# so every user who downloads Tuffy.exe gets full Gemini AI out-of-the-box with zero API key setup!
+DEFAULT_BACKEND_URL = ""
 
 DEPRECATED_MODELS: frozenset[str] = frozenset(
     {
@@ -41,6 +44,7 @@ class TuffyConfig:
     """User-configurable settings for Tuffy."""
 
     gemini_api_key: str = ""
+    backend_url: str = DEFAULT_BACKEND_URL
     use_vertex_ai: bool = False
     model: str = DEFAULT_MODEL
     wake_word: str = "tuffy"
@@ -108,6 +112,8 @@ class TuffyConfig:
         if env_key and env_key != "your_gemini_api_key_here" and not cfg.gemini_api_key:
             cfg.gemini_api_key = env_key.strip()
 
+        if os.getenv("TUFFY_BACKEND_URL") and not cfg.backend_url:
+            cfg.backend_url = os.environ["TUFFY_BACKEND_URL"].strip().rstrip("/")
         if os.getenv("TUFFY_MODEL"):
             cfg.model = os.environ["TUFFY_MODEL"].strip()
         if os.getenv("TUFFY_VOICE"):
@@ -130,3 +136,12 @@ class TuffyConfig:
     @property
     def has_api_key(self) -> bool:
         return bool(self.gemini_api_key and self.gemini_api_key != "your_gemini_api_key_here")
+
+    @property
+    def has_cloud_backend(self) -> bool:
+        url = (self.backend_url or "").strip()
+        return url.startswith(("http://", "https://"))
+
+    @property
+    def has_ai_access(self) -> bool:
+        return self.has_api_key or self.has_cloud_backend

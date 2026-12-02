@@ -269,12 +269,17 @@ class TuffyController(QObject):
             self.voice_listener.start()
 
         self.overlay.show_overlay()
-        if not self.config.has_api_key:
-            self.overlay.set_state(WaveState.IDLE, "Set your Gemini API key to begin")
-            self.overlay.set_response(
-                "Hi, I'm Tuffy! Click the gear icon (⚙) to paste your free Gemini API key "
-                "from aistudio.google.com/apikey — then just say 'Tuffy' anytime!"
+        if not self.config.has_ai_access:
+            self.overlay.set_state(
+                WaveState.IDLE,
+                f"Instant Mode — say '{self.config.wake_word.title()}' or press {self.config.hotkey}",
             )
+            self.overlay.set_response(
+                "Hi, I'm Tuffy (created by Vivencio Michael Araneta)! I'm ready right now — say 'Tuffy' "
+                "to open or update apps, adjust brightness, place sticky notes, set timers, or search files. "
+                "Add a Gemini key or Cloud Backend in ⚙ Settings anytime to unlock AI screen review!"
+            )
+            self.overlay.schedule_auto_hide(7.0)
         else:
             habits = self.memory.get_learned_habits_summary()
             n_hist = habits.get("total_interactions", 0)
@@ -284,8 +289,8 @@ class TuffyController(QObject):
                 f"Ready — say '{self.config.wake_word.title()}' or press {self.config.hotkey}{mem_note}",
             )
             self.overlay.set_response(
-                "Tuffy is active! Call out 'Tuffy' anytime. When I ask you a follow-up question, "
-                "you can answer right away — and calling 'Tuffy' again continues our conversation without resetting."
+                "Tuffy is active! Call out 'Tuffy' anytime — I'm ready for simple or multi-step commands, "
+                "Office typing, sticky notes, and live screen reviews."
             )
             self.overlay.schedule_auto_hide(6.5)
 

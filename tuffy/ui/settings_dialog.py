@@ -57,8 +57,9 @@ class SettingsDialog(QDialog):
         heading.setObjectName("heading")
         layout.addWidget(heading)
 
-        hint = QLabel("Get a free Gemini API key at aistudio.google.com/apikey")
+        hint = QLabel("Works out-of-the-box for apps, brightness, files & sticky notes! Add a free Gemini key or Cloud Backend URL for full AI & screen vision.")
         hint.setObjectName("hint")
+        hint.setWordWrap(True)
         layout.addWidget(hint)
 
         form = QFormLayout()
@@ -66,8 +67,12 @@ class SettingsDialog(QDialog):
 
         self._api_key = QLineEdit(self._config.gemini_api_key)
         self._api_key.setEchoMode(QLineEdit.EchoMode.Password)
-        self._api_key.setPlaceholderText("AQ.... or AIza...")
+        self._api_key.setPlaceholderText("AQ.... or AIza... (optional if using Cloud Backend)")
         form.addRow("Gemini API Key:", self._api_key)
+
+        self._backend_url = QLineEdit(self._config.backend_url)
+        self._backend_url.setPlaceholderText("https://tuffy-cloud-backend.<you>.workers.dev (optional)")
+        form.addRow("Cloud Backend URL:", self._backend_url)
 
         self._use_vertex = QCheckBox("Use Vertex AI endpoint (Google Cloud only — leave unchecked for AI Studio)")
         self._use_vertex.setChecked(self._config.use_vertex_ai)
@@ -159,6 +164,7 @@ class SettingsDialog(QDialog):
     def updated_config(self) -> TuffyConfig:
         """Apply dialog inputs back onto the config dataclass and return it."""
         self._config.gemini_api_key = self._api_key.text().strip()
+        self._config.backend_url = self._backend_url.text().strip().rstrip("/")
         self._config.use_vertex_ai = self._use_vertex.isChecked()
         self._config.model = self._model.currentText().strip() or "gemini-4-hydrogen"
         self._config.wake_word = self._wake_word.text().strip().lower() or "tuffy"

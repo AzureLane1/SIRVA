@@ -122,20 +122,24 @@ class TuffyBrain:
         except Exception as exc:
             logger.debug("Could not hydrate recent history: %s", exc)
 
-    def _get_client(self) -> Any:
+    def _get_client(self) -> Any | None:
         if self._client is not None:
             return self._client
-        if not self.config.has_api_key:
-            raise ValueError(
-                "Gemini API key is not set yet. Open Tuffy Settings (tray icon or gear button) "
-                "or set GEMINI_API_KEY in your .env file."
+        if self.config.has_api_key:
+            key = self.config.gemini_api_key.strip()
+            self._client = genai.Client(api_key=key, vertexai=self.config.use_vertex_ai)
+            return self._client
+        if self.config.has_cloud_backend:
+            self._client = genai.Client(
+                api_key="tuffy-cloud-client",
+                vertexai=False,
+                http_options=types.HttpOptions(base_url=self.config.backend_url.strip().rstrip("/")),
             )
-        key = self.config.gemini_api_key.strip()
-        self._client = genai.Client(api_key=key, vertexai=self.config.use_vertex_ai)
-        return self._client
+            return self._client
+        return None
 
     def reconfigure(self, config: TuffyConfig) -> None:
-        """Apply updated settings (e.g. new API key or model)."""
+        """Apply updated settings (e.g. new API key, backend URL, or model)."""
         self.config = config
         self._client = None
 
@@ -185,18 +189,13 @@ class TuffyBrain:
         on_status: Callable[[str], None] | None = None,
         cancel_event: threading.Event | None = None,
     ) -> BrainResponse:
-        """Process a simple or complex multi-step request with tools, vision, adaptive learning, and cancellation."""
+        """Process a simple or complex multi-step request with tools, vision, adaptive learning, and zero-key Instant Mode."""
         cleaned_input = user_text.strip()
         if not cleaned_input:
             return BrainResponse(text="I didn't catch that — could you say it again?")
 
         if cancel_event is not None and cancel_event.is_set():
             return BrainResponse(text="", cancelled=True)
-
-        try:
-            client = self._get_client()
-        except ValueError as exc:
-            return BrainResponse(text=str(exc), error=str(exc))
 
         active_win = ""
         try:
@@ -214,6 +213,31 @@ class TuffyBrain:
         )
         toolset = TuffyToolset(ctx)
         tool_map = toolset.by_name()
+
+        client = self._get_client()
+        if client is None:
+            # Zero-API-key Local Instant Mode (works out-of-the-box like Bixby/Siri!)
+            from tuffy.ai.local_router import LocalIntentRouter
+            from tuffy.personality import expects_follow_up
+
+            local_res = LocalIntentRouter(toolset).handle(cleaned_input)
+            if self.memory is not None and self.config.learning_enabled:
+                try:
+                    self.memory.record_interaction(
+                        cleaned_input,
+                        local_res.text,
+                        active_window=active_win,
+                        tools_used=local_res.executed_tools,
+                        badges=local_res.badges,
+                        success=local_res.handled,
+                    )
+                except Exception:
+                    pass
+            return BrainResponse(
+                text=local_res.text,
+                badges=local_res.badges,
+                expects_reply=expects_follow_up(local_res.text),
+            )
 
         used_vision = False
         user_parts: list[types.Part] = []
