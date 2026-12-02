@@ -81,6 +81,11 @@ TOOL_STATUS_LABELS: dict[str, str] = {
     "lock_screen": "Locking screen...",
     "sleep_computer": "Putting laptop to sleep...",
     "show_desktop": "Showing desktop...",
+    "run_cmd_command": "Running CMD command...",
+    "check_battery_health": "Checking battery health...",
+    "get_network_info": "Checking network & Wi-Fi...",
+    "list_top_processes": "Checking running processes...",
+    "run_preset_mode": "Activating smart preset...",
 }
 
 FALLBACK_MODEL = "gemini-3.5-flash-lite"

@@ -210,6 +210,15 @@ def test_siri_rich_card_renders_all_kinds_and_clears_on_hide(qapp):
             "disk_pct": 72,
             "battery": "84% (Charging)",
         },
+        {
+            "kind": "terminal",
+            "title": "🔋 Battery Health — 89.2% (Excellent)",
+            "command": "powercfg /batteryreport",
+            "output": "Health Status: 89.2% (Excellent)\nFull Charge Capacity: 48,168 mWh\nDesign Capacity: 54,000 mWh\nCycle Count: 112",
+            "exit_code": 0,
+            "file_path": "/tmp/battery-report.html",
+            "file_label": "Open Full Windows Battery Report →",
+        },
     ]
 
     for card in sample_cards:

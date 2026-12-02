@@ -49,6 +49,55 @@ class LocalIntentRouter:
             rich_card=self.tools.ctx.rich_card,
         )
 
+    def _try_trained_intent(self, phrase: str, min_conf: float = 0.52) -> LocalRouteResult | None:
+        """Dispatch natural user phrasing using Tuffy's pre-trained + self-trained online classifier."""
+        if not phrase:
+            return None
+        if self.tools.ctx.memory is not None:
+            label, _score = self.tools.ctx.memory.predict_intent(phrase, min_confidence=min_conf)
+        else:
+            from tuffy.memory.presets import OnlineIntentClassifier
+
+            label, _score = OnlineIntentClassifier().predict(phrase, min_confidence=min_conf)
+
+        if not label:
+            return None
+
+        if label.startswith("preset:"):
+            preset_name = label.split(":", 1)[1]
+            res, log = self._run("run_preset_mode", preset_name=preset_name)
+            return self._ok(res, log)
+
+        dispatch_map: dict[str, tuple[str, dict[str, Any]]] = {
+            "check_battery_health": ("check_battery_health", {}),
+            "get_system_status": ("get_system_status", {}),
+            "get_network_info": ("get_network_info", {}),
+            "list_top_processes": ("list_top_processes", {}),
+            "dim_screen": ("adjust_screen_brightness", {"delta": -20}),
+            "brighten_screen": ("adjust_screen_brightness", {"delta": 20}),
+            "lock_screen": ("lock_screen", {}),
+            "sleep_computer": ("sleep_computer", {}),
+            "show_desktop": ("show_desktop", {}),
+            "media_pause": ("control_media", {"action": "pause"}),
+            "media_play": ("control_media", {"action": "play"}),
+            "media_next": ("control_media", {"action": "next"}),
+            "media_prev": ("control_media", {"action": "previous"}),
+            "get_news": ("get_news", {"topic": ""}),
+            "get_weather": ("get_weather", {"city": ""}),
+            "coin_flip": ("flip_coin_or_roll_dice", {"mode": "coin"}),
+            "roll_dice": ("flip_coin_or_roll_dice", {"mode": "dice", "sides": 6}),
+            "tell_joke": ("tell_joke", {}),
+            "get_time": ("get_current_time_and_date", {}),
+            "get_battery": ("get_laptop_battery", {}),
+            "save_screenshot": ("save_desktop_screenshot", {}),
+        }
+        target = dispatch_map.get(label)
+        if target is None:
+            return None
+        fn_name, kwargs = target
+        res, log = self._run(fn_name, **kwargs)
+        return self._ok(res, log)
+
     def handle(self, user_text: str, *, fast_path: bool = False) -> LocalRouteResult:
         """Route deterministic desktop & Siri commands locally.
 
@@ -301,7 +350,38 @@ class LocalIntentRouter:
             res, log = self._run("focus_window", title_query=m_focus.group(1).strip())
             return self._ok(res, log)
 
-        # 14b. System Monitor Card & Quick Windows Power Controls (100% offline, <25ms!)
+        # 14b. Windows CMD Diagnostics (Battery Health, IP/Wi-Fi, Top Processes, Direct CMD) & Power Controls
+        if re.search(r"\b(battery\s+health|battery\s+report|battery\s+wear|battery\s+cycle|battery\s+capacity|powercfg|healthy\s+is\s+my\s+battery)\b", cleaned):
+            res, log = self._run("check_battery_health")
+            return self._ok(res, log)
+
+        if re.search(r"\b(my\s+ip|ip\s+address|ipconfig|wifi\s+signal|wifi\s+info|wifi\s+status|network\s+info|network\s+status)\b", cleaned):
+            res, log = self._run("get_network_info")
+            return self._ok(res, log)
+
+        if re.search(r"\b(running\s+processes|top\s+processes|tasklist|eating\s+my\s+ram|using\s+my\s+ram|using\s+my\s+cpu|slowing\s+down\s+my\s+laptop)\b", cleaned):
+            res, log = self._run("list_top_processes")
+            return self._ok(res, log)
+
+        m_cmd = re.match(r"^(?:run\s+cmd|cmd|run\s+command|command\s+prompt|terminal)\s+(.+)$", raw.strip(), re.I)
+        if m_cmd:
+            cmd_str = m_cmd.group(1).strip()
+            res, log = self._run("run_cmd_command", command=cmd_str)
+            return self._ok(res, log)
+
+        if re.match(r"^(?:ping\s+\S+|systeminfo|netstat\b.*|nslookup\s+\S+|whoami|hostname|getmac|tracert\s+\S+|wmic\b.*)$", cleaned_no_q):
+            res, log = self._run("run_cmd_command", command=cleaned_no_q)
+            return self._ok(res, log)
+
+        # 14c. Built-In Trainable Smart Mode Presets (works 100% offline + customizable!)
+        from tuffy.memory.presets import DEFAULT_SMART_PRESETS
+
+        for preset_key in DEFAULT_SMART_PRESETS:
+            if preset_key in cleaned_no_q:
+                res, log = self._run("run_preset_mode", preset_name=preset_key)
+                return self._ok(res, log)
+
+        # 14d. System Monitor Card & Quick Windows Power Controls (100% offline, <25ms!)
         if re.search(r"\b(system status|system info|pc status|laptop status|check cpu|cpu usage|ram usage|memory usage|disk space|storage space|how much storage|how much space)\b", cleaned):
             res, log = self._run("get_system_status")
             return self._ok(res, log)
@@ -405,6 +485,13 @@ class LocalIntentRouter:
         if re.search(r"\b(take a screenshot|save screenshot|screenshot)\b", cleaned):
             res, log = self._run("save_desktop_screenshot")
             return self._ok(res, log)
+
+        # 16b. Pre-Trained + Continuously Self-Trained Online Intent Classifier!
+        #      Understands natural everyday phrasings (e.g. "my eyes hurt from brightness",
+        #      "why is my laptop lagging") AND learns every new phrasing the user uses!
+        ml_res = self._try_trained_intent(cleaned_no_q, min_conf=0.62 if fast_path else 0.48)
+        if ml_res is not None:
+            return ml_res
 
         # In fast_path mode (Gemini AI online), stop here so richer tasks (sticky notes with AI formatting,
         # file search + follow-ups, essays, deep Q&A, routines) get full Gemini intelligence!

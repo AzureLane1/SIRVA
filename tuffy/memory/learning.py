@@ -117,6 +117,14 @@ class AdaptiveMemory:
                     updated_at TEXT NOT NULL,
                     PRIMARY KEY (signal_type, context_key)
                 );
+
+                CREATE TABLE IF NOT EXISTS training_samples (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    phrase TEXT NOT NULL,
+                    intent_label TEXT NOT NULL,
+                    weight REAL DEFAULT 1.35,
+                    updated_at TEXT NOT NULL
+                );
                 """
             )
             conn.commit()
@@ -199,6 +207,25 @@ class AdaptiveMemory:
                         (round(new_ema, 1), stamp, bucket),
                     )
 
+            # 1b. Learn preferred audio volume per time-of-day via Exponential Moving Average
+            elif name == "set_system_volume" and "volume" in res:
+                val = float(res["volume"])
+                row = conn.execute(
+                    "SELECT value_num FROM habit_signals WHERE signal_type = 'volume_pref' AND context_key = ?",
+                    (bucket,),
+                ).fetchone()
+                if row is None:
+                    conn.execute(
+                        "INSERT INTO habit_signals (signal_type, context_key, value_num, value_text, sample_count, updated_at) VALUES (?, ?, ?, '', 1, ?)",
+                        ("volume_pref", bucket, val, stamp),
+                    )
+                else:
+                    new_ema = float(row["value_num"]) * 0.65 + val * 0.35
+                    conn.execute(
+                        "UPDATE habit_signals SET value_num = ?, sample_count = sample_count + 1, updated_at = ? WHERE signal_type = 'volume_pref' AND context_key = ?",
+                        (round(new_ema, 1), stamp, bucket),
+                    )
+
             # 2. Learn most frequently used apps
             elif name == "open_application" and res.get("app"):
                 app_name = str(res["app"])
@@ -215,7 +242,7 @@ class AdaptiveMemory:
                 )
 
             # 3. Learn file keyword -> path associations when user opens/reads files
-            elif name in ("open_laptop_file", "read_laptop_file") and res.get("path"):
+            elif name in ("open_laptop_file", "read_laptop_file", "find_and_open_file") and res.get("path"):
                 fpath = str(res["path"])
                 fname = Path(fpath).name.lower()
                 conn.execute(
@@ -229,6 +256,45 @@ class AdaptiveMemory:
                     """,
                     (fname, fpath, stamp),
                 )
+
+        # 3b. Continuous Online Self-Training: feed successful user phrasings into training_samples
+        #     so Tuffy's local intent classifier keeps learning your exact vocabulary!
+        trainable_tools = {
+            "check_battery_health",
+            "get_system_status",
+            "get_network_info",
+            "list_top_processes",
+            "lock_screen",
+            "sleep_computer",
+            "show_desktop",
+            "get_news",
+            "get_weather",
+            "tell_joke",
+            "run_preset_mode",
+        }
+        clean_phrase = user_text.strip()
+        if clean_phrase and len(clean_phrase) <= 120:
+            for entry in tools_used:
+                tname = str(entry.get("name", ""))
+                tres = entry.get("result") or {}
+                if not tres.get("ok"):
+                    continue
+                if tname == "run_preset_mode":
+                    preset_key = str((entry.get("args") or {}).get("preset_name") or "").strip().lower()
+                    if preset_key:
+                        conn.execute(
+                            "INSERT INTO training_samples (phrase, intent_label, weight, updated_at) VALUES (?, ?, 1.45, ?)",
+                            (clean_phrase, f"preset:{preset_key}", stamp),
+                        )
+                elif tname in trainable_tools:
+                    conn.execute(
+                        "INSERT INTO training_samples (phrase, intent_label, weight, updated_at) VALUES (?, ?, 1.35, ?)",
+                        (clean_phrase, tname, stamp),
+                    )
+            # Keep table bounded to the 400 most recent learned user samples
+            conn.execute(
+                "DELETE FROM training_samples WHERE id NOT IN (SELECT id FROM training_samples ORDER BY id DESC LIMIT 400)"
+            )
 
         # 4. Increment routine hit counter if user invoked a learned routine trigger
         lower_text = user_text.lower()
@@ -350,6 +416,9 @@ class AdaptiveMemory:
             bright_rows = conn.execute(
                 "SELECT context_key, value_num, sample_count FROM habit_signals WHERE signal_type = 'brightness_pref'"
             ).fetchall()
+            vol_rows = conn.execute(
+                "SELECT context_key, value_num, sample_count FROM habit_signals WHERE signal_type = 'volume_pref'"
+            ).fetchall()
             app_rows = conn.execute(
                 "SELECT value_text, sample_count FROM habit_signals WHERE signal_type = 'app_freq' ORDER BY sample_count DESC LIMIT 8"
             ).fetchall()
@@ -361,8 +430,54 @@ class AdaptiveMemory:
         return {
             "total_interactions": int(total_cmds["cnt"]) if total_cmds else 0,
             "brightness_by_time": {r["context_key"]: round(float(r["value_num"])) for r in bright_rows},
+            "volume_by_time": {r["context_key"]: round(float(r["value_num"])) for r in vol_rows},
             "frequent_apps": [f"{r['value_text']} ({r['sample_count']}x)" for r in app_rows],
             "recent_files": {r["context_key"]: r["value_text"] for r in file_rows},
+        }
+
+    def add_training_sample(self, phrase: str, intent_label: str, weight: float = 1.45) -> None:
+        """Explicitly add a new user training example to Tuffy's local online intent classifier."""
+        p = phrase.strip()
+        lbl = intent_label.strip()
+        if not p or not lbl:
+            return
+        stamp = datetime.now().isoformat(timespec="seconds")
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                "INSERT INTO training_samples (phrase, intent_label, weight, updated_at) VALUES (?, ?, ?, ?)",
+                (p, lbl, float(weight), stamp),
+            )
+            conn.commit()
+
+    def list_training_samples(self, limit: int = 400) -> list[tuple[str, str, float]]:
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                "SELECT phrase, intent_label, weight FROM training_samples ORDER BY id DESC LIMIT ?",
+                (max(1, int(limit)),),
+            ).fetchall()
+        return [(str(r["phrase"]), str(r["intent_label"]), float(r["weight"])) for r in rows]
+
+    def predict_intent(self, user_text: str, min_confidence: float = 0.45) -> tuple[str | None, float]:
+        """Classify a natural phrase using pre-trained presets + continuously learned user samples."""
+        from tuffy.memory.presets import OnlineIntentClassifier
+
+        user_samples = self.list_training_samples(limit=400)
+        clf = OnlineIntentClassifier(extra_samples=user_samples)
+        return clf.predict(user_text, min_confidence=min_confidence)
+
+    def get_training_stats(self) -> dict[str, int]:
+        """Return counts of built-in pre-trained vs user-learned online training samples."""
+        from tuffy.memory.presets import DEFAULT_SMART_PRESETS, PRETRAINED_INTENT_EXAMPLES
+
+        with self._lock, self._connect() as conn:
+            row = conn.execute("SELECT COUNT(*) AS cnt FROM training_samples").fetchone()
+            user_cnt = int(row["cnt"]) if row else 0
+        pre_cnt = len(PRETRAINED_INTENT_EXAMPLES)
+        return {
+            "pretrained_samples": pre_cnt,
+            "user_trained_samples": user_cnt,
+            "total_model_samples": pre_cnt + user_cnt,
+            "builtin_presets": len(DEFAULT_SMART_PRESETS),
         }
 
     def retrieve_similar_episodes(self, query: str, top_k: int = 4) -> list[tuple[float, InteractionRecord]]:

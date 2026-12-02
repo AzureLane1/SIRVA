@@ -79,6 +79,8 @@ class SiriRichCardWidget(QFrame):
             self._render_files(card)
         elif kind == "system":
             self._render_system(card)
+        elif kind == "terminal":
+            self._render_terminal(card)
         else:
             return
         self.show()
@@ -100,6 +102,58 @@ class SiriRichCardWidget(QFrame):
             return
         if url.startswith(("http://", "https://")):
             webbrowser.open(url)
+
+    def _render_terminal(self, card: dict[str, Any]) -> None:
+        import urllib.parse
+        from PyQt6.QtWidgets import QScrollArea
+
+        header = QLabel(str(card.get("title") or "💻 Command Prompt (CMD)"))
+        header.setStyleSheet(
+            f"color: {ACCENT_CYAN}; font-family: {FONT_FAMILY}; font-size: 12.5px; "
+            f"font-weight: 700; background: transparent;"
+        )
+        self._layout.addWidget(header)
+
+        cmd = str(card.get("command") or "")
+        if cmd:
+            cmd_lbl = QLabel(f"> {cmd}")
+            cmd_lbl.setWordWrap(True)
+            cmd_lbl.setStyleSheet(
+                f"color: {ACCENT_INDIGO}; font-family: 'Consolas', 'Cascadia Mono', monospace; "
+                f"font-size: 11px; font-weight: 600; background: transparent;"
+            )
+            self._layout.addWidget(cmd_lbl)
+
+        out_text = str(card.get("output") or "")
+        scroll = QScrollArea(self)
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        scroll.setMaximumHeight(175)
+        scroll.setStyleSheet(
+            "QScrollArea { background: rgba(2, 6, 23, 185); border: 1px solid rgba(56, 189, 248, 55); border-radius: 10px; }"
+            "QScrollBar:vertical { width: 5px; background: transparent; }"
+            "QScrollBar::handle:vertical { background: rgba(148, 163, 184, 110); border-radius: 2px; }"
+        )
+        pre = QLabel(out_text)
+        pre.setWordWrap(True)
+        pre.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        pre.setStyleSheet(
+            "color: #E2E8F0; font-family: 'Consolas', 'Cascadia Mono', monospace; "
+            "font-size: 11px; padding: 8px 10px; background: transparent;"
+        )
+        scroll.setWidget(pre)
+        self._layout.addWidget(scroll)
+
+        fpath = str(card.get("file_path") or "")
+        if fpath:
+            lbl = html.escape(str(card.get("file_label") or "Open Full Report →"))
+            href = "fileopen://" + urllib.parse.quote(fpath)
+            more = QLabel(f"<a href='{html.escape(href)}' style='color:{ACCENT_CYAN}; text-decoration:none; font-weight:600;'>{lbl}</a>")
+            more.setTextFormat(Qt.TextFormat.RichText)
+            more.setOpenExternalLinks(False)
+            more.linkActivated.connect(self._open_link)
+            more.setStyleSheet(f"font-family: {FONT_FAMILY}; font-size: 11.5px; background: transparent;")
+            self._layout.addWidget(more)
 
     def _render_files(self, card: dict[str, Any]) -> None:
         import urllib.parse

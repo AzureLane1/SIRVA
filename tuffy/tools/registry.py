@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from tuffy.memory.learning import AdaptiveMemory
-from tuffy.tools import apps, brightness, files, office, siri_cards, startup, system_info, volume, windows_extra
+from tuffy.tools import apps, brightness, cmd_tools, files, office, siri_cards, startup, system_info, volume, windows_extra
 from tuffy.tools.sticky_notes_store import StickyNoteStore
 from tuffy.tools.timers import TimerManager
 from tuffy.tools.vision import ScreenCapture, capture_screen, get_active_window_info
@@ -779,6 +779,88 @@ class TuffyToolset:
         self.ctx.record_badge(res)
         return res
 
+    # --- Windows Command Prompt (CMD) Diagnostics & Smart Mode Presets ---
+    def run_cmd_command(self, command: str) -> dict[str, Any]:
+        """Run a safe Windows Command Prompt (CMD) command silently and display its output in Tuffy's Terminal Card.
+
+        Examples: 'ipconfig', 'systeminfo', 'ping google.com -n 3', 'tasklist', 'netsh wlan show interfaces',
+        'wmic diskdrive get model,status', 'powercfg /batteryreport'. Destructive disk/OS commands are blocked.
+
+        Args:
+            command: Windows CMD command line to execute.
+        """
+        res = cmd_tools.run_cmd_command(command=command)
+        self.ctx.record_badge(res)
+        self.ctx.record_card(res)
+        return res
+
+    def check_battery_health(self) -> dict[str, Any]:
+        """Run Windows `powercfg /batteryreport` via CMD and display real Battery Health %, Design vs Full Capacity, and Cycle Count."""
+        res = cmd_tools.check_battery_health()
+        self.ctx.record_badge(res)
+        self.ctx.record_card(res)
+        return res
+
+    def get_network_info(self) -> dict[str, Any]:
+        """Check local IP address, Wi-Fi SSID, signal strength, and Online/Offline status via Windows CMD."""
+        res = cmd_tools.get_network_info()
+        self.ctx.record_badge(res)
+        self.ctx.record_card(res)
+        return res
+
+    def list_top_processes(self, limit: int = 6) -> dict[str, Any]:
+        """Show the top memory-using apps and processes running on the laptop in Tuffy's Terminal Card.
+
+        Args:
+            limit: Number of top processes to display (default 6).
+        """
+        res = cmd_tools.list_top_processes(limit=limit)
+        self.ctx.record_badge(res)
+        self.ctx.record_card(res)
+        return res
+
+    def run_preset_mode(self, preset_name: str) -> dict[str, Any]:
+        """Activate a pre-trained multi-step smart preset ('study mode', 'focus mode', 'night mode', 'presentation mode', 'battery saver', 'morning routine').
+
+        Args:
+            preset_name: Name of the smart mode preset to run.
+        """
+        from tuffy.memory.presets import DEFAULT_SMART_PRESETS
+
+        key = preset_name.strip().lower()
+        spec = DEFAULT_SMART_PRESETS.get(key)
+        if spec is None:
+            for k, v in DEFAULT_SMART_PRESETS.items():
+                if key in k or k in key:
+                    key = k
+                    spec = v
+                    break
+        if spec is None:
+            avail = ", ".join(DEFAULT_SMART_PRESETS.keys())
+            return {"ok": False, "error": f"Unknown preset '{preset_name}'. Available presets: {avail}."}
+
+        ran: list[str] = []
+        for fn_name, kwargs in spec["actions"]:
+            fn = getattr(self, fn_name, None)
+            if fn is None:
+                continue
+            try:
+                step_res = fn(**kwargs)
+                if step_res.get("ok"):
+                    ran.append(step_res.get("badge") or fn_name)
+            except Exception:
+                continue
+
+        res = {
+            "ok": True,
+            "preset": key,
+            "steps_run": ran,
+            "badge": f"⚡ {key.title()}",
+            "message": f"Activated {key.title()} — {spec['steps_description']}",
+        }
+        self.ctx.record_badge(res)
+        return res
+
     def all_tools(self) -> list[Callable[..., dict[str, Any]]]:
         """Return the full list of bound tool callables for Gemini."""
         return [
@@ -841,6 +923,11 @@ class TuffyToolset:
             self.lock_screen,
             self.sleep_computer,
             self.show_desktop,
+            self.run_cmd_command,
+            self.check_battery_health,
+            self.get_network_info,
+            self.list_top_processes,
+            self.run_preset_mode,
         ]
 
     def by_name(self) -> dict[str, Callable[..., dict[str, Any]]]:
