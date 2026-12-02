@@ -32,13 +32,23 @@ from zoneinfo import ZoneInfo
 USER_AGENT = "TuffyDesktopAI/2.2 (+https://github.com/AzureLane1/TUFFY)"
 
 
-def _http_get_text(url: str, timeout: float = 8.0) -> str:
+def _http_get_text(url: str, timeout: float = 5.0) -> str:
+    from tuffy.voice.offline_stt import is_internet_available, mark_offline, mark_online
+
+    if not is_internet_available():
+        raise ConnectionError("You're currently offline — connect to the internet for live web cards.")
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return resp.read().decode("utf-8", errors="replace")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            text = resp.read().decode("utf-8", errors="replace")
+            mark_online()
+            return text
+    except OSError:
+        mark_offline()
+        raise
 
 
-def _http_get_json(url: str, timeout: float = 8.0) -> Any:
+def _http_get_json(url: str, timeout: float = 5.0) -> Any:
     return json.loads(_http_get_text(url, timeout=timeout))
 
 

@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from tuffy.memory.learning import AdaptiveMemory
-from tuffy.tools import apps, brightness, files, office, siri_cards, system_info, volume, windows_extra
+from tuffy.tools import apps, brightness, files, office, siri_cards, startup, system_info, volume, windows_extra
 from tuffy.tools.sticky_notes_store import StickyNoteStore
 from tuffy.tools.timers import TimerManager
 from tuffy.tools.vision import ScreenCapture, capture_screen, get_active_window_info
@@ -725,6 +725,16 @@ class TuffyToolset:
             self.ctx.record_card(res)
         return res
 
+    def set_auto_startup(self, enabled: bool) -> dict[str, Any]:
+        """Enable or disable launching Tuffy automatically whenever Windows turns on.
+
+        Args:
+            enabled: True to start Tuffy automatically on Windows login, False to disable.
+        """
+        res = startup.set_startup_enabled(enabled=enabled)
+        self.ctx.record_badge(res)
+        return res
+
     def all_tools(self) -> list[Callable[..., dict[str, Any]]]:
         """Return the full list of bound tool callables for Gemini."""
         return [
@@ -781,6 +791,7 @@ class TuffyToolset:
             self.flip_coin_or_roll_dice,
             self.tell_joke,
             self.set_alarm,
+            self.set_auto_startup,
         ]
 
     def by_name(self) -> dict[str, Callable[..., dict[str, Any]]]:

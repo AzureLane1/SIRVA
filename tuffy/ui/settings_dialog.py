@@ -105,8 +105,8 @@ class SettingsDialog(QDialog):
 
         self._mic_sens = QComboBox()
         sens_presets = [
-            ("Ultra Far-Field — quiet / across room (50)", 50),
-            ("Far-Field — Recommended (90)", 90),
+            ("Ultra Sensitive — whisper / across room (50)", 50),
+            ("Normal Voice — Recommended, no shouting (70)", 70),
             ("Balanced Desk Distance (150)", 150),
             ("Noisy Room (260)", 260),
         ]
@@ -140,9 +140,13 @@ class SettingsDialog(QDialog):
         self._voice.setCurrentIndex(current_idx)
         form.addRow("Tuffy Voice:", self._voice)
 
-        self._tts_enabled = QCheckBox("Speak responses aloud (Neural TTS)")
+        self._tts_enabled = QCheckBox("Speak responses aloud (Neural TTS + Offline fallback)")
         self._tts_enabled.setChecked(self._config.tts_enabled)
         form.addRow("", self._tts_enabled)
+
+        self._run_on_startup = QCheckBox("Start Tuffy automatically when Windows turns on")
+        self._run_on_startup.setChecked(self._config.run_on_startup)
+        form.addRow("", self._run_on_startup)
 
         self._edge_glow = QCheckBox("Siri-style glowing screen edge when active")
         self._edge_glow.setChecked(self._config.edge_glow_enabled)
@@ -188,11 +192,12 @@ class SettingsDialog(QDialog):
         self._config.wake_word = self._wake_word.text().strip().lower() or "tuffy"
         self._config.wake_word_enabled = self._wake_enabled.isChecked()
         self._config.mic_device_index = self._mic_device.currentData()
-        self._config.energy_threshold = int(self._mic_sens.currentData() or 90)
+        self._config.energy_threshold = int(self._mic_sens.currentData() or 70)
         self._config.post_speech_silence = float(self._post_silence.value())
         self._config.hotkey = self._hotkey.text().strip().lower() or "ctrl+space"
         self._config.tts_voice = str(self._voice.currentData() or "en-US-AriaNeural")
         self._config.tts_enabled = self._tts_enabled.isChecked()
+        self._config.run_on_startup = self._run_on_startup.isChecked()
         self._config.edge_glow_enabled = self._edge_glow.isChecked()
         self._config.learning_enabled = self._learning_enabled.isChecked()
         self._config.auto_hide_seconds = float(self._auto_hide.value())

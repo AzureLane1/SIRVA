@@ -47,11 +47,52 @@ class LocalIntentRouter:
             rich_card=self.tools.ctx.rich_card,
         )
 
-    def handle(self, user_text: str) -> LocalRouteResult:
+    def handle(self, user_text: str, *, fast_path: bool = False) -> LocalRouteResult:
+        """Route deterministic desktop & Siri commands locally.
+
+        * ``fast_path=True``: Ultra-fast (<30ms) shortcut used even when Gemini AI is online
+          for crisp, single-intent commands (brightness, volume, open app, media, timers,
+          alarms, news, weather, define, math, conversions, world clock, battery, time).
+        * ``fast_path=False``: Full Local / Offline mode including sticky notes, file search,
+          app updates, direct typing, knowledge lookup, and multi-step 'and'/'then' chaining.
+        """
         raw = user_text.strip()
+        if not raw:
+            return LocalRouteResult(handled=False, text="")
+
+        # Offline multi-step support: e.g. "set brightness to 40% and pause music"
+        if not fast_path and "sticky note" not in raw.lower() and re.search(r"\b(?:and\s+then|then|and)\b", raw, re.I):
+            parts = [p.strip() for p in re.split(r"\b(?:and\s+then|then|and)\b", raw, flags=re.I) if p.strip()]
+            if 2 <= len(parts) <= 4:
+                step_results: list[LocalRouteResult] = []
+                all_logs: list[dict[str, Any]] = []
+                for part in parts:
+                    sub = self._handle_single(part, fast_path=False)
+                    if sub.handled:
+                        step_results.append(sub)
+                        all_logs.extend(sub.executed_tools)
+                if len(step_results) >= 2:
+                    combined_text = " ".join(r.text for r in step_results if r.text)
+                    return LocalRouteResult(
+                        handled=True,
+                        text=combined_text,
+                        badges=list(self.tools.ctx.badges),
+                        executed_tools=all_logs,
+                        rich_card=self.tools.ctx.rich_card,
+                    )
+
+        return self._handle_single(raw, fast_path=fast_path)
+
+    def _handle_single(self, raw: str, *, fast_path: bool = False) -> LocalRouteResult:
         lower = raw.lower()
         cleaned = re.sub(r"^(?:please|can you|could you|hey tuffy|tuffy|taffy)\s*,?\s*", "", lower).strip()
         cleaned_no_q = cleaned.rstrip("?!. ")
+
+        # In fast_path mode (when Gemini AI is online), skip multi-step chained prompts so Gemini runs all steps
+        if fast_path and re.search(r"\b(?:and\s+then|then|also)\b", cleaned_no_q):
+            return LocalRouteResult(handled=False, text="")
+        if fast_path and " and " in cleaned_no_q and not re.search(r"\b(random number|pick a number|between \d+ and \d+)\b", cleaned_no_q):
+            return LocalRouteResult(handled=False, text="")
 
         # 1. Creator & identity
         if re.search(r"\b(who created you|who made you|who built you|your creator|who is your creator|who designed you)\b", cleaned):
@@ -79,9 +120,15 @@ class LocalIntentRouter:
                     "I'm Tuffy, created by Vivencio Michael Araneta! Just like Siri on Windows, I can show live "
                     "news, weather, definitions, math, currency & unit conversions, world clocks, and quick answers "
                     "right inside my pop-up card — plus control media, alarms, timers, brightness, volume, sticky notes, "
-                    "all your apps, files, and Office typing!"
+                    "all your apps, files, and Office typing — even offline!"
                 ),
             )
+
+        # 1b. Windows Auto-Startup toggle
+        if re.search(r"\b(auto[\s-]?start|start\s+with\s+windows|run\s+on\s+startup|start\s+on\s+boot)\b", cleaned):
+            disable = bool(re.search(r"\b(disable|turn\s+off|stop|don'?t|do\s+not|remove)\b", cleaned))
+            res, log = self._run("set_auto_startup", enabled=not disable)
+            return self._ok(res, log)
 
         # 2. Siri Fun Utilities: Coin Flip, Dice Roll, Random Number, Jokes
         if re.search(r"\b(flip a coin|toss a coin|heads or tails)\b", cleaned):
@@ -194,7 +241,6 @@ class LocalIntentRouter:
                 res, log = self._run("get_screen_brightness")
                 return self._ok(res, log)
 
-            # Relative adjustment: "increase brightness by 20" / "turn brightness down 15"
             rel_up = re.search(r"\b(increase|raise|up|brighter|higher)\b.*?(\d{1,3})\s*%?", cleaned)
             rel_dn = re.search(r"\b(decrease|lower|down|dimmer|reduce)\b.*?(\d{1,3})\s*%?", cleaned)
             if rel_up and "to " not in cleaned:
@@ -232,7 +278,60 @@ class LocalIntentRouter:
                 res, log = self._run("set_system_volume", level=20)
                 return self._ok(res, log)
 
-        # 13. Sticky Notes (create, list, delete)
+        # 13. Timers (works in both fast_path & offline!)
+        if "timer" in cleaned:
+            if re.search(r"\b(cancel|stop|clear)\b", cleaned):
+                res, log = self._run("cancel_all_timers")
+                return self._ok(res, log)
+            m_min = re.search(r"(\d+(?:\.\d+)?)\s*(minute|min|minutes|mins|second|sec|seconds|secs|hour|hours|hr)", cleaned)
+            if m_min:
+                val = float(m_min.group(1))
+                unit = m_min.group(2)
+                minutes = val * 60.0 if unit.startswith("h") else (val / 60.0 if unit.startswith("s") else val)
+                m_lbl = re.search(r"\bfor\s+([a-z0-9 ]+)$", cleaned_no_q)
+                label = m_lbl.group(1).strip().title() if m_lbl else "Timer"
+                res, log = self._run("set_timer", minutes=minutes, label=label)
+                return self._ok(res, log)
+
+        # 14. Switch / focus window
+        m_focus = re.match(r"^(?:switch to|focus|go to)\s+(.+)$", cleaned_no_q)
+        if m_focus:
+            res, log = self._run("focus_window", title_query=m_focus.group(1).strip())
+            return self._ok(res, log)
+
+        # 15. Open website or ANY installed app (skip ambiguous follow-up pronouns in fast_path)
+        m_open = re.match(r"^(?:open|launch|start|run)\s+(.+)$", cleaned_no_q)
+        if m_open:
+            target = m_open.group(1).strip()
+            ambiguous_pronouns = {"it", "that", "this", "them", "the first one", "first one", "second one", "the file", "that file"}
+            if not (fast_path and target in ambiguous_pronouns):
+                if re.search(r"\.(com|org|net|edu|io|gov|ai)\b", target) or target.startswith(("http://", "https://")):
+                    res, log = self._run("open_website", url=target)
+                elif target in ("desktop", "documents", "downloads", "pictures", "music", "videos"):
+                    res, log = self._run("open_laptop_file", path=target)
+                else:
+                    res, log = self._run("open_application", app_name=target)
+                return self._ok(res, log)
+
+        # 16. Local Time, Date, Battery, Screenshot
+        if re.search(r"\b(what time|current time|time is it|what'?s the date|today'?s date|what day is)\b", cleaned):
+            res, log = self._run("get_current_time_and_date")
+            return self._ok(res, log)
+
+        if re.search(r"\b(battery|charge|charging)\b", cleaned):
+            res, log = self._run("get_laptop_battery")
+            return self._ok(res, log)
+
+        if re.search(r"\b(take a screenshot|save screenshot|screenshot)\b", cleaned):
+            res, log = self._run("save_desktop_screenshot")
+            return self._ok(res, log)
+
+        # In fast_path mode (Gemini AI online), stop here so richer tasks (sticky notes with AI formatting,
+        # file search + follow-ups, essays, deep Q&A, routines) get full Gemini intelligence!
+        if fast_path:
+            return LocalRouteResult(handled=False, text="")
+
+        # 17. Sticky Notes (create, list, delete) — full Offline / Zero-Key mode
         if "sticky note" in cleaned or "sticky notes" in cleaned or re.search(r"\bplace\s+a?\s*note\b", cleaned):
             if re.search(r"\b(list|show|what are|read)\b", cleaned) and not re.search(r"\b(place|create|add|new|make)\b", cleaned):
                 res, log = self._run("list_sticky_notes")
@@ -242,7 +341,7 @@ class LocalIntentRouter:
                 summary = "\n".join(f"• {n['title']}: {n['content']}" for n in notes[:6])
                 return LocalRouteResult(True, f"Here are your sticky notes:\n{summary}", list(self.tools.ctx.badges), log)
 
-            m_del = re.search(r"\b(?:delete|remove|close)\s+(?:the\s+)?sticky\s+notes?\s+(.+)$", cleaned)
+            m_del = re.search(r"\b(?:delete|remove|close)\s+(?:the\s+)?sticky\s+notes?\s+(.+)$", cleaned_no_q)
             if m_del:
                 res, log = self._run("delete_sticky_note", identifier=m_del.group(1).strip())
                 return self._ok(res, log)
@@ -261,32 +360,17 @@ class LocalIntentRouter:
                 res, log = self._run("create_sticky_note", title=title, content=formatted, due_label=due, color="yellow")
                 return self._ok(res, log)
 
-        # 14. Timers
-        if "timer" in cleaned:
-            if re.search(r"\b(cancel|stop|clear)\b", cleaned):
-                res, log = self._run("cancel_all_timers")
-                return self._ok(res, log)
-            m_min = re.search(r"(\d+(?:\.\d+)?)\s*(minute|min|minutes|mins|second|sec|seconds|secs|hour|hours|hr)", cleaned)
-            if m_min:
-                val = float(m_min.group(1))
-                unit = m_min.group(2)
-                minutes = val * 60.0 if unit.startswith("h") else (val / 60.0 if unit.startswith("s") else val)
-                m_lbl = re.search(r"\bfor\s+([a-z0-9 ]+)$", cleaned)
-                label = m_lbl.group(1).strip().title() if m_lbl else "Timer"
-                res, log = self._run("set_timer", minutes=minutes, label=label)
-                return self._ok(res, log)
-
-        # 15. Check / Update Windows apps (winget)
+        # 18. Check / Update Windows apps (winget)
         if re.search(r"\b(check|list|any)\b.*\b(app\s+)?updates?\b", cleaned):
             res, log = self._run("check_app_updates")
             return self._ok(res, log)
-        m_upd = re.match(r"^(?:update|upgrade)\s+(.+)$", cleaned)
+        m_upd = re.match(r"^(?:update|upgrade)\s+(.+)$", cleaned_no_q)
         if m_upd:
             target = m_upd.group(1).strip()
             res, log = self._run("update_application", app_name=target)
             return self._ok(res, log)
 
-        # 16. Live Typing into Word, PowerPoint, Excel, OneNote, or active app
+        # 19. Live Typing into Word, PowerPoint, Excel, OneNote, or active app
         m_type = re.match(r"^(?:type|write)\s+(.+?)(?:\s+(?:in|into|on)\s+(word|powerpoint|ppt|excel|onenote|[a-z0-9 ]+))?$", raw, re.I)
         if m_type and not re.search(r"\b(essay|paragraph|article|story|report|summary|about)\b", cleaned):
             text_to_type = m_type.group(1).strip().strip("\"'")
@@ -302,16 +386,16 @@ class LocalIntentRouter:
                 res, log = self._run("type_text_into_app", text=text_to_type, target_app=target)
             return self._ok(res, log)
 
-        # 17. Explicit browser search ONLY when user specifically says google/youtube/wikipedia/scholar/github
-        m_web = re.match(r"^search\s+(google|youtube|wikipedia|scholar|github)\s+(?:for\s+)?(.+)$", cleaned)
+        # 20. Explicit browser search ONLY when user specifically says google/youtube/wikipedia/scholar/github
+        m_web = re.match(r"^search\s+(google|youtube|wikipedia|scholar|github)\s+(?:for\s+)?(.+)$", cleaned_no_q)
         if m_web and "file" not in cleaned and "folder" not in cleaned:
             site = m_web.group(1)
             q = m_web.group(2).strip()
             res, log = self._run("search_web", query=q, site=site)
             return self._ok(res, log)
 
-        # 18. Search laptop files
-        m_find = re.match(r"^(?:find|search\s+files?\s+for|locate)\s+(.+)$", cleaned)
+        # 21. Search laptop files
+        m_find = re.match(r"^(?:find|search\s+files?\s+for|locate)\s+(.+)$", cleaned_no_q)
         if m_find:
             q = re.sub(r"\b(my|file|files|on my laptop|on laptop)\b", "", m_find.group(1)).strip()
             res, log = self._run("search_laptop_files", query=q)
@@ -326,39 +410,8 @@ class LocalIntentRouter:
                 log,
             )
 
-        # 19. Switch / focus window
-        m_focus = re.match(r"^(?:switch to|focus|go to)\s+(.+)$", cleaned)
-        if m_focus:
-            res, log = self._run("focus_window", title_query=m_focus.group(1).strip())
-            return self._ok(res, log)
-
-        # 20. Open website or ANY installed app
-        m_open = re.match(r"^(?:open|launch|start|run)\s+(.+)$", cleaned)
-        if m_open:
-            target = m_open.group(1).strip()
-            if re.search(r"\.(com|org|net|edu|io|gov|ai)\b", target) or target.startswith(("http://", "https://")):
-                res, log = self._run("open_website", url=target)
-            elif target in ("desktop", "documents", "downloads", "pictures", "music", "videos"):
-                res, log = self._run("open_laptop_file", path=target)
-            else:
-                res, log = self._run("open_application", app_name=target)
-            return self._ok(res, log)
-
-        # 21. Local Time, Date, Battery, Screenshot
-        if re.search(r"\b(what time|current time|time is it|what'?s the date|today'?s date|what day is)\b", cleaned):
-            res, log = self._run("get_current_time_and_date")
-            return self._ok(res, log)
-
-        if re.search(r"\b(battery|charge|charging)\b", cleaned):
-            res, log = self._run("get_laptop_battery")
-            return self._ok(res, log)
-
-        if re.search(r"\b(take a screenshot|save screenshot|screenshot)\b", cleaned):
-            res, log = self._run("save_desktop_screenshot")
-            return self._ok(res, log)
-
         # 22. Explicit "remember that X is Y"
-        m_rem = re.match(r"^remember\s+(?:that\s+)?(.+?)\s+is\s+(.+)$", cleaned)
+        m_rem = re.match(r"^remember\s+(?:that\s+)?(.+?)\s+is\s+(.+)$", cleaned_no_q)
         if m_rem:
             res, log = self._run("remember_preference", key=m_rem.group(1).strip(), value=m_rem.group(2).strip())
             return self._ok(res, log)
@@ -375,14 +428,13 @@ class LocalIntentRouter:
                 if res.get("ok"):
                     return self._ok(res, log)
 
-        # Not a local deterministic command -> needs Gemini AI (API key or Hosted Tuffy Cloud Backend)
+        # Not a local deterministic command -> needs Gemini AI (online)
         return LocalRouteResult(
             handled=False,
             text=(
-                "I'm currently in Local Instant Mode (zero API key needed for live news, weather, quick answers, "
-                "dictionary, calculator, currency/unit conversions, world clock, media playback, alarms, apps, "
-                "brightness, volume, sticky notes, timers, file search, updates, and direct typing). To unlock full "
-                "AI screen review, essay writing, and multi-step reasoning, connect your Tuffy Cloud Backend or add "
-                "a free Gemini API key in ⚙ Settings!"
+                "I'm currently in Offline / Local Instant Mode — I can still open any app, control brightness, "
+                "volume & music playback, set timers & alarms, solve math & unit conversions, check world clocks, "
+                "place sticky notes, search/read your laptop files, and type into Word, Excel, PowerPoint, or OneNote! "
+                "Reconnect to the internet anytime for Gemini AI essays, screen review, and live web news/weather."
             ),
         )

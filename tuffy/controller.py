@@ -71,10 +71,16 @@ class TuffyController(QObject):
     sig_timer_done = pyqtSignal(str)  # timer label
     sig_capture_visibility = pyqtSignal(bool, object)  # visible, threading.Event
 
-    def __init__(self, app: QApplication, config: TuffyConfig | None = None) -> None:
+    def __init__(
+        self,
+        app: QApplication,
+        config: TuffyConfig | None = None,
+        launched_at_startup: bool = False,
+    ) -> None:
         super().__init__()
         self.app = app
         self.config = config or TuffyConfig.load()
+        self._launched_at_startup = launched_at_startup
 
         self.personality = Personality(self.config.wake_responses)
         self.memory = AdaptiveMemory()
@@ -90,7 +96,10 @@ class TuffyController(QObject):
 
         self.edge_glow = SiriEdgeGlowOverlay()
         self.overlay = TuffyOverlay(auto_hide_seconds=self.config.auto_hide_seconds)
-        self.tray = TuffyTray(wake_enabled=self.config.wake_word_enabled)
+        self.tray = TuffyTray(
+            wake_enabled=self.config.wake_word_enabled,
+            startup_enabled=self.config.run_on_startup,
+        )
         self.app.setWindowIcon(self.tray.icon)
 
         self.tts = SpeechEngine(
@@ -155,6 +164,7 @@ class TuffyController(QObject):
         self.tray.new_sticky_requested.connect(self._create_blank_sticky)
         self.tray.toggle_stickies_requested.connect(self.sticky_manager.toggle_all)
         self.tray.toggle_wake_requested.connect(self._set_wake_enabled)
+        self.tray.toggle_startup_requested.connect(self._set_startup_enabled)
         self.tray.settings_requested.connect(self.open_settings)
         self.tray.quit_requested.connect(self.shutdown)
 
@@ -269,14 +279,32 @@ class TuffyController(QObject):
         self.sticky_manager.restore_all()
         self._start_hotkey_listener()
 
-        # Pre-warm cached wake greetings (<30ms Siri reply!) and ALL Windows apps index in background
-        self.tts.prewarm_phrases(self.config.wake_responses)
+        # Automatically register/update Windows startup so Tuffy launches every time the laptop turns on
+        from tuffy.tools.startup import sync_startup_registration
+
+        sync_startup_registration(self.config.run_on_startup)
+
+        # Pre-warm cached wake greetings & short replies (<30ms Siri reply!) + Windows apps index in background
+        quick_phrases = list(self.config.wake_responses) + [
+            "Done!",
+            "Got it!",
+            "You're welcome! Just call out 'Tuffy' anytime.",
+        ]
+        self.tts.prewarm_phrases(quick_phrases)
         from tuffy.tools.apps import index_all_windows_start_apps
 
         threading.Thread(target=index_all_windows_start_apps, name="TuffyAppIndexWarm", daemon=True).start()
 
         if self.config.wake_word_enabled:
             self.voice_listener.start()
+
+        # When Windows auto-starts Tuffy at login, stay unobtrusive in the tray ready to hear "Tuffy"
+        if self._launched_at_startup:
+            self.tray.notify(
+                "Tuffy is active",
+                f"Running in the background — say '{self.config.wake_word.title()}' or press {self.config.hotkey} anytime!",
+            )
+            return
 
         self.overlay.show_overlay()
         if not self.config.has_ai_access:
@@ -285,11 +313,11 @@ class TuffyController(QObject):
                 f"Instant Mode — say '{self.config.wake_word.title()}' or press {self.config.hotkey}",
             )
             self.overlay.set_response(
-                "Hi, I'm Tuffy (created by Vivencio Michael Araneta)! I'm ready right now — say 'Tuffy' "
-                "to open or update apps, adjust brightness, place sticky notes, set timers, or search files. "
-                "Add a Gemini key or Cloud Backend in ⚙ Settings anytime to unlock AI screen review!"
+                "Hi, I'm Tuffy (created by Vivencio Michael Araneta)! I'm ready online or offline — say 'Tuffy' "
+                "in a normal voice to open apps, adjust brightness/volume, control music, set alarms/timers, "
+                "check news & weather, do math & conversions, or manage sticky notes!"
             )
-            self.overlay.schedule_auto_hide(7.0)
+            self.overlay.schedule_auto_hide(6.0)
         else:
             habits = self.memory.get_learned_habits_summary()
             n_hist = habits.get("total_interactions", 0)
@@ -299,10 +327,10 @@ class TuffyController(QObject):
                 f"Ready — say '{self.config.wake_word.title()}' or press {self.config.hotkey}{mem_note}",
             )
             self.overlay.set_response(
-                "Tuffy is active! Call out 'Tuffy' anytime — I'm ready for simple or multi-step commands, "
-                "Office typing, sticky notes, and live screen reviews."
+                "Tuffy is active (online & offline ready)! Say 'Tuffy' in a normal voice anytime — "
+                "I'll also start automatically whenever you turn on your laptop."
             )
-            self.overlay.schedule_auto_hide(6.5)
+            self.overlay.schedule_auto_hide(5.5)
 
     def shutdown(self) -> None:
         self._begin_new_turn()
@@ -561,17 +589,29 @@ class TuffyController(QObject):
         else:
             self.voice_listener.pause()
 
+    def _set_startup_enabled(self, enabled: bool) -> None:
+        from tuffy.tools.startup import sync_startup_registration
+
+        self.config.run_on_startup = enabled
+        self.config.save()
+        self.tray.set_startup_checked(enabled)
+        sync_startup_registration(enabled)
+
     def open_memory_dialog(self) -> None:
         self.overlay.cancel_auto_hide()
         dlg = MemoryDialog(self.memory, parent=self.overlay)
         dlg.exec()
 
     def open_settings(self) -> None:
+        from tuffy.tools.startup import sync_startup_registration
+
         self.overlay.cancel_auto_hide()
         dlg = SettingsDialog(self.config, parent=self.overlay)
         if dlg.exec():
             self.config = dlg.updated_config()
             self.config.save()
+            sync_startup_registration(self.config.run_on_startup)
+            self.tray.set_startup_checked(self.config.run_on_startup)
             self.brain.reconfigure(self.config)
             self.tts.configure(self.config.tts_voice, self.config.tts_rate, self.config.tts_enabled)
             self.tts.prewarm_phrases(self.config.wake_responses)

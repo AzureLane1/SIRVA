@@ -32,6 +32,32 @@ jobs:
         run: |
           python -m pytest -v
 
+      - name: Download Offline Speech Model (Vosk EN-US Small)
+        shell: pwsh
+        run: |
+          $zipPath = "vosk_model.zip"
+          $urls = @(
+            "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip",
+            "https://github.com/rhasspy/rhasspy-asr-vosk-hermes/releases/download/v0.1.0/vosk-model-small-en-us-0.15.zip"
+          )
+          $ok = $false
+          foreach ($u in $urls) {
+            try {
+              Write-Host "Downloading offline speech model from $u ..."
+              Invoke-WebRequest -Uri $u -OutFile $zipPath -UseBasicParsing -TimeoutSec 120
+              if ((Test-Path $zipPath) -and ((Get-Item $zipPath).Length -gt 10000000)) {
+                $ok = $true
+                break
+              }
+            } catch {
+              Write-Host "Mirror failed: $_"
+            }
+          }
+          if (-not $ok) { throw "Failed to download Vosk offline English model." }
+          Expand-Archive -Path $zipPath -DestinationPath "vosk_extract" -Force
+          Move-Item -Path "vosk_extract\vosk-model-small-en-us-0.15" -Destination "vosk_model" -Force
+          Remove-Item -Path $zipPath, "vosk_extract" -Recurse -Force
+
       - name: Build standalone Tuffy.exe
         run: |
           pyinstaller `
@@ -50,6 +76,8 @@ jobs:
             --collect-all sounddevice `
             --collect-all _sounddevice_data `
             --collect-all tzdata `
+            --collect-all vosk `
+            --add-data "vosk_model;vosk_model" `
             launcher.py
 
       - name: Upload Tuffy.exe artifact
@@ -65,11 +93,16 @@ jobs:
           name: "Tuffy for Windows (Tuffy.exe)"
           body: |
             Standalone Windows build of **Tuffy** — created by **Vivencio Michael Araneta**.
-            **Ready to use out-of-the-box** — no Python, Git, or API key setup required!
+            **Ready to use out-of-the-box — online AND offline!** No Python, Git, or API key setup required.
+
+            ### Highlights
+            - **Auto-starts with Windows** — runs quietly in your tray whenever you turn on your laptop (toggle anytime in Tray or ⚙ Settings).
+            - **100% Offline Voice & Commands** — built-in offline Vosk speech recognition + offline TTS so apps, brightness, volume, media, timers, alarms, math, unit conversions, world clocks, sticky notes, and laptop files work even with zero internet!
+            - **No Shouting Needed** — ultra-sensitive conversational mic + live AGC hears a calm normal voice effortlessly.
+            - **Instant Responses + Native Siri Cards** — local fast-path (<30ms) + in-overlay News, Weather, Knowledge, Dictionary, Calculator, Currency/Unit Converter & World Clock cards.
 
             ### How to run
-            1. Download **`Tuffy.exe`** below and double-click it.
-            2. Say **"Tuffy"** (or press `Ctrl+Space`) and start using it right away!
-            *(Optional: power users can also paste their own Gemini API key in **⚙ Settings**.)*
+            1. Download **`Tuffy.exe`** below and double-click it once.
+            2. Say **"Tuffy"** in a normal voice (or press `Ctrl+Space`)!
           files: dist/Tuffy.exe
           make_latest: true

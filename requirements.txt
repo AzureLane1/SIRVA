@@ -10,8 +10,9 @@ mss>=9.0.1
 Pillow>=10.0.0
 pygetwindow>=0.0.9; sys_platform == "win32"
 
-# Voice: Wake Word, Speech-to-Text, Live Mic Waveform & Neural Text-to-Speech
+# Voice: Wake Word, Offline + Online Speech-to-Text, Live Mic Waveform & Neural Text-to-Speech
 SpeechRecognition>=3.10.4
+vosk>=0.3.45
 PyAudio>=0.2.14; sys_platform == "win32"
 sounddevice>=0.4.7
 numpy>=1.26.0

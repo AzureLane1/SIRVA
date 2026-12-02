@@ -1,25 +1,28 @@
-"""Unified single-stream sounddevice + DSP wake-word & command listener.
+"""Unified single-stream sounddevice + DSP + Offline Vosk wake-word & command listener.
 
-Fixes Windows dual-stream microphone conflicts (sounddevice vs PyAudio) by running ONE
-clean 16 kHz PortAudio InputStream for:
+Combines ONE clean 16 kHz PortAudio InputStream with:
 - Real-time 60 FPS sound-wave amplitude visualization (`on_level`)
-- 120 Hz high-pass filter + adaptive noise-floor Voice Activity Detection (clears fan/room noise)
-- Continuous wake-word listening ("Tuffy" / "Taffy") with 450ms pre-roll buffer
-- Active command recording with configurable 2–3 second post-speech silence wait (default 2.5s)
+- 75 Hz high-pass filter (clears 50/60 Hz hum & desk rumble WITHOUT stripping male/female voice)
+- Conversational-voice sensitivity + live AGC (hear 'Tuffy' in a soft normal voice — no shouting!)
+- Instant (<50ms) local streaming Vosk wake-word & offline command STT (works 100% offline!)
+- Fast hybrid online Google STT fallback with tight timeout when internet is available
+- Configurable 2–3 second post-speech silence wait (default 2.0s)
 """
 
 from __future__ import annotations
 
 import collections
+import json
 import logging
 import math
 import queue
 import threading
 import time
-from typing import Callable
+from typing import Any, Callable
 
-from tuffy.personality import WakeMatch, WakePhraseDetector
-from tuffy.voice.dsp import HighPassFilter, clean_and_normalize_speech, compute_rms
+from tuffy.personality import DEFAULT_WAKE_ALIASES, WAKE_PREFIXES, WakeMatch, WakePhraseDetector
+from tuffy.voice.dsp import HighPassFilter, boost_frame_to_pcm16, clean_and_normalize_speech, compute_rms
+from tuffy.voice.offline_stt import OfflineVoskEngine, is_internet_available, mark_offline, mark_online
 
 logger = logging.getLogger(__name__)
 
@@ -55,7 +58,6 @@ def list_input_microphones() -> list[tuple[int | None, str]]:
         for idx, dev in enumerate(all_devs):
             if int(dev.get("max_input_channels", 0)) > 0:
                 name = str(dev.get("name", f"Microphone {idx}")).strip()
-                # Skip duplicate Windows mapper aliases with identical names
                 if name and name not in seen_names:
                     seen_names.add(name)
                     devices.append((idx, name))
@@ -65,34 +67,53 @@ def list_input_microphones() -> list[tuple[int | None, str]]:
 
 
 def _sensitivity_params(energy_threshold: int) -> tuple[float, float]:
-    """Map user sensitivity setting (50..300) to (snr_multiplier, min_abs_rms)."""
+    """Map user sensitivity setting (50..300) to (snr_multiplier, min_abs_rms).
+
+    Tuned so a calm, normal indoor speaking voice triggers reliably without ever shouting!
+    """
     val = max(25, min(400, int(energy_threshold)))
     if val <= 65:
-        return (1.75, 0.0040)  # Ultra Far-Field (quiet / across room)
+        return (1.32, 0.0012)  # Ultra Sensitive (whisper / across room)
     if val <= 115:
-        return (2.10, 0.0065)  # Far-Field Recommended
+        return (1.48, 0.0020)  # Normal Voice — Recommended (no shouting!)
     if val <= 190:
-        return (2.65, 0.0100)  # Balanced Desk Distance
-    return (3.30, 0.0160)      # Noisy Room
+        return (1.95, 0.0045)  # Balanced Desk Distance
+    return (3.10, 0.0110)      # Noisy Room
+
+
+def _build_wake_grammar_phrases(wake_word: str) -> list[str]:
+    """Build compact wake-word grammar list for instant local Vosk spotting."""
+    base = wake_word.strip().lower() or "tuffy"
+    aliases = [base]
+    if base == "tuffy":
+        aliases.extend(DEFAULT_WAKE_ALIASES)
+    phrases: set[str] = set(aliases)
+    for prefix in WAKE_PREFIXES[:5]:  # hey, hi, hello, ok, okay
+        phrases.add(f"{prefix} {base}")
+        if base == "tuffy":
+            phrases.add(f"{prefix} taffy")
+            phrases.add(f"{prefix} toffee")
+    return sorted(phrases)
 
 
 class VoiceListener:
-    """Single-stream noise-filtered wake-word & command speech recognizer."""
+    """Single-stream noise-filtered, offline-capable wake-word & command speech recognizer."""
 
     def __init__(
         self,
         wake_word: str = "tuffy",
         device_index: int | None = None,
-        energy_threshold: int = 90,
-        ambient_duration: float = 0.5,
+        energy_threshold: int = 70,
+        ambient_duration: float = 0.45,
         listen_timeout: float = 9.0,
         phrase_time_limit: float = 25.0,
-        post_speech_silence: float = 2.5,
+        post_speech_silence: float = 2.0,
         on_wake: Callable[[WakeMatch], None] | None = None,
         on_level: Callable[[float], None] | None = None,
         on_error: Callable[[str], None] | None = None,
     ) -> None:
         self.detector = WakePhraseDetector(wake_word=wake_word)
+        self._wake_grammar = _build_wake_grammar_phrases(wake_word)
         self.device_index = device_index
         self.energy_threshold = max(25, int(energy_threshold))
         self.ambient_duration = ambient_duration
@@ -105,32 +126,40 @@ class VoiceListener:
 
         self._snr_mult, self._min_abs_rms = _sensitivity_params(self.energy_threshold)
         self._recognizer = sr.Recognizer() if sr is not None else None
+        if self._recognizer is not None:
+            # Never hang for 30s on flaky Wi-Fi — fail fast to offline Vosk!
+            self._recognizer.operation_timeout = 2.5
+
+        self.offline_engine = OfflineVoskEngine(sample_rate=SAMPLE_RATE)
 
         # Stream & state synchronization
         self._stop_event = threading.Event()
         self._pause_wake = threading.Event()
         self._mode_lock = threading.Lock()
         self._mode: str = "wake"  # "wake" | "command"
+        self._grammar_dirty = False
         self._stream = None
         self._worker_thread: threading.Thread | None = None
         self._frame_queue: queue.Queue = queue.Queue(maxsize=250)
 
         # Command capture coordination
         self._cmd_done_event = threading.Event()
-        self._cmd_audio_result: tuple[bytes, float] | None = None
+        self._cmd_audio_result: tuple[bytes, float, str] | None = None
         self._cmd_error: str | None = None
 
-        # DSP & adaptive noise-floor state
-        self._hpf = HighPassFilter(cutoff_hz=120.0, sample_rate=SAMPLE_RATE)
-        self._noise_floor: float = 0.006
+        # DSP & adaptive noise-floor state (75 Hz preserves male/female vocal warmth!)
+        self._hpf = HighPassFilter(cutoff_hz=75.0, sample_rate=SAMPLE_RATE)
+        self._noise_floor: float = 0.0025
         self._smoothed_level: float = 0.0
 
     @property
     def is_available(self) -> bool:
-        return sd is not None and np is not None and sr is not None
+        return sd is not None and np is not None and (sr is not None or self.offline_engine.is_library_installed)
 
     def update_wake_word(self, wake_word: str) -> None:
         self.detector = WakePhraseDetector(wake_word=wake_word)
+        self._wake_grammar = _build_wake_grammar_phrases(wake_word)
+        self._grammar_dirty = True
 
     def set_sensitivity(self, energy_threshold: int) -> None:
         self.energy_threshold = max(25, min(400, int(energy_threshold)))
@@ -159,10 +188,14 @@ class VoiceListener:
         self._pause_wake.clear()
 
     def start(self) -> bool:
-        """Start the single unified background microphone stream & VAD processor."""
+        """Start the single unified background microphone stream, DSP, and offline Vosk engine."""
         if not self.is_available:
-            logger.warning("sounddevice/numpy/SpeechRecognition unavailable; mic listener disabled.")
+            logger.warning("sounddevice/numpy/STT libraries unavailable; mic listener disabled.")
             return False
+
+        # Load bundled/cached offline Vosk model asynchronously (non-blocking)
+        self.offline_engine.ensure_loaded_async(allow_download=True)
+
         if self._worker_thread is not None and self._worker_thread.is_alive():
             return True
 
@@ -207,7 +240,6 @@ class VoiceListener:
             except queue.Full:
                 pass
 
-        # Try user-selected device first, then fall back to system default if unplugged
         candidates = [self.device_index] if self.device_index is not None else [None]
         if self.device_index is not None:
             candidates.append(None)
@@ -245,39 +277,58 @@ class VoiceListener:
     def _emit_ui_level(self, rms: float) -> None:
         if self._on_level is None:
             return
-        # Subtract ambient noise floor so the visual wave stays calm in silence and jumps on voice
-        net = max(0.0, rms - self._noise_floor * 0.85)
-        normalized = min(1.0, math.pow(net * 16.0, 0.72)) if net > 0 else 0.0
+        net = max(0.0, rms - self._noise_floor * 0.80)
+        normalized = min(1.0, math.pow(net * 22.0, 0.68)) if net > 0 else 0.0
         self._smoothed_level = self._smoothed_level * 0.42 + normalized * 0.58
         try:
             self._on_level(self._smoothed_level)
         except Exception:
             pass
 
-    def _transcribe_pcm(self, pcm_bytes: bytes) -> str:
+    def _transcribe_google(self, pcm_bytes: bytes) -> str:
         if self._recognizer is None or sr is None or not pcm_bytes:
+            return ""
+        if not is_internet_available():
             return ""
         audio_data = sr.AudioData(pcm_bytes, SAMPLE_RATE, 2)
         try:
-            return str(self._recognizer.recognize_google(audio_data)).strip()
+            text = str(self._recognizer.recognize_google(audio_data)).strip()
+            mark_online()
+            return text
         except sr.UnknownValueError:
+            mark_online()
             return ""
-        except sr.RequestError as exc:
-            logger.debug("STT request error: %s", exc)
+        except (sr.RequestError, OSError, TimeoutError) as exc:
+            logger.debug("Google STT unreachable, using offline STT: %s", exc)
+            mark_offline()
             return ""
         except Exception as exc:
-            logger.debug("STT error: %s", exc)
+            logger.debug("Google STT error: %s", exc)
             return ""
 
-    def _dispatch_wake_chunk(self, raw_samples, noise_floor: float) -> None:
-        pcm = clean_and_normalize_speech(raw_samples, noise_floor_rms=noise_floor, sample_rate=SAMPLE_RATE)
-        transcript = self._transcribe_pcm(pcm)
-        if not transcript or self._pause_wake.is_set() or self._stop_event.is_set():
+    def _transcribe_pcm(self, pcm_bytes: bytes, predecoded_offline: str = "") -> str:
+        """Hybrid fast transcription: offline Vosk instantly when offline, Google + Vosk fallback when online."""
+        if not pcm_bytes:
+            return predecoded_offline.strip()
+
+        if is_internet_available():
+            google_text = self._transcribe_google(pcm_bytes)
+            if google_text:
+                return google_text
+
+        # Instant offline fallback (0ms if already streamed via Vosk!)
+        if predecoded_offline.strip():
+            return predecoded_offline.strip()
+        if self.offline_engine.is_ready:
+            return self.offline_engine.transcribe_pcm(pcm_bytes)
+        return ""
+
+    def _trigger_wake(self, match: WakeMatch, transcript: str) -> None:
+        if self._pause_wake.is_set() or self._stop_event.is_set():
             return
         with self._mode_lock:
             if self._mode != "wake":
                 return
-        match = self.detector.match(transcript)
         if match.triggered and self._on_wake is not None:
             logger.info("Wake word matched (%s): %r", match.matched_alias, transcript)
             self.pause()
@@ -286,8 +337,30 @@ class VoiceListener:
             except Exception:
                 logger.exception("on_wake callback raised an exception")
 
+    def _dispatch_wake_chunk(self, raw_samples, noise_floor: float) -> None:
+        pcm = clean_and_normalize_speech(raw_samples, noise_floor_rms=noise_floor, sample_rate=SAMPLE_RATE)
+        # Prefer instant local Vosk if ready, else Google STT
+        transcript = ""
+        if self.offline_engine.is_ready:
+            transcript = self.offline_engine.transcribe_pcm(pcm)
+        if not transcript:
+            transcript = self._transcribe_google(pcm)
+        if not transcript or self._pause_wake.is_set() or self._stop_event.is_set():
+            return
+        match = self.detector.match(transcript)
+        if match.triggered:
+            self._trigger_wake(match, transcript)
+
+    @staticmethod
+    def _extract_vosk_text(raw_json: str, key: str = "text") -> str:
+        try:
+            data = json.loads(raw_json or "{}")
+            return str(data.get(key) or "").strip()
+        except Exception:
+            return ""
+
     def _run_audio_loop(self) -> None:
-        """Main single-stream DSP + VAD loop powering BOTH wake detection and command capture."""
+        """Main single-stream DSP + VAD + Streaming Vosk loop powering wake detection & commands."""
         err_backoff = 1.0
         while not self._stop_event.is_set():
             if not self._open_stream():
@@ -311,20 +384,24 @@ class VoiceListener:
                 except queue.Empty:
                     break
             if cal_rms:
-                # Use 35th percentile so accidental bumps during startup don't inflate the floor
                 cal_rms.sort()
-                self._noise_floor = max(0.0015, min(0.05, cal_rms[len(cal_rms) // 3]))
+                # 25th percentile gives the true quiet baseline without inflating from startup bumps
+                self._noise_floor = max(0.0008, min(0.035, cal_rms[len(cal_rms) // 4]))
 
             # Rolling 450ms pre-roll buffer (15 x 30ms frames) so start of words is never clipped
             pre_roll: collections.deque = collections.deque(maxlen=15)
 
-            # Wake recording state
+            # Streaming Vosk wake recognizer (instant <50ms wake in normal soft voice, 100% offline!)
+            vosk_wake_rec: Any = None
+            vosk_wake_tail = 0
+
+            # Fallback VAD wake recording state (used when Vosk model is still loading or unavailable)
             wake_active = False
             wake_frames: list = []
             wake_speech_streak = 0
             wake_silence_frames = 0
-            wake_max_frames = int(3.2 * 1000 / FRAME_MS)
-            wake_end_silence = int(0.65 * 1000 / FRAME_MS)
+            wake_max_frames = int(3.0 * 1000 / FRAME_MS)
+            wake_end_silence = int(0.38 * 1000 / FRAME_MS)  # Snappy 0.38s wake response!
 
             # Active command recording state
             cmd_initialized = False
@@ -333,13 +410,14 @@ class VoiceListener:
             cmd_speech_streak = 0
             cmd_silence_frames = 0
             cmd_frames: list = []
+            vosk_cmd_rec: Any = None
+            vosk_cmd_parts: list[str] = []
 
             try:
                 while not self._stop_event.is_set():
                     try:
                         raw_f = self._frame_queue.get(timeout=0.2)
                     except queue.Empty:
-                        # Still check command wait timeout even if frames stall
                         with self._mode_lock:
                             in_cmd = self._mode == "command"
                         if in_cmd and cmd_initialized and not cmd_speech_seen:
@@ -348,7 +426,12 @@ class VoiceListener:
                                 cmd_initialized = False
                         continue
 
-                    # 1. Clean 120 Hz high-pass filter removes fan hum / AC / desk rumble
+                    # Lazily attach streaming Vosk wake recognizer as soon as background load finishes
+                    if (vosk_wake_rec is None or self._grammar_dirty) and self.offline_engine.is_ready:
+                        vosk_wake_rec = self.offline_engine.create_wake_recognizer(self._wake_grammar)
+                        self._grammar_dirty = False
+
+                    # 1. Clean 75 Hz high-pass filter removes 50/60 Hz hum while preserving full voice warmth
                     clean_f = self._hpf.process(raw_f)
                     rms = compute_rms(clean_f)
                     speech_thresh = max(self._min_abs_rms, self._noise_floor * self._snr_mult)
@@ -367,7 +450,12 @@ class VoiceListener:
                             cmd_speech_streak = 0
                             cmd_silence_frames = 0
                             cmd_frames = []
-                            # Reset wake state so it's clean when we return
+                            vosk_cmd_parts = []
+                            vosk_cmd_rec = (
+                                self.offline_engine.create_command_recognizer()
+                                if self.offline_engine.is_ready
+                                else None
+                            )
                             wake_active = False
                             wake_frames = []
                             wake_speech_streak = 0
@@ -380,24 +468,38 @@ class VoiceListener:
                             pre_roll.append(clean_f)
                             if is_speech:
                                 cmd_speech_streak += 1
-                                if cmd_speech_streak >= 3:  # >= 90ms real speech (ignores clicks!)
+                                if cmd_speech_streak >= 2:  # >= 60ms real speech (conversational!)
                                     cmd_speech_seen = True
                                     cmd_silence_frames = 0
                                     cmd_frames = list(pre_roll)
+                                    if vosk_cmd_rec is not None:
+                                        for pf in pre_roll:
+                                            fpcm = boost_frame_to_pcm16(pf, self._noise_floor)
+                                            if vosk_cmd_rec.AcceptWaveform(fpcm):
+                                                t = self._extract_vosk_text(vosk_cmd_rec.Result(), "text")
+                                                if t:
+                                                    vosk_cmd_parts.append(t)
                             else:
                                 cmd_speech_streak = 0
-                                # Gently update noise floor while waiting for user to speak
-                                self._noise_floor = max(0.0012, min(0.05, self._noise_floor * 0.96 + rms * 0.04))
+                                self._noise_floor = max(0.0008, min(0.035, self._noise_floor * 0.96 + rms * 0.04))
                                 if (time.monotonic() - cmd_started_at) >= self.listen_timeout:
                                     self._finish_command(
                                         None,
                                         "Didn't hear anything — say 'Tuffy' or press Ctrl+Space again.",
                                     )
                                     cmd_initialized = False
+                                    vosk_cmd_rec = None
                         else:
                             cmd_frames.append(clean_f)
-                            # Slightly lower sustain threshold so soft endings of sentences aren't clipped
-                            if rms >= speech_thresh * 0.78:
+                            if vosk_cmd_rec is not None:
+                                fpcm = boost_frame_to_pcm16(clean_f, self._noise_floor)
+                                if vosk_cmd_rec.AcceptWaveform(fpcm):
+                                    t = self._extract_vosk_text(vosk_cmd_rec.Result(), "text")
+                                    if t:
+                                        vosk_cmd_parts.append(t)
+
+                            # Soft sustain threshold so quiet sentence endings are never cut off
+                            if rms >= speech_thresh * 0.72:
                                 cmd_silence_frames = 0
                             else:
                                 cmd_silence_frames += 1
@@ -409,9 +511,17 @@ class VoiceListener:
                                     noise_floor_rms=self._noise_floor,
                                     sample_rate=SAMPLE_RATE,
                                 )
-                                self._finish_command((pcm, self._noise_floor), None)
+                                offline_text = ""
+                                if vosk_cmd_rec is not None:
+                                    ft = self._extract_vosk_text(vosk_cmd_rec.FinalResult(), "text")
+                                    if ft:
+                                        vosk_cmd_parts.append(ft)
+                                    offline_text = " ".join(vosk_cmd_parts).strip()
+                                    vosk_cmd_rec = None
+                                self._finish_command((pcm, self._noise_floor, offline_text), None)
                                 cmd_initialized = False
                                 cmd_frames = []
+                                vosk_cmd_parts = []
                                 if self._on_level:
                                     try:
                                         self._on_level(0.0)
@@ -419,8 +529,8 @@ class VoiceListener:
                                         pass
                         continue
 
-                    # If we left command mode externally, reset command flags
                     cmd_initialized = False
+                    vosk_cmd_rec = None
 
                     # ---- PAUSED (e.g. while Tuffy is speaking aloud) ----
                     if self._pause_wake.is_set():
@@ -428,32 +538,69 @@ class VoiceListener:
                         wake_frames = []
                         wake_speech_streak = 0
                         wake_silence_frames = 0
+                        vosk_wake_tail = 0
                         pre_roll.clear()
+                        if vosk_wake_rec is not None:
+                            try:
+                                vosk_wake_rec.Reset()
+                            except Exception:
+                                pass
                         continue
 
                     # ---- PASSIVE WAKE-WORD LISTENING MODE ----
+                    # Path A: Instant (<50ms) local streaming Vosk wake spotter — works in a soft
+                    # normal voice & 100% offline with zero shouting!
+                    if vosk_wake_rec is not None:
+                        pre_roll.append(clean_f)
+                        # Very gentle energy gate (1.18x noise floor) so soft voices always reach Vosk
+                        soft_voice = rms >= max(0.0009, self._noise_floor * 1.18)
+                        if soft_voice:
+                            vosk_wake_tail = 14  # ~420ms tail to flush final word cleanly
+                        else:
+                            self._noise_floor = max(0.0008, min(0.035, self._noise_floor * 0.97 + rms * 0.03))
+
+                        if vosk_wake_tail > 0:
+                            vosk_wake_tail -= 1
+                            pcm_frame = boost_frame_to_pcm16(clean_f, self._noise_floor)
+                            accepted = vosk_wake_rec.AcceptWaveform(pcm_frame)
+                            heard = (
+                                self._extract_vosk_text(vosk_wake_rec.Result(), "text")
+                                if accepted
+                                else self._extract_vosk_text(vosk_wake_rec.PartialResult(), "partial")
+                            )
+                            if heard and heard != "[unk]":
+                                match = self.detector.match(heard)
+                                if match.triggered:
+                                    try:
+                                        vosk_wake_rec.Reset()
+                                    except Exception:
+                                        pass
+                                    vosk_wake_tail = 0
+                                    self._trigger_wake(match, heard)
+                                    continue
+                        continue
+
+                    # Path B: Fallback VAD + STT when Vosk model is not yet loaded / unavailable
                     if not wake_active:
                         pre_roll.append(clean_f)
                         if is_speech:
                             wake_speech_streak += 1
-                            if wake_speech_streak >= 3:  # >= 90ms real speech (ignores clicks/taps!)
+                            if wake_speech_streak >= 2:  # >= 60ms real speech (catches soft 'Tuffy'!)
                                 wake_active = True
                                 wake_silence_frames = 0
                                 wake_frames = list(pre_roll)
                         else:
                             wake_speech_streak = 0
-                            # Track ambient room noise smoothly so fans never trigger false speech
-                            self._noise_floor = max(0.0012, min(0.05, self._noise_floor * 0.97 + rms * 0.03))
+                            self._noise_floor = max(0.0008, min(0.035, self._noise_floor * 0.97 + rms * 0.03))
                     else:
                         wake_frames.append(clean_f)
-                        if rms >= speech_thresh * 0.78:
+                        if rms >= speech_thresh * 0.72:
                             wake_silence_frames = 0
                         else:
                             wake_silence_frames += 1
 
                         if wake_silence_frames >= wake_end_silence or len(wake_frames) >= wake_max_frames:
-                            # Trim long trailing silence before STT
-                            trim_end = max(1, len(wake_frames) - max(0, wake_silence_frames - 4))
+                            trim_end = max(1, len(wake_frames) - max(0, wake_silence_frames - 3))
                             combined = np.concatenate(wake_frames[:trim_end])
                             floor_snapshot = self._noise_floor
                             wake_active = False
@@ -472,7 +619,7 @@ class VoiceListener:
             finally:
                 self._close_stream()
 
-    def _finish_command(self, result: tuple[bytes, float] | None, err: str | None) -> None:
+    def _finish_command(self, result: tuple[bytes, float, str] | None, err: str | None) -> None:
         self._cmd_audio_result = result
         self._cmd_error = err
         with self._mode_lock:
@@ -487,16 +634,15 @@ class VoiceListener:
     def listen_for_command(self) -> tuple[str | None, str | None]:
         """Actively listen for a spoken command using the ALREADY-OPEN clean mic stream.
 
-        Waits ``post_speech_silence`` seconds (default 2.5s) after the user stops speaking
-        so complex multi-step sentences are never cut off mid-thought!
+        Waits ``post_speech_silence`` seconds (default 2.0s) after the user stops speaking
+        and transcribes online OR 100% offline via local Vosk!
         """
         if not self.is_available:
             return None, "Microphone audio libraries are unavailable. You can type below."
 
-        # Ensure background single-stream engine is running (even if wake word was toggled off)
         if self._worker_thread is None or not self._worker_thread.is_alive():
             self.start()
-            time.sleep(0.25)
+            time.sleep(0.20)
 
         self._cmd_audio_result = None
         self._cmd_error = None
@@ -505,7 +651,6 @@ class VoiceListener:
         with self._mode_lock:
             self._mode = "command"
 
-        # Wait for speech capture + 2.5s post-speech silence to complete
         max_wait = self.listen_timeout + self.phrase_time_limit + self.post_speech_silence + 2.0
         completed = self._cmd_done_event.wait(timeout=max_wait)
         if not completed:
@@ -514,8 +659,8 @@ class VoiceListener:
         if self._cmd_audio_result is None:
             return None, self._cmd_error
 
-        pcm_bytes, _floor = self._cmd_audio_result
-        text = self._transcribe_pcm(pcm_bytes)
+        pcm_bytes, _floor, predecoded_offline = self._cmd_audio_result
+        text = self._transcribe_pcm(pcm_bytes, predecoded_offline=predecoded_offline)
         if not text:
             return None, "I couldn't quite catch that — try speaking a bit clearer or type below."
         return text, None

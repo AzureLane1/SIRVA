@@ -55,16 +55,17 @@ class TuffyConfig:
     tts_rate: str = "+4%"
     edge_glow_enabled: bool = True
     learning_enabled: bool = True
+    run_on_startup: bool = True
     auto_hide_seconds: float = 10.0
     overlay_position: str = "bottom-center"  # bottom-center | top-center | custom
     overlay_x: int | None = None
     overlay_y: int | None = None
     mic_device_index: int | None = None
-    energy_threshold: int = 90
-    ambient_noise_duration: float = 0.5
+    energy_threshold: int = 70
+    ambient_noise_duration: float = 0.45
     listen_timeout: float = 9.0
     phrase_time_limit: float = 25.0
-    post_speech_silence: float = 2.5
+    post_speech_silence: float = 2.0
     wake_responses: list[str] = field(
         default_factory=lambda: [
             "Yes, what can I do for you today?",

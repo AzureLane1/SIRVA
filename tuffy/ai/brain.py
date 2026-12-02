@@ -75,6 +75,7 @@ TOOL_STATUS_LABELS: dict[str, str] = {
     "flip_coin_or_roll_dice": "Rolling...",
     "tell_joke": "Thinking of a joke...",
     "set_alarm": "Setting alarm...",
+    "set_auto_startup": "Updating startup setting...",
 }
 
 FALLBACK_MODEL = "gemini-3.5-flash-lite"
@@ -110,10 +111,46 @@ class TuffyBrain:
         self.memory = memory
         self.timers = timers
         self._client = client
+        self._injected_client = client is not None
         self._max_history_turns = max_history_turns
         self._history_lock = threading.Lock()
         self._history: list[types.Content] = []
         self._hydrate_recent_history()
+
+    def _matches_custom_routine(self, text: str) -> bool:
+        if self.memory is None or not self.config.learning_enabled:
+            return False
+        low = text.lower()
+        try:
+            for r in self.memory.list_routines():
+                trig = str(r.get("trigger_phrase") or "").strip().lower()
+                if trig and trig in low:
+                    return True
+        except Exception:
+            pass
+        return False
+
+    @staticmethod
+    def _is_network_error(exc: Exception) -> bool:
+        if isinstance(exc, (OSError, TimeoutError, ConnectionError)):
+            return True
+        msg = str(exc).lower()
+        return any(
+            k in msg
+            for k in (
+                "connection",
+                "connecterror",
+                "getaddrinfo",
+                "name or service",
+                "nodename",
+                "timed out",
+                "timeout",
+                "network is unreachable",
+                "temporary failure in name resolution",
+                "failed to establish",
+                "ssl",
+            )
+        )
 
     def _hydrate_recent_history(self) -> None:
         """Restore recent conversation turns from SQLite so Tuffy remembers across restarts."""
@@ -154,6 +191,7 @@ class TuffyBrain:
         """Apply updated settings (e.g. new API key, backend URL, or model)."""
         self.config = config
         self._client = None
+        self._injected_client = False
 
     def clear_history(self) -> None:
         """Reset in-RAM conversational memory."""
@@ -226,13 +264,16 @@ class TuffyBrain:
         toolset = TuffyToolset(ctx)
         tool_map = toolset.by_name()
 
-        client = self._get_client()
-        if client is None:
-            # Zero-API-key Local Instant Mode (works out-of-the-box like Bixby/Siri!)
-            from tuffy.ai.local_router import LocalIntentRouter
-            from tuffy.personality import expects_follow_up
+        from tuffy.ai.local_router import LocalIntentRouter
+        from tuffy.personality import expects_follow_up
+        from tuffy.voice.offline_stt import is_internet_available
 
-            local_res = LocalIntentRouter(toolset).handle(cleaned_input)
+        def _finalize_local(local_res) -> BrainResponse:
+            if local_res.handled and local_res.text:
+                with self._history_lock:
+                    self._history.append(types.Content(role="user", parts=[types.Part.from_text(text=cleaned_input)]))
+                    self._history.append(types.Content(role="model", parts=[types.Part.from_text(text=local_res.text)]))
+                    self._trim_history_locked()
             if self.memory is not None and self.config.learning_enabled:
                 try:
                     self.memory.record_interaction(
@@ -251,6 +292,24 @@ class TuffyBrain:
                 rich_card=local_res.rich_card,
                 expects_reply=expects_follow_up(local_res.text),
             )
+
+        # 1. Ultra-Fast Local Fast-Path (<30ms!) for crisp single-intent OS & Siri commands
+        #    Skips cloud roundtrips while preserving full Gemini power for complex/vision/routine tasks.
+        if (
+            not force_vision
+            and not should_attach_screen(cleaned_input)
+            and not self._matches_custom_routine(cleaned_input)
+        ):
+            fast_res = LocalIntentRouter(toolset).handle(cleaned_input, fast_path=True)
+            if fast_res.handled:
+                return _finalize_local(fast_res)
+
+        # 2. Zero-Key OR Offline Mode -> execute directly via full LocalIntentRouter (zero hang!)
+        client = self._get_client()
+        offline_now = (not self._injected_client) and (not is_internet_available())
+        if client is None or offline_now:
+            local_res = LocalIntentRouter(toolset).handle(cleaned_input, fast_path=False)
+            return _finalize_local(local_res)
 
         used_vision = False
         user_parts: list[types.Part] = []
@@ -400,6 +459,14 @@ class TuffyBrain:
                 final_text = "I finished running all the steps — let me know if you'd like anything else!"
 
         except Exception as exc:
+            if self._is_network_error(exc):
+                logger.warning("Network error reaching Gemini; falling back to Offline Mode: %s", exc)
+                from tuffy.voice.offline_stt import mark_offline
+
+                mark_offline()
+                local_res = LocalIntentRouter(toolset).handle(cleaned_input, fast_path=False)
+                return _finalize_local(local_res)
+
             logger.exception("Gemini request failed")
             err_msg = str(exc)
             friendly = f"Sorry, I ran into an issue reaching Gemini: {err_msg}"

@@ -56,10 +56,11 @@ class TuffyTray(QObject):
     new_sticky_requested = pyqtSignal()
     toggle_stickies_requested = pyqtSignal()
     toggle_wake_requested = pyqtSignal(bool)
+    toggle_startup_requested = pyqtSignal(bool)
     settings_requested = pyqtSignal()
     quit_requested = pyqtSignal()
 
-    def __init__(self, wake_enabled: bool = True) -> None:
+    def __init__(self, wake_enabled: bool = True, startup_enabled: bool = True) -> None:
         super().__init__()
         self._icon = create_tuffy_icon()
         self._tray = QSystemTrayIcon(self._icon)
@@ -101,6 +102,12 @@ class TuffyTray(QObject):
         self._wake_action.toggled.connect(self.toggle_wake_requested.emit)
         menu.addAction(self._wake_action)
 
+        self._startup_action = QAction("Start with Windows", menu)
+        self._startup_action.setCheckable(True)
+        self._startup_action.setChecked(startup_enabled)
+        self._startup_action.toggled.connect(self.toggle_startup_requested.emit)
+        menu.addAction(self._startup_action)
+
         act_settings = QAction("Settings...", menu)
         act_settings.triggered.connect(self.settings_requested.emit)
         menu.addAction(act_settings)
@@ -126,6 +133,11 @@ class TuffyTray(QObject):
         self._wake_action.blockSignals(True)
         self._wake_action.setChecked(enabled)
         self._wake_action.blockSignals(False)
+
+    def set_startup_checked(self, enabled: bool) -> None:
+        self._startup_action.blockSignals(True)
+        self._startup_action.setChecked(enabled)
+        self._startup_action.blockSignals(False)
 
     def notify(self, title: str, message: str) -> None:
         if QSystemTrayIcon.isSystemTrayAvailable():

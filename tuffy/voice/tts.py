@@ -52,6 +52,7 @@ class SpeechEngine:
         self._stop_event = threading.Event()
         self._lock = threading.Lock()
         self._pygame_ready = False
+        self._edge_offline_until: float = 0.0
 
     def configure(self, voice: str, rate: str, enabled: bool) -> None:
         self.voice = voice
@@ -74,11 +75,15 @@ class SpeechEngine:
         return TTS_CACHE_DIR / f"{key}.mp3"
 
     def prewarm_phrases(self, phrases: list[str]) -> None:
-        """Background-synthesize short wake greetings so calling 'Tuffy' replies in <30ms!"""
+        """Background-synthesize short wake greetings & quick replies so Tuffy responds in <30ms!"""
         if not self.enabled or not phrases:
             return
 
         def _worker() -> None:
+            from tuffy.voice.offline_stt import is_internet_available
+
+            if not is_internet_available():
+                return
             try:
                 import edge_tts
             except ImportError:
@@ -96,13 +101,13 @@ class SpeechEngine:
 
                     async def _synth(t: str = cleaned, out: str = str(tmp)) -> None:
                         comm = edge_tts.Communicate(text=t, voice=self.voice, rate=self.rate)
-                        await comm.save(out)
+                        await asyncio.wait_for(comm.save(out), timeout=4.0)
 
                     asyncio.run(_synth())
                     if tmp.exists() and tmp.stat().st_size > 200:
                         os.replace(tmp, target)
                 except Exception:
-                    pass
+                    break
 
         threading.Thread(target=_worker, name="TuffyTTSPrewarm", daemon=True).start()
 
@@ -156,7 +161,7 @@ class SpeechEngine:
         except ImportError:
             return False
 
-        # Instant cached playback for short greetings & recurring phrases (<30ms!)
+        # Instant cached playback for short greetings & recurring phrases (<30ms — works OFFLINE too!)
         use_cache = len(text) <= 90
         if use_cache:
             cached = self._cache_path_for(text)
@@ -167,6 +172,12 @@ class SpeechEngine:
                 except Exception:
                     pass
 
+        # Fast offline bypass — don't stall waiting for Azure TTS when offline!
+        from tuffy.voice.offline_stt import is_internet_available
+
+        if time.monotonic() < self._edge_offline_until or not is_internet_available():
+            return False
+
         tmp_path: str | None = None
         try:
             if use_cache:
@@ -176,7 +187,7 @@ class SpeechEngine:
 
                 async def _synth_cache() -> None:
                     comm = edge_tts.Communicate(text=text, voice=self.voice, rate=self.rate)
-                    await comm.save(str(tmp))
+                    await asyncio.wait_for(comm.save(str(tmp)), timeout=3.0)
 
                 asyncio.run(_synth_cache())
                 if self._stop_event.is_set():
@@ -194,7 +205,7 @@ class SpeechEngine:
 
             async def _synth() -> None:
                 communicate = edge_tts.Communicate(text=text, voice=self.voice, rate=self.rate)
-                await communicate.save(tmp_path)
+                await asyncio.wait_for(communicate.save(tmp_path), timeout=3.0)
 
             asyncio.run(_synth())
             if self._stop_event.is_set():
@@ -203,7 +214,8 @@ class SpeechEngine:
             self._play_mp3(tmp_path)
             return True
         except Exception as exc:
-            logger.debug("edge-tts failed, falling back to pyttsx3: %s", exc)
+            logger.debug("edge-tts failed/timed out, switching immediately to offline SAPI5: %s", exc)
+            self._edge_offline_until = time.monotonic() + 45.0
             return False
         finally:
             if tmp_path and os.path.exists(tmp_path):
@@ -222,7 +234,7 @@ class SpeechEngine:
 
             with windows_com_context():
                 engine = pyttsx3.init()
-                engine.setProperty("rate", 185)
+                engine.setProperty("rate", 195)
                 if self._on_amplitude:
                     self._on_amplitude(0.55)
                 engine.say(text)
