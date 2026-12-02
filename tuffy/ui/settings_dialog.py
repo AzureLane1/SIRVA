@@ -92,6 +92,17 @@ class SettingsDialog(QDialog):
         self._wake_enabled.setChecked(self._config.wake_word_enabled)
         form.addRow("", self._wake_enabled)
 
+        self._mic_device = QComboBox()
+        from tuffy.voice.stt import list_input_microphones
+
+        mic_idx = 0
+        for i, (dev_id, dev_name) in enumerate(list_input_microphones()):
+            self._mic_device.addItem(dev_name, dev_id)
+            if dev_id == self._config.mic_device_index:
+                mic_idx = i
+        self._mic_device.setCurrentIndex(mic_idx)
+        form.addRow("Microphone:", self._mic_device)
+
         self._mic_sens = QComboBox()
         sens_presets = [
             ("Ultra Far-Field — quiet / across room (50)", 50),
@@ -108,6 +119,13 @@ class SettingsDialog(QDialog):
                 best_idx = idx
         self._mic_sens.setCurrentIndex(best_idx)
         form.addRow("Mic Sensitivity:", self._mic_sens)
+
+        self._post_silence = QDoubleSpinBox()
+        self._post_silence.setRange(1.0, 5.0)
+        self._post_silence.setSingleStep(0.5)
+        self._post_silence.setSuffix(" sec after speaking")
+        self._post_silence.setValue(self._config.post_speech_silence)
+        form.addRow("Wait Before Processing:", self._post_silence)
 
         self._hotkey = QLineEdit(self._config.hotkey)
         self._hotkey.setPlaceholderText("ctrl+space")
@@ -169,7 +187,9 @@ class SettingsDialog(QDialog):
         self._config.model = self._model.currentText().strip() or "gemini-4-hydrogen"
         self._config.wake_word = self._wake_word.text().strip().lower() or "tuffy"
         self._config.wake_word_enabled = self._wake_enabled.isChecked()
+        self._config.mic_device_index = self._mic_device.currentData()
         self._config.energy_threshold = int(self._mic_sens.currentData() or 90)
+        self._config.post_speech_silence = float(self._post_silence.value())
         self._config.hotkey = self._hotkey.text().strip().lower() or "ctrl+space"
         self._config.tts_voice = str(self._voice.currentData() or "en-US-AriaNeural")
         self._config.tts_enabled = self._tts_enabled.isChecked()

@@ -61,9 +61,10 @@ class TuffyConfig:
     overlay_y: int | None = None
     mic_device_index: int | None = None
     energy_threshold: int = 90
-    ambient_noise_duration: float = 0.4
-    listen_timeout: float = 7.5
-    phrase_time_limit: float = 20.0
+    ambient_noise_duration: float = 0.5
+    listen_timeout: float = 9.0
+    phrase_time_limit: float = 25.0
+    post_speech_silence: float = 2.5
     wake_responses: list[str] = field(
         default_factory=lambda: [
             "Yes, what can I do for you today?",

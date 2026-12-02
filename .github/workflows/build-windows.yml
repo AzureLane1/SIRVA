@@ -47,6 +47,8 @@ jobs:
             --hidden-import comtypes.stream `
             --collect-all edge_tts `
             --collect-all screen_brightness_control `
+            --collect-all sounddevice `
+            --collect-all _sounddevice_data `
             launcher.py
 
       - name: Upload Tuffy.exe artifact

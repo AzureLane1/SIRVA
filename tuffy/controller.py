@@ -109,7 +109,9 @@ class TuffyController(QObject):
             ambient_duration=self.config.ambient_noise_duration,
             listen_timeout=self.config.listen_timeout,
             phrase_time_limit=self.config.phrase_time_limit,
+            post_speech_silence=self.config.post_speech_silence,
             on_wake=self._on_wake_word,
+            on_level=self._emit_audio_level,
             on_error=lambda err: logger.warning("VoiceListener: %s", err),
         )
 
@@ -166,6 +168,7 @@ class TuffyController(QObject):
             tid = self._turn_id
 
         self.tts.stop()
+        self.voice_listener.cancel_command_listen()
         self.audio_monitor.stop()
         return tid, cancel_ev
 
@@ -364,13 +367,9 @@ class TuffyController(QObject):
                         if cancel_ev.is_set():
                             return
 
-                    # Actively listen to the user's command with live microphone waveform
+                    # Actively listen via the single unified DSP stream (drives sound wave directly!)
                     self.sig_state.emit(turn_id, WaveState.LISTENING, "Listening...")
-                    self.audio_monitor.start()
-                    try:
-                        transcript, err = self.voice_listener.listen_for_command()
-                    finally:
-                        self.audio_monitor.stop()
+                    transcript, err = self.voice_listener.listen_for_command()
 
                     if cancel_ev.is_set():
                         return
@@ -476,11 +475,7 @@ class TuffyController(QObject):
             ):
                 self.voice_listener.pause()
                 self.sig_state.emit(turn_id, WaveState.LISTENING, "Listening for your reply...")
-                self.audio_monitor.start()
-                try:
-                    follow_up, _err = self.voice_listener.listen_for_command()
-                finally:
-                    self.audio_monitor.stop()
+                follow_up, _err = self.voice_listener.listen_for_command()
 
                 if cancel_ev.is_set():
                     return
@@ -574,6 +569,8 @@ class TuffyController(QObject):
             self.tts.prewarm_phrases(self.config.wake_responses)
             self.voice_listener.update_wake_word(self.config.wake_word)
             self.voice_listener.set_sensitivity(self.config.energy_threshold)
+            self.voice_listener.set_post_speech_silence(self.config.post_speech_silence)
+            self.voice_listener.set_device(self.config.mic_device_index)
             self.tray.set_wake_checked(self.config.wake_word_enabled)
             self.overlay._auto_hide_seconds = self.config.auto_hide_seconds
             if not self.config.edge_glow_enabled:
