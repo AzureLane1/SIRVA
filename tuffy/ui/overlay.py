@@ -157,7 +157,7 @@ class TuffyOverlay(QWidget):
             ("⚡ System", "check system status"),
             ("📰 News", "show me top news"),
             ("🌤️ Weather", "what's the weather"),
-            ("📚 Study", "activate study mode"),
+            ("📚 Study", "toggle study mode"),
             ("☁️ Sync", "sync to google drive"),
         ]
         for label, cmd_text in quick_chips:

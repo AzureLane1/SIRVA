@@ -131,6 +131,18 @@ class AdaptiveMemory:
                 CREATE INDEX IF NOT EXISTS idx_training_id ON training_samples(id DESC);
                 """
             )
+            # Self-heal any legacy misclassified deactivation samples (e.g. "off study mode" -> "preset:study mode")
+            from tuffy.memory.presets import is_mode_deactivation_phrase
+
+            bad_ids = [
+                int(r["id"])
+                for r in conn.execute(
+                    "SELECT id, phrase FROM training_samples WHERE intent_label LIKE 'preset:%'"
+                ).fetchall()
+                if is_mode_deactivation_phrase(str(r["phrase"] or ""))
+            ]
+            if bad_ids:
+                conn.executemany("DELETE FROM training_samples WHERE id = ?", [(bid,) for bid in bad_ids])
             conn.commit()
 
     # --- Recording & Automatic Online Learning ---
@@ -264,6 +276,8 @@ class AdaptiveMemory:
 
         # 3b. Continuous Online Self-Training: feed successful user phrasings into training_samples
         #     so Tuffy's local intent classifier keeps learning your exact vocabulary!
+        from tuffy.memory.presets import is_mode_deactivation_phrase
+
         trainable_tools = {
             "check_battery_health",
             "get_system_status",
@@ -276,6 +290,7 @@ class AdaptiveMemory:
             "get_weather",
             "tell_joke",
             "run_preset_mode",
+            "stop_preset_mode",
         }
         clean_phrase = user_text.strip()
         if clean_phrase and len(clean_phrase) <= 120:
@@ -286,11 +301,17 @@ class AdaptiveMemory:
                     continue
                 if tname == "run_preset_mode":
                     preset_key = str((entry.get("args") or {}).get("preset_name") or "").strip().lower()
-                    if preset_key:
+                    if preset_key and not is_mode_deactivation_phrase(clean_phrase):
                         conn.execute(
                             "INSERT INTO training_samples (phrase, intent_label, weight, updated_at) VALUES (?, ?, 1.45, ?)",
                             (clean_phrase, f"preset:{preset_key}", stamp),
                         )
+                elif tname == "stop_preset_mode":
+                    preset_key = str(tres.get("preset") or (entry.get("args") or {}).get("preset_name") or "").strip().lower()
+                    conn.execute(
+                        "INSERT INTO training_samples (phrase, intent_label, weight, updated_at) VALUES (?, ?, 1.45, ?)",
+                        (clean_phrase, f"preset_off:{preset_key}", stamp),
+                    )
                 elif tname in trainable_tools:
                     conn.execute(
                         "INSERT INTO training_samples (phrase, intent_label, weight, updated_at) VALUES (?, ?, 1.35, ?)",

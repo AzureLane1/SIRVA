@@ -7,12 +7,23 @@ from typing import Any
 
 
 def _get_windows_volume_interface():
-    """Return the Windows Core Audio IAudioEndpointVolume COM interface via pycaw."""
+    """Return the Windows Core Audio IAudioEndpointVolume COM interface via pycaw (old & new API)."""
     from ctypes import POINTER, cast
+    import comtypes
     from comtypes import CLSCTX_ALL
     from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
 
+    try:
+        comtypes.CoInitialize()
+    except Exception:
+        pass
+
     devices = AudioUtilities.GetSpeakers()
+    # pycaw >= 20251023 returns an AudioDevice wrapper with .EndpointVolume directly
+    endpoint = getattr(devices, "EndpointVolume", None)
+    if endpoint is not None:
+        return endpoint
+    # Older pycaw returns raw IMMDevice requiring .Activate(...)
     interface = devices.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None)
     return cast(interface, POINTER(IAudioEndpointVolume))
 

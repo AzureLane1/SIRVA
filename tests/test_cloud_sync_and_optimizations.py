@@ -115,3 +115,94 @@ def test_local_router_google_drive_sync_and_window_snapping(tmp_path: Path):
     assert r_snap.executed_tools[0]["args"]["direction"] == "left"
 
     assert resolve_sync_directory(str(fake_gdrive)) == fake_gdrive / "TuffyData"
+
+
+def test_off_study_mode_deactivates_restores_state_and_cancels_timer(tmp_path: Path, monkeypatch):
+    """Saying 'off study mode' (and variants) must turn Study Mode OFF, restore brightness/audio, and stop its timer."""
+    from tuffy.tools import brightness as brightness_tools
+    from tuffy.tools import registry as reg_mod
+    from tuffy.tools import volume as volume_tools
+    from tuffy.tools.timers import TimerManager
+
+    reg_mod._ACTIVE_PRESET_STATE.clear()
+    state = {"brightness": 85, "volume": 65, "muted": False}
+
+    monkeypatch.setattr(brightness_tools, "get_brightness", lambda: {"ok": True, "brightness": state["brightness"]})
+
+    def fake_set_b(level):
+        val = int(str(level).replace("%", "").strip())
+        state["brightness"] = val
+        return {"ok": True, "brightness": val, "badge": f"Brightness → {val}%", "message": f"Brightness {val}%"}
+
+    def fake_get_v():
+        return {"ok": True, "volume": state["volume"], "muted": state["muted"]}
+
+    def fake_set_mute(muted: bool):
+        state["muted"] = bool(muted)
+        return {"ok": True, "muted": state["muted"], "badge": "Audio Muted" if muted else "Audio Unmuted"}
+
+    monkeypatch.setattr(brightness_tools, "set_brightness", fake_set_b)
+    monkeypatch.setattr(volume_tools, "get_volume", fake_get_v)
+    monkeypatch.setattr(volume_tools, "set_mute", fake_set_mute)
+
+    timers = TimerManager()
+    store = StickyNoteStore(storage_path=tmp_path / "m_notes.json")
+    mem = AdaptiveMemory(db_path=tmp_path / "m_mem.db")
+
+    # 1. Activate Study Mode -> snapshots brightness=85, muted=False; sets 55%, muted=True, 25m timer
+    ctx1 = ToolExecutionContext(sticky_store=store, memory=mem, timers=timers)
+    r_on = LocalIntentRouter(TuffyToolset(ctx1)).handle("activate study mode", fast_path=True)
+    assert r_on.handled is True
+    assert r_on.executed_tools[0]["name"] == "run_preset_mode"
+    assert state["brightness"] == 55
+    assert state["muted"] is True
+    assert timers.list_timers()["count"] == 1
+
+    # 2. Say "off study mode" -> MUST stop Study Mode, restore 85%, unmute, and cancel the 25m timer!
+    ctx2 = ToolExecutionContext(sticky_store=store, memory=mem, timers=timers)
+    r_off = LocalIntentRouter(TuffyToolset(ctx2)).handle("off study mode", fast_path=True)
+    assert r_off.handled is True
+    assert r_off.executed_tools[0]["name"] == "stop_preset_mode"
+    assert "Turned off Study Mode" in r_off.text
+    assert state["brightness"] == 85
+    assert state["muted"] is False
+    assert timers.list_timers()["count"] == 0
+
+    # 3. Verify natural deactivation variants never activate Study Mode
+    for phrase in ("turn off study mode", "stop study mode", "study mode off", "done studying", "normal mode"):
+        ctx_v = ToolExecutionContext(sticky_store=store, memory=mem, timers=timers)
+        rv = LocalIntentRouter(TuffyToolset(ctx_v)).handle(phrase, fast_path=True)
+        assert rv.handled is True, phrase
+        assert rv.executed_tools[0]["name"] == "stop_preset_mode", phrase
+
+    # 4. Toggle chip: first click ON, second click OFF
+    ctx_t1 = ToolExecutionContext(sticky_store=store, memory=mem, timers=timers)
+    rt1 = LocalIntentRouter(TuffyToolset(ctx_t1)).handle("toggle study mode", fast_path=True)
+    assert rt1.executed_tools[0]["name"] == "run_preset_mode"
+
+    ctx_t2 = ToolExecutionContext(sticky_store=store, memory=mem, timers=timers)
+    rt2 = LocalIntentRouter(TuffyToolset(ctx_t2)).handle("toggle study mode", fast_path=True)
+    assert rt2.executed_tools[0]["name"] == "stop_preset_mode"
+    assert timers.list_timers()["count"] == 0
+
+    # 5. "focus mode" must activate Focus Mode (NOT call focus_window("mode")!)
+    ctx_f = ToolExecutionContext(sticky_store=store, memory=mem, timers=timers)
+    rf = LocalIntentRouter(TuffyToolset(ctx_f)).handle("focus mode", fast_path=True)
+    assert rf.executed_tools[0]["name"] == "run_preset_mode"
+    timers.cancel_all()
+
+
+def test_poisoned_off_study_mode_sample_is_self_healed(tmp_path: Path):
+    """Legacy DB containing ('off study mode', 'preset:study mode') self-heals on init and predicts preset_off."""
+    db_path = tmp_path / "poisoned.db"
+    mem1 = AdaptiveMemory(db_path=db_path)
+    mem1.add_training_sample("off study mode", "preset:study mode", weight=1.45)
+
+    # Re-opening AdaptiveMemory purges the poisoned sample automatically
+    mem2 = AdaptiveMemory(db_path=db_path)
+    samples = mem2.list_training_samples()
+    assert not any(p.lower() == "off study mode" and lbl == "preset:study mode" for p, lbl, _ in samples)
+
+    lbl, _conf = mem2.predict_intent("off study mode")
+    assert lbl == "preset_off:study mode"
+

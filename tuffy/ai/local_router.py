@@ -63,9 +63,19 @@ class LocalIntentRouter:
         if not label:
             return None
 
-        if label.startswith("preset:"):
+        if label.startswith("preset_off:"):
             preset_name = label.split(":", 1)[1]
-            res, log = self._run("run_preset_mode", preset_name=preset_name)
+            res, log = self._run("stop_preset_mode", preset_name=preset_name)
+            return self._ok(res, log)
+
+        if label.startswith("preset:"):
+            from tuffy.memory.presets import is_mode_deactivation_phrase
+
+            preset_name = label.split(":", 1)[1]
+            if is_mode_deactivation_phrase(phrase):
+                res, log = self._run("stop_preset_mode", preset_name=preset_name)
+            else:
+                res, log = self._run("run_preset_mode", preset_name=preset_name)
             return self._ok(res, log)
 
         dispatch_map: dict[str, tuple[str, dict[str, Any]]] = {
@@ -344,9 +354,9 @@ class LocalIntentRouter:
                 res, log = self._run("set_timer", minutes=minutes, label=label)
                 return self._ok(res, log)
 
-        # 14. Switch / focus window
+        # 14. Switch / focus window (never hijack "focus mode" / "focus preset" smart presets!)
         m_focus = re.match(r"^(?:switch to|focus|go to)\s+(.+)$", cleaned_no_q)
-        if m_focus:
+        if m_focus and not re.match(r"^focus\s+(?:mode|preset)\b", cleaned_no_q):
             res, log = self._run("focus_window", title_query=m_focus.group(1).strip())
             return self._ok(res, log)
 
@@ -373,13 +383,51 @@ class LocalIntentRouter:
             res, log = self._run("run_cmd_command", command=cleaned_no_q)
             return self._ok(res, log)
 
-        # 14c. Built-In Trainable Smart Mode Presets (works 100% offline + customizable!)
-        from tuffy.memory.presets import DEFAULT_SMART_PRESETS
+        # 14c. Built-In Trainable Smart Mode Presets — supports BOTH turning ON and turning OFF!
+        from tuffy.memory.presets import DEFAULT_SMART_PRESETS, is_mode_deactivation_phrase
+
+        # Generic mode exit ("normal mode", "default mode", "turn off mode", "exit mode", "off mode")
+        if re.search(
+            r"\b(?:back\s+to\s+normal(?:\s+mode)?|normal\s+mode|default\s+mode|(?:turn\s+off|switch\s+off|stop|exit|end|disable|deactivate|cancel|off)\s+(?:the\s+|this\s+|current\s+)?(?:mode|preset))\b",
+            cleaned_no_q,
+        ):
+            res, log = self._run("stop_preset_mode", preset_name="")
+            return self._ok(res, log)
 
         for preset_key in DEFAULT_SMART_PRESETS:
             if preset_key in cleaned_no_q:
-                res, log = self._run("run_preset_mode", preset_name=preset_key)
+                if is_mode_deactivation_phrase(cleaned_no_q):
+                    res, log = self._run("stop_preset_mode", preset_name=preset_key)
+                elif re.search(r"\btoggle\b", cleaned_no_q):
+                    from tuffy.tools.registry import get_active_preset
+
+                    if get_active_preset() == preset_key:
+                        res, log = self._run("stop_preset_mode", preset_name=preset_key)
+                    else:
+                        res, log = self._run("run_preset_mode", preset_name=preset_key)
+                else:
+                    res, log = self._run("run_preset_mode", preset_name=preset_key)
                 return self._ok(res, log)
+
+        # Natural short deactivation phrases ("stop studying", "done studying", "turn off study", "exit focus")
+        m_short_off = re.match(
+            r"^(?:off|turn\s+off|switch\s+off|stop|exit|end|disable|deactivate|cancel|done(?:\s+with)?)\s+(?:the\s+)?(study|studying|focus|focusing|deep\s+work|night\s+preset|presentation|presenting)$",
+            cleaned_no_q,
+        )
+        if m_short_off:
+            tok = m_short_off.group(1)
+            short_map = {
+                "study": "study mode",
+                "studying": "study mode",
+                "focus": "focus mode",
+                "focusing": "focus mode",
+                "deep work": "focus mode",
+                "night preset": "night mode",
+                "presentation": "presentation mode",
+                "presenting": "presentation mode",
+            }
+            res, log = self._run("stop_preset_mode", preset_name=short_map.get(tok, ""))
+            return self._ok(res, log)
 
         # 14d. System Monitor Card & Quick Windows Power Controls (100% offline, <25ms!)
         if re.search(r"\b(system status|system info|pc status|laptop status|check cpu|cpu usage|ram usage|memory usage|disk space|storage space|how much storage|how much space)\b", cleaned):

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import threading
 from typing import Any, Callable
 
 from tuffy.memory.learning import AdaptiveMemory
@@ -10,6 +11,15 @@ from tuffy.tools import apps, brightness, cmd_tools, files, office, siri_cards, 
 from tuffy.tools.sticky_notes_store import StickyNoteStore
 from tuffy.tools.timers import TimerManager
 from tuffy.tools.vision import ScreenCapture, capture_screen, get_active_window_info
+
+_ACTIVE_PRESET_LOCK = threading.Lock()
+_ACTIVE_PRESET_STATE: dict[str, Any] = {}
+
+
+def get_active_preset() -> str:
+    """Return the currently active smart mode preset name, or empty string if none is active."""
+    with _ACTIVE_PRESET_LOCK:
+        return str(_ACTIVE_PRESET_STATE.get("active_preset") or "")
 
 
 @dataclass
@@ -840,7 +850,29 @@ class TuffyToolset:
             avail = ", ".join(DEFAULT_SMART_PRESETS.keys())
             return {"ok": False, "error": f"Unknown preset '{preset_name}'. Available presets: {avail}."}
 
+        # Snapshot the user's normal brightness / volume / mute state before entering a mode
+        # so saying "off study mode" / "turn off focus mode" restores everything cleanly!
+        with _ACTIVE_PRESET_LOCK:
+            if _ACTIVE_PRESET_STATE.get("active_preset") is None:
+                try:
+                    b_cur = brightness.get_brightness()
+                    if b_cur.get("ok") and "brightness" in b_cur:
+                        _ACTIVE_PRESET_STATE["prev_brightness"] = int(b_cur["brightness"])
+                except Exception:
+                    pass
+                try:
+                    v_cur = volume.get_volume()
+                    if v_cur.get("ok"):
+                        if "volume" in v_cur:
+                            _ACTIVE_PRESET_STATE["prev_volume"] = int(v_cur["volume"])
+                        if "muted" in v_cur:
+                            _ACTIVE_PRESET_STATE["prev_muted"] = bool(v_cur["muted"])
+                except Exception:
+                    pass
+
         ran: list[str] = []
+        timer_id = ""
+        timer_label = ""
         for fn_name, kwargs in spec["actions"]:
             fn = getattr(self, fn_name, None)
             if fn is None:
@@ -849,8 +881,18 @@ class TuffyToolset:
                 step_res = fn(**kwargs)
                 if step_res.get("ok"):
                     ran.append(step_res.get("badge") or fn_name)
+                    if fn_name == "set_timer":
+                        timer_id = str(step_res.get("id") or "")
+                        timer_label = str(step_res.get("label") or kwargs.get("label") or "")
             except Exception:
                 continue
+
+        with _ACTIVE_PRESET_LOCK:
+            _ACTIVE_PRESET_STATE["active_preset"] = key
+            if timer_id:
+                _ACTIVE_PRESET_STATE["timer_id"] = timer_id
+            if timer_label:
+                _ACTIVE_PRESET_STATE["timer_label"] = timer_label
 
         res = {
             "ok": True,
@@ -858,6 +900,91 @@ class TuffyToolset:
             "steps_run": ran,
             "badge": f"⚡ {key.title()}",
             "message": f"Activated {key.title()} — {spec['steps_description']}",
+        }
+        self.ctx.record_badge(res)
+        return res
+
+    def stop_preset_mode(self, preset_name: str = "") -> dict[str, Any]:
+        """Turn off / deactivate an active smart mode preset (e.g. 'study mode', 'focus mode', 'night mode', 'battery saver'), restoring brightness, audio, and stopping its timer.
+
+        Args:
+            preset_name: Optional preset name to turn off. Leave empty to turn off whichever mode is currently active.
+        """
+        from tuffy.memory.presets import DEFAULT_SMART_PRESETS
+
+        with _ACTIVE_PRESET_LOCK:
+            snapshot = dict(_ACTIVE_PRESET_STATE)
+            _ACTIVE_PRESET_STATE.clear()
+
+        raw_key = preset_name.strip().lower()
+        target_key = ""
+        if raw_key:
+            if raw_key in DEFAULT_SMART_PRESETS:
+                target_key = raw_key
+            else:
+                for k in DEFAULT_SMART_PRESETS:
+                    if raw_key in k or k in raw_key:
+                        target_key = k
+                        break
+        if not target_key:
+            target_key = str(snapshot.get("active_preset") or "")
+
+        label_title = target_key.title() if target_key else "Smart Mode"
+        restored_notes: list[str] = []
+
+        # 1. Cancel any timer started by this mode (e.g., 25-min Study Session / 45-min Deep Focus)
+        preset_timer_labels = {
+            "study mode": "Study Session",
+            "focus mode": "Deep Focus",
+        }
+        timer_id = str(snapshot.get("timer_id") or "")
+        timer_label = str(snapshot.get("timer_label") or preset_timer_labels.get(target_key, ""))
+        if self.ctx.timers is not None and (timer_id or timer_label):
+            try:
+                t_res = self.ctx.timers.cancel_matching(timer_id=timer_id, label=timer_label)
+                if t_res.get("cancelled", 0) > 0:
+                    self.ctx.record_badge(t_res)
+                    restored_notes.append(f"stopped the {timer_label or 'mode'} timer")
+            except Exception:
+                pass
+
+        # 2. Restore audio mute/volume (always unmute when exiting Study/Focus mode unless previously muted)
+        prev_muted = snapshot.get("prev_muted")
+        prev_volume = snapshot.get("prev_volume")
+        if target_key in ("study mode", "focus mode", ""):
+            desired_muted = bool(prev_muted) if prev_muted is not None else False
+            try:
+                m_res = self.mute_system_audio(muted=desired_muted)
+                if m_res.get("ok"):
+                    restored_notes.append("unmuted audio" if not desired_muted else "kept audio muted")
+            except Exception:
+                pass
+        if prev_volume is not None and target_key in ("night mode", "battery saver", "presentation mode", ""):
+            try:
+                v_res = self.set_system_volume(level=int(prev_volume))
+                if v_res.get("ok"):
+                    restored_notes.append(f"restored volume to {int(prev_volume)}%")
+            except Exception:
+                pass
+
+        # 3. Restore previous brightness (or comfortable normal 75% if no prior reading was captured)
+        restore_b = snapshot.get("prev_brightness")
+        if restore_b is None:
+            restore_b = 75
+        try:
+            b_res = self.set_screen_brightness(level=f"{int(restore_b)}%")
+            if b_res.get("ok"):
+                restored_notes.append(f"restored brightness to {int(restore_b)}%")
+        except Exception:
+            pass
+
+        summary = ", ".join(restored_notes) if restored_notes else "returned to normal settings"
+        res = {
+            "ok": True,
+            "preset": target_key,
+            "restored": restored_notes,
+            "badge": f"✅ {label_title} Off",
+            "message": f"Turned off {label_title} — {summary}.",
         }
         self.ctx.record_badge(res)
         return res
@@ -951,6 +1078,7 @@ class TuffyToolset:
             self.get_network_info,
             self.list_top_processes,
             self.run_preset_mode,
+            self.stop_preset_mode,
             self.sync_google_drive,
             self.snap_active_window,
         ]

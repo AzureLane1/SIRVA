@@ -79,6 +79,33 @@ class TimerManager:
             ]
         return {"ok": True, "count": len(items), "timers": items}
 
+    def cancel_matching(self, *, timer_id: str = "", label: str = "") -> dict[str, Any]:
+        """Cancel a specific timer by ID or case-insensitive label without clearing unrelated timers."""
+        tid = timer_id.strip()
+        lbl = label.strip().lower()
+        cancelled_labels: list[str] = []
+        with self._lock:
+            to_remove = [
+                key
+                for key, at in self._timers.items()
+                if (tid and key == tid) or (lbl and at.label.strip().lower() == lbl)
+            ]
+            for key in to_remove:
+                at = self._timers.pop(key)
+                at.timer.cancel()
+                cancelled_labels.append(at.label)
+        return {
+            "ok": True,
+            "cancelled": len(cancelled_labels),
+            "labels": cancelled_labels,
+            "badge": "Timer Stopped" if cancelled_labels else "",
+            "message": (
+                f"Cancelled timer: {', '.join(cancelled_labels)}."
+                if cancelled_labels
+                else "No matching active timer was running."
+            ),
+        }
+
     def cancel_all(self) -> dict[str, Any]:
         with self._lock:
             count = len(self._timers)

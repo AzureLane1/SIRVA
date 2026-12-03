@@ -102,7 +102,7 @@ PRETRAINED_INTENT_EXAMPLES: tuple[tuple[str, str], ...] = (
     ("top memory processes", "list_top_processes"),
     ("why is my laptop lagging", "list_top_processes"),
     ("run tasklist", "list_top_processes"),
-    # Smart Presets
+    # Smart Presets (ON)
     ("start study mode", "preset:study mode"),
     ("i need to study now", "preset:study mode"),
     ("activate study preset", "preset:study mode"),
@@ -118,6 +118,28 @@ PRETRAINED_INTENT_EXAMPLES: tuple[tuple[str, str], ...] = (
     ("save my battery power", "preset:battery saver"),
     ("run morning routine", "preset:morning routine"),
     ("good morning setup", "preset:morning routine"),
+    # Smart Presets (OFF / Deactivate)
+    ("off study mode", "preset_off:study mode"),
+    ("turn off study mode", "preset_off:study mode"),
+    ("stop study mode", "preset_off:study mode"),
+    ("exit study mode", "preset_off:study mode"),
+    ("disable study mode", "preset_off:study mode"),
+    ("study mode off", "preset_off:study mode"),
+    ("done studying", "preset_off:study mode"),
+    ("off focus mode", "preset_off:focus mode"),
+    ("turn off focus mode", "preset_off:focus mode"),
+    ("stop focus mode", "preset_off:focus mode"),
+    ("exit focus mode", "preset_off:focus mode"),
+    ("off night mode", "preset_off:night mode"),
+    ("turn off night mode", "preset_off:night mode"),
+    ("disable night mode", "preset_off:night mode"),
+    ("off presentation mode", "preset_off:presentation mode"),
+    ("turn off presentation mode", "preset_off:presentation mode"),
+    ("off battery saver", "preset_off:battery saver"),
+    ("turn off battery saver", "preset_off:battery saver"),
+    ("disable battery saver", "preset_off:battery saver"),
+    ("back to normal mode", "preset_off:"),
+    ("turn off mode", "preset_off:"),
     # Brightness comfort phrases
     ("screen is too bright", "dim_screen"),
     ("make it darker", "dim_screen"),
@@ -154,6 +176,17 @@ PRETRAINED_INTENT_EXAMPLES: tuple[tuple[str, str], ...] = (
 )
 
 
+MODE_OFF_RE = re.compile(
+    r"\b(?:off|turn\s+off|switch\s+off|shut\s+off|stop|end|exit|quit|close|disable|deactivate|cancel|leave|finish|done\s+with|done)\b",
+    re.IGNORECASE,
+)
+
+
+def is_mode_deactivation_phrase(text: str) -> bool:
+    """Return True when the user's phrasing intends to turn OFF / exit / stop a mode or preset."""
+    return bool(MODE_OFF_RE.search(text or ""))
+
+
 _STOP = frozenset({"a", "an", "the", "is", "are", "to", "for", "of", "in", "on", "me", "my", "please", "can", "you", "tuffy", "hey"})
 
 
@@ -181,6 +214,9 @@ class OnlineIntentClassifier:
             self.add_sample(phrase, label, weight=1.0)
         if extra_samples:
             for phrase, label, weight in extra_samples:
+                # Never allow a poisoned deactivation phrase to train preset activation
+                if label.startswith("preset:") and is_mode_deactivation_phrase(phrase):
+                    continue
                 self.add_sample(phrase, label, weight=weight)
 
     def add_sample(self, phrase: str, label: str, weight: float = 1.35) -> None:
@@ -232,4 +268,10 @@ class OnlineIntentClassifier:
         top_label, top_score = ranked[0]
         if top_score < min_confidence:
             return None, round(top_score, 3)
+
+        # Safety polarity guard: if user said "off/stop/disable/exit ...", never activate a preset!
+        if top_label.startswith("preset:") and is_mode_deactivation_phrase(user_text):
+            preset_name = top_label.split(":", 1)[1]
+            return f"preset_off:{preset_name}", round(top_score, 3)
+
         return top_label, round(top_score, 3)
