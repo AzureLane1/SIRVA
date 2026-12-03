@@ -86,6 +86,8 @@ TOOL_STATUS_LABELS: dict[str, str] = {
     "get_network_info": "Checking network & Wi-Fi...",
     "list_top_processes": "Checking running processes...",
     "run_preset_mode": "Activating smart preset...",
+    "sync_google_drive": "Syncing with Google Drive...",
+    "snap_active_window": "Organizing window...",
 }
 
 FALLBACK_MODEL = "gemini-3.5-flash-lite"
@@ -113,6 +115,7 @@ class TuffyBrain:
         sticky_store: StickyNoteStore,
         memory: AdaptiveMemory | None = None,
         timers: TimerManager | None = None,
+        cloud_sync: Any | None = None,
         client: Any | None = None,
         max_history_turns: int = 16,
     ) -> None:
@@ -120,6 +123,7 @@ class TuffyBrain:
         self.sticky_store = sticky_store
         self.memory = memory
         self.timers = timers
+        self.cloud_sync = cloud_sync
         self._client = client
         self._injected_client = client is not None
         self._max_history_turns = max_history_turns
@@ -267,6 +271,7 @@ class TuffyBrain:
             sticky_store=self.sticky_store,
             memory=self.memory if self.config.learning_enabled else None,
             timers=self.timers,
+            cloud_sync=self.cloud_sync,
             before_capture=before_capture,
             after_capture=after_capture,
             before_type=before_type,
@@ -296,6 +301,8 @@ class TuffyBrain:
                     )
                 except Exception:
                     pass
+            if self.cloud_sync is not None and local_res.handled:
+                self.cloud_sync.schedule_background_sync(delay_sec=8.0)
             return BrainResponse(
                 text=local_res.text,
                 badges=local_res.badges,
@@ -542,6 +549,9 @@ class TuffyBrain:
                 )
             except Exception as exc:
                 logger.debug("Failed to record interaction in adaptive memory: %s", exc)
+
+        if self.cloud_sync is not None:
+            self.cloud_sync.schedule_background_sync(delay_sec=8.0)
 
         from tuffy.personality import expects_follow_up
 

@@ -188,3 +188,37 @@ def show_desktop() -> dict[str, Any]:
         return {"ok": True, "badge": "🖥️ Desktop", "message": "Showing your desktop."}
     except Exception as exc:
         return {"ok": False, "error": f"Could not show desktop: {exc}"}
+
+
+def snap_active_window(direction: str) -> dict[str, Any]:
+    """Snap or resize the active Windows window ('left', 'right', 'maximize', 'minimize')."""
+    import platform
+
+    d = direction.strip().lower()
+    vk_map = {
+        "left": (0x25, "Snapped Left"),
+        "right": (0x27, "Snapped Right"),
+        "maximize": (0x26, "Maximized Window"),
+        "up": (0x26, "Maximized Window"),
+        "minimize": (0x28, "Minimized Window"),
+        "down": (0x28, "Minimized Window"),
+    }
+    entry = vk_map.get(d)
+    if entry is None:
+        return {"ok": False, "error": "Use 'left', 'right', 'maximize', or 'minimize'."}
+    if platform.system() != "Windows":
+        return {"ok": False, "error": "Window snapping is configured for Windows."}
+    try:
+        import ctypes
+
+        vk_arrow, label = entry
+        user32 = ctypes.windll.user32
+        VK_LWIN = 0x5B
+        KEYEVENTF_KEYUP = 0x0002
+        user32.keybd_event(VK_LWIN, 0, 0, 0)
+        user32.keybd_event(vk_arrow, 0, 0, 0)
+        user32.keybd_event(vk_arrow, 0, KEYEVENTF_KEYUP, 0)
+        user32.keybd_event(VK_LWIN, 0, KEYEVENTF_KEYUP, 0)
+        return {"ok": True, "badge": f"🪟 {label}", "message": f"Done — {label.lower()}."}
+    except Exception as exc:
+        return {"ok": False, "error": f"Could not snap window: {exc}"}

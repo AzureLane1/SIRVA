@@ -156,6 +156,28 @@ class SettingsDialog(QDialog):
         self._learning_enabled.setChecked(self._config.learning_enabled)
         form.addRow("", self._learning_enabled)
 
+        # Google Drive / Cloud Sync Folder row
+        from tuffy.memory.cloud_sync import detect_google_drive_root
+
+        detected_gd = detect_google_drive_root()
+        sync_placeholder = (
+            f"Auto-detected: {detected_gd / 'TuffyData'}"
+            if detected_gd is not None
+            else "Auto-detect Google Drive (G:\\My Drive) or Browse..."
+        )
+        sync_row = QHBoxLayout()
+        self._sync_dir = QLineEdit(self._config.cloud_sync_dir)
+        self._sync_dir.setPlaceholderText(sync_placeholder)
+        sync_row.addWidget(self._sync_dir, 1)
+        browse_btn = QPushButton("Browse...")
+        browse_btn.clicked.connect(self._browse_sync_folder)
+        sync_row.addWidget(browse_btn)
+        form.addRow("Google Drive Sync:", sync_row)
+
+        self._cloud_sync_enabled = QCheckBox("Auto-sync memory, presets & sticky notes to Google Drive / Cloud")
+        self._cloud_sync_enabled.setChecked(self._config.cloud_sync_enabled)
+        form.addRow("", self._cloud_sync_enabled)
+
         self._auto_hide = QDoubleSpinBox()
         self._auto_hide.setRange(0.0, 60.0)
         self._auto_hide.setSingleStep(1.0)
@@ -183,6 +205,13 @@ class SettingsDialog(QDialog):
 
         layout.addLayout(btn_row)
 
+    def _browse_sync_folder(self) -> None:
+        from PyQt6.QtWidgets import QFileDialog
+
+        chosen = QFileDialog.getExistingDirectory(self, "Choose Google Drive or Cloud Sync Folder")
+        if chosen:
+            self._sync_dir.setText(chosen)
+
     def updated_config(self) -> TuffyConfig:
         """Apply dialog inputs back onto the config dataclass and return it."""
         self._config.gemini_api_key = self._api_key.text().strip()
@@ -200,5 +229,7 @@ class SettingsDialog(QDialog):
         self._config.run_on_startup = self._run_on_startup.isChecked()
         self._config.edge_glow_enabled = self._edge_glow.isChecked()
         self._config.learning_enabled = self._learning_enabled.isChecked()
+        self._config.cloud_sync_dir = self._sync_dir.text().strip()
+        self._config.cloud_sync_enabled = self._cloud_sync_enabled.isChecked()
         self._config.auto_hide_seconds = float(self._auto_hide.value())
         return self._config

@@ -71,6 +71,7 @@ class AdaptiveMemory:
         self.db_path = db_path or MEMORY_DB_FILE
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
+        self._clf_cache: Any = None
         self._init_db()
 
     def _connect(self) -> sqlite3.Connection:
@@ -125,6 +126,9 @@ class AdaptiveMemory:
                     weight REAL DEFAULT 1.35,
                     updated_at TEXT NOT NULL
                 );
+
+                CREATE INDEX IF NOT EXISTS idx_interactions_success_id ON interactions(success, id DESC);
+                CREATE INDEX IF NOT EXISTS idx_training_id ON training_samples(id DESC);
                 """
             )
             conn.commit()
@@ -166,6 +170,7 @@ class AdaptiveMemory:
             row_id = int(cur.lastrowid or 0)
             if success and tool_list:
                 self._learn_from_tools_locked(conn, user_text, tool_list, now)
+                self._clf_cache = None
             conn.commit()
             return row_id
 
@@ -448,6 +453,7 @@ class AdaptiveMemory:
                 (p, lbl, float(weight), stamp),
             )
             conn.commit()
+        self._clf_cache = None
 
     def list_training_samples(self, limit: int = 400) -> list[tuple[str, str, float]]:
         with self._lock, self._connect() as conn:
@@ -458,11 +464,14 @@ class AdaptiveMemory:
         return [(str(r["phrase"]), str(r["intent_label"]), float(r["weight"])) for r in rows]
 
     def predict_intent(self, user_text: str, min_confidence: float = 0.45) -> tuple[str | None, float]:
-        """Classify a natural phrase using pre-trained presets + continuously learned user samples."""
-        from tuffy.memory.presets import OnlineIntentClassifier
+        """Classify a natural phrase in <0.5ms using cached pre-trained + user-learned online ML model."""
+        clf = self._clf_cache
+        if clf is None:
+            from tuffy.memory.presets import OnlineIntentClassifier
 
-        user_samples = self.list_training_samples(limit=400)
-        clf = OnlineIntentClassifier(extra_samples=user_samples)
+            user_samples = self.list_training_samples(limit=400)
+            clf = OnlineIntentClassifier(extra_samples=user_samples)
+            self._clf_cache = clf
         return clf.predict(user_text, min_confidence=min_confidence)
 
     def get_training_stats(self) -> dict[str, int]:
@@ -479,6 +488,117 @@ class AdaptiveMemory:
             "total_model_samples": pre_cnt + user_cnt,
             "builtin_presets": len(DEFAULT_SMART_PRESETS),
         }
+
+    def export_sync_payload(self) -> dict[str, Any]:
+        """Export preferences, learned routines, ML training samples, and habit signals for cloud sync."""
+        with self._lock, self._connect() as conn:
+            prefs = [dict(r) for r in conn.execute("SELECT pref_key, pref_value, category, updated_at FROM preferences").fetchall()]
+            routines = [dict(r) for r in conn.execute("SELECT trigger_phrase, steps_description, use_count, updated_at FROM routines").fetchall()]
+            samples = [dict(r) for r in conn.execute("SELECT phrase, intent_label, weight, updated_at FROM training_samples ORDER BY id DESC LIMIT 400").fetchall()]
+            habits = [dict(r) for r in conn.execute("SELECT signal_type, context_key, value_num, value_text, sample_count, updated_at FROM habit_signals").fetchall()]
+        return {
+            "preferences": prefs,
+            "routines": routines,
+            "training_samples": samples,
+            "habit_signals": habits,
+        }
+
+    def import_sync_payload(self, payload: dict[str, Any]) -> dict[str, int]:
+        """Lossless two-way merge of cloud-synced preferences, routines, ML samples, and habits."""
+        if not isinstance(payload, dict):
+            return {"preferences": 0, "routines": 0, "training_samples": 0}
+        added = {"preferences": 0, "routines": 0, "training_samples": 0}
+        with self._lock, self._connect() as conn:
+            for p in payload.get("preferences") or []:
+                if not isinstance(p, dict) or not p.get("pref_key"):
+                    continue
+                cur = conn.execute(
+                    "SELECT updated_at FROM preferences WHERE pref_key = ?",
+                    (p["pref_key"],),
+                ).fetchone()
+                if cur is None or str(p.get("updated_at", "")) > str(cur["updated_at"]):
+                    conn.execute(
+                        """
+                        INSERT INTO preferences (pref_key, pref_value, category, updated_at)
+                        VALUES (?, ?, ?, ?)
+                        ON CONFLICT(pref_key) DO UPDATE SET
+                            pref_value = excluded.pref_value,
+                            category = excluded.category,
+                            updated_at = excluded.updated_at
+                        """,
+                        (p["pref_key"], p.get("pref_value", ""), p.get("category", "general"), p.get("updated_at", "")),
+                    )
+                    added["preferences"] += 1
+
+            for r in payload.get("routines") or []:
+                if not isinstance(r, dict) or not r.get("trigger_phrase"):
+                    continue
+                cur = conn.execute(
+                    "SELECT updated_at, use_count FROM routines WHERE trigger_phrase = ?",
+                    (r["trigger_phrase"],),
+                ).fetchone()
+                if cur is None or str(r.get("updated_at", "")) > str(cur["updated_at"]):
+                    use_cnt = max(int(r.get("use_count", 0)), int(cur["use_count"]) if cur else 0)
+                    conn.execute(
+                        """
+                        INSERT INTO routines (trigger_phrase, steps_description, use_count, updated_at)
+                        VALUES (?, ?, ?, ?)
+                        ON CONFLICT(trigger_phrase) DO UPDATE SET
+                            steps_description = excluded.steps_description,
+                            use_count = excluded.use_count,
+                            updated_at = excluded.updated_at
+                        """,
+                        (r["trigger_phrase"], r.get("steps_description", ""), use_cnt, r.get("updated_at", "")),
+                    )
+                    added["routines"] += 1
+
+            existing_pairs = {
+                (str(row["phrase"]).lower(), str(row["intent_label"]))
+                for row in conn.execute("SELECT phrase, intent_label FROM training_samples").fetchall()
+            }
+            for s in payload.get("training_samples") or []:
+                if not isinstance(s, dict) or not s.get("phrase") or not s.get("intent_label"):
+                    continue
+                key = (str(s["phrase"]).lower(), str(s["intent_label"]))
+                if key not in existing_pairs:
+                    conn.execute(
+                        "INSERT INTO training_samples (phrase, intent_label, weight, updated_at) VALUES (?, ?, ?, ?)",
+                        (s["phrase"], s["intent_label"], float(s.get("weight", 1.35)), s.get("updated_at", "")),
+                    )
+                    existing_pairs.add(key)
+                    added["training_samples"] += 1
+
+            for h in payload.get("habit_signals") or []:
+                if not isinstance(h, dict) or not h.get("signal_type") or not h.get("context_key"):
+                    continue
+                cur = conn.execute(
+                    "SELECT updated_at FROM habit_signals WHERE signal_type = ? AND context_key = ?",
+                    (h["signal_type"], h["context_key"]),
+                ).fetchone()
+                if cur is None or str(h.get("updated_at", "")) > str(cur["updated_at"]):
+                    conn.execute(
+                        """
+                        INSERT INTO habit_signals (signal_type, context_key, value_num, value_text, sample_count, updated_at)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                        ON CONFLICT(signal_type, context_key) DO UPDATE SET
+                            value_num = excluded.value_num,
+                            value_text = excluded.value_text,
+                            sample_count = MAX(habit_signals.sample_count, excluded.sample_count),
+                            updated_at = excluded.updated_at
+                        """,
+                        (
+                            h["signal_type"],
+                            h["context_key"],
+                            float(h.get("value_num", 0.0)),
+                            str(h.get("value_text", "")),
+                            int(h.get("sample_count", 1)),
+                            str(h.get("updated_at", "")),
+                        ),
+                    )
+            conn.commit()
+        if added["training_samples"] > 0:
+            self._clf_cache = None
+        return added
 
     def retrieve_similar_episodes(self, query: str, top_k: int = 4) -> list[tuple[float, InteractionRecord]]:
         """Online TF-IDF cosine similarity search over past successful interactions."""

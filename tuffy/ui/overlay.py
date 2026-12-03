@@ -131,6 +131,43 @@ class TuffyOverlay(QWidget):
         self._transcript_label.hide()
         root.addWidget(self._transcript_label)
 
+        # --- 1-Click Smart Quick-Action Chips (faster than typing or speaking!) ---
+        self._chips_container = QWidget(self)
+        self._chips_container.setStyleSheet("background: transparent;")
+        chips_layout = QHBoxLayout(self._chips_container)
+        chips_layout.setContentsMargins(0, 0, 0, 0)
+        chips_layout.setSpacing(6)
+        chip_style = (
+            "QPushButton {"
+            "  background-color: rgba(255, 255, 255, 11);"
+            "  color: #CBD5E1;"
+            "  border: 1px solid rgba(129, 140, 248, 70);"
+            "  border-radius: 10px;"
+            "  font-size: 10.5px;"
+            "  font-weight: 600;"
+            "  padding: 3px 8px;"
+            "}"
+            "QPushButton:hover {"
+            "  background-color: rgba(99, 102, 241, 130);"
+            "  color: white;"
+            "}"
+        )
+        quick_chips = [
+            ("🔋 Battery", "check battery health"),
+            ("⚡ System", "check system status"),
+            ("📰 News", "show me top news"),
+            ("🌤️ Weather", "what's the weather"),
+            ("📚 Study", "activate study mode"),
+            ("☁️ Sync", "sync to google drive"),
+        ]
+        for label, cmd_text in quick_chips:
+            chip = QPushButton(label)
+            chip.setStyleSheet(chip_style)
+            chip.clicked.connect(lambda _checked=False, c=cmd_text: self.text_submitted.emit(c))
+            chips_layout.addWidget(chip)
+        chips_layout.addStretch(1)
+        root.addWidget(self._chips_container)
+
         # --- Centerpiece: 60 FPS Animated Sound Recording Wave ---
         self.waveform = SoundWaveWidget(self)
         root.addWidget(self.waveform)

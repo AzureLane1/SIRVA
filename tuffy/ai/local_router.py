@@ -395,6 +395,26 @@ class LocalIntentRouter:
             res, log = self._run("show_desktop")
             return self._ok(res, log)
 
+        # 14e. Google Drive / Cloud Sync & Smart Window Snapping & Clipboard Inspection
+        if re.search(r"\b(google\s+drive|cloud\s+sync|sync\s+(?:my\s+)?(?:data|memory|tuffy|drive)|backup\s+(?:to\s+)?(?:google\s+)?drive)\b", cleaned):
+            res, log = self._run("sync_google_drive")
+            return self._ok(res, log)
+
+        m_snap = re.search(r"\b(?:snap|tile|move)\s+(?:this\s+|the\s+)?window\s+(?:to\s+(?:the\s+)?)?(left|right)\b", cleaned)
+        if m_snap:
+            res, log = self._run("snap_active_window", direction=m_snap.group(1))
+            return self._ok(res, log)
+        if re.search(r"\b(maximize\s+(?:this\s+|the\s+)?window|full\s*screen\s+window)\b", cleaned):
+            res, log = self._run("snap_active_window", direction="maximize")
+            return self._ok(res, log)
+        if re.search(r"\b(minimize\s+(?:this\s+|the\s+)?window)\b", cleaned):
+            res, log = self._run("snap_active_window", direction="minimize")
+            return self._ok(res, log)
+
+        if re.search(r"\b(what\s+did\s+i\s+copy|show\s+(?:my\s+)?clipboard|read\s+(?:my\s+)?clipboard|what'?s\s+(?:in|on)\s+(?:my\s+)?clipboard)\b", cleaned):
+            res, log = self._run("get_clipboard")
+            return self._ok(res, log)
+
         # 15. Smart Open: Numbered follow-up -> Explicit File/Folder -> Installed App -> Automatic File Fallback!
         # Follow-up from a previous local Files Card ("open the first one", "open number 2", "open 2")
         m_pick = re.match(

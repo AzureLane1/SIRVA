@@ -87,11 +87,21 @@ class TuffyController(QObject):
         self.timers = TimerManager(on_timer_finished=lambda label: self.sig_timer_done.emit(label))
         self.sticky_store = StickyNoteStore()
         self.sticky_manager = StickyNoteManager(self.sticky_store)
+
+        from tuffy.memory.cloud_sync import CloudSyncManager
+
+        self.cloud_sync = CloudSyncManager(
+            self.memory,
+            self.sticky_store,
+            enabled=self.config.cloud_sync_enabled,
+            sync_dir=self.config.cloud_sync_dir,
+        )
         self.brain = TuffyBrain(
             self.config,
             self.sticky_store,
             memory=self.memory,
             timers=self.timers,
+            cloud_sync=self.cloud_sync,
         )
 
         self.edge_glow = SiriEdgeGlowOverlay()
@@ -292,8 +302,13 @@ class TuffyController(QObject):
         ]
         self.tts.prewarm_phrases(quick_phrases)
         from tuffy.tools.apps import index_all_windows_start_apps
+        from tuffy.tools.files import refresh_quick_file_index
 
         threading.Thread(target=index_all_windows_start_apps, name="TuffyAppIndexWarm", daemon=True).start()
+        threading.Thread(target=refresh_quick_file_index, name="TuffyFileIndexWarm", daemon=True).start()
+
+        # Non-blocking background Google Drive / Cloud sync on launch (merges data from other laptops!)
+        self.cloud_sync.schedule_background_sync(delay_sec=2.0)
 
         if self.config.wake_word_enabled:
             self.voice_listener.start()
@@ -338,6 +353,11 @@ class TuffyController(QObject):
         self.voice_listener.stop()
         self._stop_hotkey_listener()
         self.edge_glow.force_hide()
+        if self.cloud_sync.enabled and self.cloud_sync.target_dir() is not None:
+            try:
+                self.cloud_sync.sync_now()
+            except Exception:
+                pass
         self.app.quit()
 
     def start_new_conversation(self) -> None:
@@ -612,6 +632,9 @@ class TuffyController(QObject):
             self.config.save()
             sync_startup_registration(self.config.run_on_startup)
             self.tray.set_startup_checked(self.config.run_on_startup)
+            self.cloud_sync.configure(self.config.cloud_sync_enabled, self.config.cloud_sync_dir)
+            if self.config.cloud_sync_enabled:
+                self.cloud_sync.schedule_background_sync(delay_sec=0.5)
             self.brain.reconfigure(self.config)
             self.tts.configure(self.config.tts_voice, self.config.tts_rate, self.config.tts_enabled)
             self.tts.prewarm_phrases(self.config.wake_responses)

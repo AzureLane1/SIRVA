@@ -19,6 +19,7 @@ class ToolExecutionContext:
     sticky_store: StickyNoteStore
     memory: AdaptiveMemory | None = None
     timers: TimerManager | None = None
+    cloud_sync: Any = None
     before_capture: Callable[[], None] | None = None
     after_capture: Callable[[], None] | None = None
     before_type: Callable[[], None] | None = None
@@ -861,6 +862,28 @@ class TuffyToolset:
         self.ctx.record_badge(res)
         return res
 
+    def sync_google_drive(self) -> dict[str, Any]:
+        """Two-way sync Tuffy's memory, trained presets, ML samples, and sticky notes with Google Drive / Cloud folder."""
+        if self.ctx.cloud_sync is None:
+            return {
+                "ok": False,
+                "error": "Cloud sync is not configured yet — choose your Google Drive folder in ⚙ Settings.",
+            }
+        res = self.ctx.cloud_sync.sync_now()
+        self.ctx.record_badge(res)
+        self.ctx.record_card(res)
+        return res
+
+    def snap_active_window(self, direction: str) -> dict[str, Any]:
+        """Snap or resize the currently active Windows window ('left', 'right', 'maximize', 'minimize').
+
+        Args:
+            direction: One of 'left', 'right', 'maximize', or 'minimize'.
+        """
+        res = system_info.snap_active_window(direction=direction)
+        self.ctx.record_badge(res)
+        return res
+
     def all_tools(self) -> list[Callable[..., dict[str, Any]]]:
         """Return the full list of bound tool callables for Gemini."""
         return [
@@ -928,6 +951,8 @@ class TuffyToolset:
             self.get_network_info,
             self.list_top_processes,
             self.run_preset_mode,
+            self.sync_google_drive,
+            self.snap_active_window,
         ]
 
     def by_name(self) -> dict[str, Callable[..., dict[str, Any]]]:

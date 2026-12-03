@@ -56,6 +56,8 @@ class TuffyConfig:
     edge_glow_enabled: bool = True
     learning_enabled: bool = True
     run_on_startup: bool = True
+    cloud_sync_enabled: bool = True
+    cloud_sync_dir: str = ""
     auto_hide_seconds: float = 10.0
     overlay_position: str = "bottom-center"  # bottom-center | top-center | custom
     overlay_x: int | None = None
