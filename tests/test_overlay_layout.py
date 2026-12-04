@@ -64,4 +64,51 @@ def test_overlay_chat_never_overlaps_chips_or_rich_card():
     assert "**Roblox**" not in rendered_html
     assert "Roblox" in overlay._response_browser.toPlainText()
 
+    # Footer status label must NOT collide with Mic button
+    assert overlay._status_label.geometry().right() < overlay._mic_btn.geometry().left()
+
     overlay.close()
+
+
+def test_fast_stt_dedupe_zero_ms_vosk_briefing_close_app_and_tool_pruning(tmp_path, monkeypatch):
+    from tuffy.ai.local_router import LocalIntentRouter
+    from tuffy.tools import apps as app_tools
+    from tuffy.tools.registry import ToolExecutionContext, TuffyToolset
+    from tuffy.tools.sticky_notes_store import StickyNoteStore
+    from tuffy.voice.stt import VoiceListener
+
+    # 1. Deduplicate accidental repeated phrases ("good morning good morning" -> "good morning")
+    assert VoiceListener._dedupe_repeated_phrase("good morning good morning") == "good morning"
+    assert VoiceListener._dedupe_repeated_phrase("check battery health") == "check battery health"
+
+    # 2. 0ms streaming Vosk fast-path skips slow Google STT for crisp 1-6 word commands!
+    vl = VoiceListener(wake_word="tuffy")
+    google_called = {"n": 0}
+    monkeypatch.setattr(vl, "_transcribe_google", lambda _pcm: (google_called.__setitem__("n", google_called["n"] + 1) or "google"))
+    out = vl._transcribe_pcm(b"\x01\x02" * 1000, predecoded_offline="good morning good morning")
+    assert out == "good morning"
+    assert google_called["n"] == 0
+
+    # 3. Live morning briefing includes time + saved sticky note reminder!
+    store = StickyNoteStore(storage_path=tmp_path / "brief_notes.json")
+    store.create("Biology Lab", "- [ ] Finish report", due_label="Tomorrow")
+    ctx = ToolExecutionContext(sticky_store=store)
+    toolset = TuffyToolset(ctx)
+    router = LocalIntentRouter(toolset)
+    r_gm = router.handle("good morning", fast_path=True)
+    assert r_gm.handled is True
+    assert "Good Morning!" in r_gm.text
+    assert "Biology Lab" in r_gm.text
+
+    # 4. Instant local close_application routes "close roblox" and blocks critical OS processes
+    monkeypatch.setattr(app_tools, "close_app", lambda name: {"ok": True, "app": name.title(), "badge": f"Closed {name.title()}", "message": f"Closed {name.title()}."})
+    r_close = router.handle("close roblox", fast_path=True)
+    assert r_close.handled is True
+    assert r_close.executed_tools[0]["name"] == "close_application"
+    assert r_close.executed_tools[0]["args"]["app_name"] == "roblox"
+
+    # 5. Smart tool pruning slashes 68 tool schemas down to <15 for simple questions
+    pruned = toolset.select_tools_for("explain how gravity works")
+    assert len(pruned) < 15
+    assert len(toolset.all_tools()) >= 60
+

@@ -413,3 +413,114 @@ def open_url(url: str) -> dict[str, Any]:
         }
     except Exception as exc:
         return {"ok": False, "error": f"Could not open URL '{cleaned}': {exc}"}
+
+
+_PROTECTED_PROCESSES: frozenset[str] = frozenset(
+    {
+        "explorer.exe",
+        "svchost.exe",
+        "csrss.exe",
+        "winlogon.exe",
+        "wininit.exe",
+        "lsass.exe",
+        "services.exe",
+        "smss.exe",
+        "system",
+        "dwm.exe",
+        "tuffy.exe",
+    }
+)
+
+_CLOSE_PROCESS_MAP: dict[str, tuple[str, list[str]]] = {
+    "roblox": ("Roblox", ["RobloxPlayerBeta.exe", "RobloxStudioBeta.exe"]),
+    "chrome": ("Google Chrome", ["chrome.exe"]),
+    "google chrome": ("Google Chrome", ["chrome.exe"]),
+    "edge": ("Microsoft Edge", ["msedge.exe"]),
+    "microsoft edge": ("Microsoft Edge", ["msedge.exe"]),
+    "firefox": ("Firefox", ["firefox.exe"]),
+    "brave": ("Brave", ["brave.exe"]),
+    "opera": ("Opera", ["opera.exe"]),
+    "spotify": ("Spotify", ["Spotify.exe"]),
+    "discord": ("Discord", ["Discord.exe"]),
+    "steam": ("Steam", ["steam.exe"]),
+    "valorant": ("Valorant", ["VALORANT-Win64-Shipping.exe", "VALORANT.exe"]),
+    "minecraft": ("Minecraft", ["Minecraft.Windows.exe", "javaw.exe"]),
+    "word": ("Microsoft Word", ["WINWORD.EXE"]),
+    "powerpoint": ("Microsoft PowerPoint", ["POWERPNT.EXE"]),
+    "ppt": ("Microsoft PowerPoint", ["POWERPNT.EXE"]),
+    "excel": ("Microsoft Excel", ["EXCEL.EXE"]),
+    "notepad": ("Notepad", ["notepad.exe"]),
+    "calculator": ("Calculator", ["CalculatorApp.exe", "calc.exe"]),
+    "paint": ("Paint", ["mspaint.exe"]),
+    "vs code": ("VS Code", ["Code.exe"]),
+    "vscode": ("VS Code", ["Code.exe"]),
+    "vlc": ("VLC", ["vlc.exe"]),
+    "obs": ("OBS Studio", ["obs64.exe"]),
+    "zoom": ("Zoom", ["Zoom.exe"]),
+    "teams": ("Microsoft Teams", ["ms-teams.exe", "Teams.exe"]),
+    "slack": ("Slack", ["slack.exe"]),
+    "whatsapp": ("WhatsApp", ["WhatsApp.exe"]),
+    "telegram": ("Telegram", ["Telegram.exe"]),
+    "task manager": ("Task Manager", ["Taskmgr.exe"]),
+}
+
+
+def close_app(app_name: str) -> dict[str, Any]:
+    """Close a running Windows application quickly and safely (blocks critical OS processes)."""
+    raw = (app_name or "").strip()
+    key = raw.lower()
+    if not key:
+        return {"ok": False, "error": "Please specify which app to close."}
+
+    display = raw.title()
+    candidates: list[str] = []
+    if key in _CLOSE_PROCESS_MAP:
+        display, candidates = _CLOSE_PROCESS_MAP[key]
+    elif key in KNOWN_WINDOWS_APPS:
+        display, cmds = KNOWN_WINDOWS_APPS[key]
+        for c in cmds:
+            if not c.endswith(":") and not c.startswith("shell:"):
+                exe = c if c.lower().endswith(".exe") else f"{c}.exe"
+                candidates.append(exe)
+    if not candidates:
+        safe_base = "".join(ch for ch in key if ch.isalnum() or ch in ("_", "-", "."))
+        if not safe_base:
+            return {"ok": False, "error": f"Could not identify a process name for '{raw}'."}
+        candidates = [safe_base if safe_base.endswith(".exe") else f"{safe_base}.exe"]
+
+    for exe in candidates:
+        if exe.lower() in _PROTECTED_PROCESSES:
+            return {"ok": False, "error": f"I won't terminate critical system process '{exe}' for safety."}
+
+    if platform.system() != "Windows":
+        return {"ok": False, "error": f"Closing '{display}' is configured for Windows."}
+
+    closed_any = False
+    for exe in candidates:
+        try:
+            res = subprocess.run(
+                ["taskkill", "/f", "/im", exe],
+                capture_output=True,
+                text=True,
+                timeout=4,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                check=False,
+            )
+            if res.returncode == 0:
+                closed_any = True
+        except Exception:
+            continue
+
+    if closed_any:
+        return {
+            "ok": True,
+            "app": display,
+            "badge": f"Closed {display}",
+            "message": f"Closed {display}.",
+        }
+    return {
+        "ok": False,
+        "app": display,
+        "message": f"{display} doesn't appear to be running right now.",
+    }
+

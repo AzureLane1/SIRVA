@@ -399,11 +399,21 @@ class TuffyBrain:
             working_contents: list[types.Content] = list(self._history)
         working_contents.append(types.Content(role="user", parts=user_parts))
 
-        gen_config = types.GenerateContentConfig(
-            system_instruction=SYSTEM_PROMPT,
-            tools=toolset.all_tools(),
-            automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
+        selected_tools = toolset.select_tools_for(cleaned_input, has_vision=used_vision)
+        is_long_writing = any(
+            k in cleaned_input.lower()
+            for k in ("essay", "report", "write a", "article", "paragraph", "code", "script", "explain in detail", "step by step")
         )
+        gen_kwargs: dict[str, Any] = {
+            "system_instruction": SYSTEM_PROMPT,
+            "tools": selected_tools,
+            "automatic_function_calling": types.AutomaticFunctionCallingConfig(disable=True),
+        }
+        if not is_long_writing:
+            gen_kwargs["max_output_tokens"] = 480
+            if hasattr(types, "ThinkingConfig"):
+                gen_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
+        gen_config = types.GenerateContentConfig(**gen_kwargs)
 
         final_text = ""
         try:
@@ -411,7 +421,15 @@ class TuffyBrain:
                 if cancel_event is not None and cancel_event.is_set():
                     return BrainResponse(text="", badges=ctx.badges, used_vision=used_vision, cancelled=True)
 
-                response = self._call_model_with_fallback(client, working_contents, gen_config)
+                try:
+                    response = self._call_model_with_fallback(client, working_contents, gen_config)
+                except Exception as tc_exc:
+                    if "thinking" in str(tc_exc).lower() and "thinking_config" in gen_kwargs:
+                        gen_kwargs.pop("thinking_config", None)
+                        gen_config = types.GenerateContentConfig(**gen_kwargs)
+                        response = self._call_model_with_fallback(client, working_contents, gen_config)
+                    else:
+                        raise
 
                 if cancel_event is not None and cancel_event.is_set():
                     return BrainResponse(text="", badges=ctx.badges, used_vision=used_vision, cancelled=True)

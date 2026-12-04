@@ -11,7 +11,7 @@ class TuffyConfig(context: Context) {
 
     companion object {
         const val DEFAULT_BACKEND_URL = "https://tuffy-cloud-backend.michaelaraneta457.workers.dev"
-        const val DEFAULT_MODEL = "gemini-2.5-flash"
+        const val DEFAULT_MODEL = "gemini-4-hydrogen"
         const val CREATOR_NAME = "Vivencio Michael Araneta"
     }
 
@@ -24,7 +24,10 @@ class TuffyConfig(context: Context) {
         set(value) = prefs.edit().putString("gemini_api_key", value.trim()).apply()
 
     var model: String
-        get() = prefs.getString("model", DEFAULT_MODEL)?.trim().orEmpty().ifEmpty { DEFAULT_MODEL }
+        get() {
+            val saved = prefs.getString("model", DEFAULT_MODEL)?.trim().orEmpty()
+            return if (saved.isEmpty() || saved.startsWith("gemini-2.")) DEFAULT_MODEL else saved
+        }
         set(value) = prefs.edit().putString("model", value.trim()).apply()
 
     var wakeWord: String

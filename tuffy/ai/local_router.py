@@ -166,10 +166,44 @@ class LocalIntentRouter:
                 text="I was created by Vivencio Michael Araneta!",
             )
 
-        if re.search(r"^(hi|hello|hey|good morning|good afternoon|good evening|what'?s up)\b", cleaned) and len(cleaned.split()) <= 4:
+        m_greet = re.match(r"^(good morning|good afternoon|good evening|good night|hi|hello|hey|what'?s up|how are you)\b", cleaned_no_q)
+        if m_greet and len(cleaned_no_q.split()) <= 5:
+            g = m_greet.group(1)
+            if g in ("good morning", "good afternoon", "good evening"):
+                from datetime import datetime
+
+                now = datetime.now()
+                t_str = now.strftime("%I:%M %p").lstrip("0")
+                day_str = now.strftime("%A, %B %d")
+                parts_msg = [f"{g.title()}! It's {t_str} on {day_str}."]
+                try:
+                    bat = self.tools.get_laptop_battery()
+                    if bat.get("ok") and "percent" in bat:
+                        plug = "Charging" if bat.get("plugged_in") else "On battery"
+                        parts_msg.append(f"Battery is at {bat['percent']}% ({plug}).")
+                except Exception:
+                    pass
+                try:
+                    notes = self.tools.ctx.sticky_store.list_notes()
+                    if notes:
+                        parts_msg.append(f"You have {len(notes)} sticky note(s) — top reminder: {notes[0].title}.")
+                except Exception:
+                    pass
+                parts_msg.append("Want me to check the weather, news, or open something?")
+                return LocalRouteResult(handled=True, text=" ".join(parts_msg))
+            if g == "good night":
+                return LocalRouteResult(
+                    handled=True,
+                    text="Good night! Sleep well — want me to turn on Night Mode or set an alarm for tomorrow?",
+                )
+            if g == "how are you":
+                return LocalRouteResult(
+                    handled=True,
+                    text="I'm running fast and ready to help! What do you need?",
+                )
             return LocalRouteResult(
                 handled=True,
-                text="Hey there! What can I do for you today?",
+                text="Hey! What can I do for you?",
             )
 
         if re.search(r"\b(thank you|thanks|thx)\b", cleaned) and len(cleaned.split()) <= 5:
@@ -543,6 +577,14 @@ class LocalIntentRouter:
 
                 # Neither app nor file found
                 res, log = self._run("open_application", app_name=target)
+                return self._ok(res, log)
+
+        # 15e. Instant <35ms Close/Quit App ("close roblox", "quit spotify", "close chrome")
+        m_close = re.match(r"^(?:close|quit|kill|exit|terminate)\s+(?:the\s+)?(.+)$", cleaned_no_q)
+        if m_close and "sticky note" not in cleaned_no_q and "mode" not in cleaned_no_q and "preset" not in cleaned_no_q:
+            target_app = m_close.group(1).strip()
+            if target_app and target_app not in ("it", "this", "that", "window", "tab", "tuffy", "yourself"):
+                res, log = self._run("close_application", app_name=target_app)
                 return self._ok(res, log)
 
         # 16. Local Time, Date, Battery, Screenshot

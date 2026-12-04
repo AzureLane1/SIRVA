@@ -67,7 +67,7 @@ class TuffyConfig:
     ambient_noise_duration: float = 0.45
     listen_timeout: float = 9.0
     phrase_time_limit: float = 25.0
-    post_speech_silence: float = 2.0
+    post_speech_silence: float = 0.9
     wake_responses: list[str] = field(
         default_factory=lambda: [
             "Yes, what can I do for you today?",
@@ -110,6 +110,10 @@ class TuffyConfig:
         # Upgrade old high default (300) to far-field sensitive threshold (90)
         if cfg.energy_threshold == 300:
             cfg.energy_threshold = 90
+
+        # Auto-upgrade legacy slow 2.0s post-speech pause to snappy Siri-speed 0.9s
+        if abs(float(cfg.post_speech_silence) - 2.0) < 0.05:
+            cfg.post_speech_silence = 0.9
 
         # Ensure empty saved backend_url upgrades to the hosted Tuffy Cloud backend
         if not cfg.backend_url.strip() and DEFAULT_BACKEND_URL:

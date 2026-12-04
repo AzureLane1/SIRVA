@@ -532,7 +532,7 @@ class TuffyController(QObject):
                 and not cancel_ev.is_set()
             ):
                 self.voice_listener.pause()
-                self.sig_state.emit(turn_id, WaveState.LISTENING, "Listening for your reply...")
+                self.sig_state.emit(turn_id, WaveState.LISTENING, "Listening...")
                 follow_up, _err = self.voice_listener.listen_for_command()
 
                 if cancel_ev.is_set():

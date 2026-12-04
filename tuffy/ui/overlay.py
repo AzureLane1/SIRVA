@@ -65,7 +65,7 @@ class TuffyOverlay(QWidget):
             | Qt.WindowType.Tool
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.setFixedWidth(500)
+        self.setFixedWidth(548)
 
         self._fade_anim = QPropertyAnimation(self, b"windowOpacity")
         self._fade_anim.setDuration(180)
@@ -198,7 +198,8 @@ class TuffyOverlay(QWidget):
         )
         footer.addWidget(self._brand)
 
-        self._status_label = QLabel("Say 'Tuffy' anytime")
+        self._status_label = QLabel("Say 'Hey Tuffy'")
+        self._status_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self._status_label.setStyleSheet(
             f"color: {TEXT_MUTED}; font-family: {FONT_FAMILY}; font-size: 11.5px; background: transparent;"
         )

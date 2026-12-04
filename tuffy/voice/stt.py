@@ -110,7 +110,7 @@ class VoiceListener:
         ambient_duration: float = 0.45,
         listen_timeout: float = 9.0,
         phrase_time_limit: float = 25.0,
-        post_speech_silence: float = 2.0,
+        post_speech_silence: float = 0.9,
         on_wake: Callable[[WakeMatch], None] | None = None,
         on_level: Callable[[float], None] | None = None,
         on_error: Callable[[str], None] | None = None,
@@ -122,7 +122,7 @@ class VoiceListener:
         self.ambient_duration = ambient_duration
         self.listen_timeout = listen_timeout
         self.phrase_time_limit = phrase_time_limit
-        self.post_speech_silence = max(0.8, min(5.0, float(post_speech_silence)))
+        self.post_speech_silence = max(0.5, min(5.0, float(post_speech_silence)))
         self._on_wake = on_wake
         self._on_level = on_level
         self._on_error = on_error
@@ -130,8 +130,8 @@ class VoiceListener:
         self._snr_mult, self._min_abs_rms = _sensitivity_params(self.energy_threshold)
         self._recognizer = sr.Recognizer() if sr is not None else None
         if self._recognizer is not None:
-            # Never hang for 30s on flaky Wi-Fi — fail fast to offline Vosk!
-            self._recognizer.operation_timeout = 2.5
+            # Tight 1.5s cap so cloud STT never stalls responsiveness
+            self._recognizer.operation_timeout = 1.5
 
         self.offline_engine = OfflineVoskEngine(sample_rate=SAMPLE_RATE)
         self.neural_wake = NeuralWakeWordDetector(sample_rate=SAMPLE_RATE, frame_samples=FRAME_SAMPLES)
@@ -173,7 +173,7 @@ class VoiceListener:
         self._snr_mult, self._min_abs_rms = _sensitivity_params(self.energy_threshold)
 
     def set_post_speech_silence(self, seconds: float) -> None:
-        self.post_speech_silence = max(0.8, min(5.0, float(seconds)))
+        self.post_speech_silence = max(0.5, min(5.0, float(seconds)))
 
     def set_device(self, device_index: int | None) -> None:
         """Switch microphone device cleanly (restarts stream if running)."""
@@ -314,21 +314,42 @@ class VoiceListener:
             logger.debug("Google STT error: %s", exc)
             return ""
 
+    @staticmethod
+    def _dedupe_repeated_phrase(text: str) -> str:
+        """Collapse accidental immediate phrase repeats (e.g. 'good morning good morning' -> 'good morning')."""
+        words = text.strip().split()
+        n = len(words)
+        if 2 <= n <= 12 and n % 2 == 0:
+            half = n // 2
+            if [w.lower() for w in words[:half]] == [w.lower() for w in words[half:]]:
+                return " ".join(words[:half])
+        return text.strip()
+
     def _transcribe_pcm(self, pcm_bytes: bytes, predecoded_offline: str = "") -> str:
-        """Hybrid fast transcription: offline Vosk instantly when offline, Google + Vosk fallback when online."""
+        """Ultra-fast hybrid transcription:
+        - Instant 0ms local streaming Vosk for crisp short utterances (1–6 words) so Tuffy NEVER
+          stalls 2+ seconds on Google STT for everyday commands!
+        - Fast Google STT (1.5s cap) with instant Vosk fallback for longer/complex free-form dictation.
+        """
+        offline_clean = self._dedupe_repeated_phrase(predecoded_offline)
         if not pcm_bytes:
-            return predecoded_offline.strip()
+            return offline_clean
+
+        # 0ms Instant Local Fast-Path when streaming Vosk already decoded a clear 1–6 word utterance!
+        offline_words = offline_clean.split()
+        if 1 <= len(offline_words) <= 6 and all(len(w) >= 2 or w.lower() in ("i", "a") for w in offline_words):
+            return offline_clean
 
         if is_internet_available():
             google_text = self._transcribe_google(pcm_bytes)
             if google_text:
-                return google_text
+                return self._dedupe_repeated_phrase(google_text)
 
         # Instant offline fallback (0ms if already streamed via Vosk!)
-        if predecoded_offline.strip():
-            return predecoded_offline.strip()
+        if offline_clean:
+            return offline_clean
         if self.offline_engine.is_ready:
-            return self.offline_engine.transcribe_pcm(pcm_bytes)
+            return self._dedupe_repeated_phrase(self.offline_engine.transcribe_pcm(pcm_bytes))
         return ""
 
     def _trigger_wake(self, match: WakeMatch, transcript: str) -> None:
@@ -530,13 +551,15 @@ class VoiceListener:
                                     if t:
                                         vosk_cmd_parts.append(t)
 
-                            if rms >= speech_thresh * 0.72:
+                            if rms >= speech_thresh * 0.88:
                                 cmd_silence_frames = 0
                             else:
                                 cmd_silence_frames += 1
 
                             if cmd_silence_frames >= post_silence_frames or len(cmd_frames) >= cmd_max_frames:
-                                combined = np.concatenate(cmd_frames)
+                                # Trim trailing dead silence so cloud STT uploads stay tiny & snappy
+                                keep_frames = max(1, len(cmd_frames) - max(0, cmd_silence_frames - 4))
+                                combined = np.concatenate(cmd_frames[:keep_frames])
                                 pcm = clean_and_normalize_speech(
                                     combined,
                                     noise_floor_rms=self._noise_floor,

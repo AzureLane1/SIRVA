@@ -1011,6 +1011,16 @@ class TuffyToolset:
         self.ctx.record_badge(res)
         return res
 
+    def close_application(self, app_name: str) -> dict[str, Any]:
+        """Close a running Windows application safely (e.g., Roblox, Chrome, Spotify, Word, Discord).
+
+        Args:
+            app_name: Friendly name of the application to close.
+        """
+        res = apps.close_app(app_name)
+        self.ctx.record_badge(res)
+        return res
+
     def all_tools(self) -> list[Callable[..., dict[str, Any]]]:
         """Return the full list of bound tool callables for Gemini."""
         return [
@@ -1020,6 +1030,7 @@ class TuffyToolset:
             self.set_system_volume,
             self.mute_system_audio,
             self.open_application,
+            self.close_application,
             self.list_installed_applications,
             self.check_app_updates,
             self.update_application,
@@ -1082,6 +1093,56 @@ class TuffyToolset:
             self.sync_google_drive,
             self.snap_active_window,
         ]
+
+    def select_tools_for(self, user_text: str, *, has_vision: bool = False) -> list[Callable[..., dict[str, Any]]]:
+        """Select a focused subset of relevant tools (~10–20 instead of 68) to slash Gemini TTFT latency by 2–3x."""
+        low = (user_text or "").lower()
+
+        # Core lightweight tools always handy for follow-ups & memory
+        selected: list[Callable[..., dict[str, Any]]] = [
+            self.open_application,
+            self.close_application,
+            self.web_lookup,
+            self.remember_preference,
+            self.recall_memory,
+            self.inspect_screen,
+            self.get_active_window,
+            self.list_open_windows,
+        ]
+
+        # Multi-step or broad routine requests get full toolset
+        if any(k in low for k in (" and ", " then ", "routine", "preset", "mode", "workflow", "everything")):
+            return self.all_tools()
+
+        if any(k in low for k in ("bright", "dim", "dark", "volume", "mute", "sound", "audio", "music", "song", "spotify", "play", "pause")):
+            selected.extend([self.set_screen_brightness, self.adjust_screen_brightness, self.set_system_volume, self.mute_system_audio, self.control_media])
+
+        if any(k in low for k in ("file", "folder", "pdf", "doc", "ppt", "slide", "desktop", "download", "document", "read", "find", "search", "save")):
+            selected.extend([self.find_and_open_file, self.search_laptop_files, self.read_laptop_file, self.open_laptop_file, self.list_folder_contents, self.save_text_file])
+
+        if any(k in low for k in ("type", "write", "word", "excel", "powerpoint", "onenote", "essay", "paragraph", "shortcut", "clipboard", "copy", "paste")):
+            selected.extend([self.type_text_into_app, self.write_in_word, self.add_powerpoint_slide, self.write_in_excel, self.write_in_onenote, self.press_keyboard_shortcut, self.get_clipboard, self.set_clipboard])
+
+        if any(k in low for k in ("note", "sticky", "remind", "todo", "to-do", "timer", "alarm", "wake")):
+            selected.extend([self.create_sticky_note, self.list_sticky_notes, self.update_sticky_note, self.delete_sticky_note, self.set_timer, self.cancel_all_timers, self.set_alarm])
+
+        if any(k in low for k in ("battery", "cpu", "ram", "disk", "wifi", "ip", "cmd", "command", "process", "running", "playing", "lock", "sleep", "window", "snap", "screen", "screenshot", "update")):
+            selected.extend([self.get_system_status, self.check_battery_health, self.get_network_info, self.list_top_processes, self.run_cmd_command, self.lock_screen, self.sleep_computer, self.show_desktop, self.snap_active_window, self.save_desktop_screenshot, self.check_app_updates, self.update_application])
+
+        if any(k in low for k in ("news", "weather", "forecast", "define", "meaning", "calculate", "convert", "time", "clock", "youtube", "google", "website", "open ", "browser", "drive", "sync")):
+            selected.extend([self.get_news, self.get_weather, self.define_word, self.calculate_math, self.convert_currency_or_units, self.get_world_clock, self.get_current_time_and_date, self.open_website, self.search_web, self.sync_google_drive])
+
+        if has_vision:
+            selected.extend([self.write_in_word, self.add_powerpoint_slide, self.create_sticky_note, self.type_text_into_app])
+
+        # Deduplicate while preserving order
+        seen: set[str] = set()
+        unique: list[Callable[..., dict[str, Any]]] = []
+        for fn in selected:
+            if fn.__name__ not in seen:
+                seen.add(fn.__name__)
+                unique.append(fn)
+        return unique
 
     def by_name(self) -> dict[str, Callable[..., dict[str, Any]]]:
         """Return a name -> callable lookup dictionary for manual function dispatch."""

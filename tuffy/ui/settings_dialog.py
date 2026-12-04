@@ -121,8 +121,8 @@ class SettingsDialog(QDialog):
         form.addRow("Mic Sensitivity:", self._mic_sens)
 
         self._post_silence = QDoubleSpinBox()
-        self._post_silence.setRange(1.0, 5.0)
-        self._post_silence.setSingleStep(0.5)
+        self._post_silence.setRange(0.5, 4.0)
+        self._post_silence.setSingleStep(0.1)
         self._post_silence.setSuffix(" sec after speaking")
         self._post_silence.setValue(self._config.post_speech_silence)
         form.addRow("Wait Before Processing:", self._post_silence)
