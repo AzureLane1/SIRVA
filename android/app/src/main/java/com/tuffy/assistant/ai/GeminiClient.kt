@@ -79,7 +79,6 @@ Keep spoken answers crisp (1 to 3 sentences unless the user asks for details).
 
         val genConfig = JSONObject()
             .put("maxOutputTokens", 480)
-            .put("thinkingConfig", JSONObject().put("thinkingBudget", 0))
 
         val payload = JSONObject()
             .put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", SYSTEM_PROMPT.trim()))))

@@ -411,8 +411,6 @@ class TuffyBrain:
         }
         if not is_long_writing:
             gen_kwargs["max_output_tokens"] = 480
-            if hasattr(types, "ThinkingConfig"):
-                gen_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
         gen_config = types.GenerateContentConfig(**gen_kwargs)
 
         final_text = ""
@@ -423,9 +421,13 @@ class TuffyBrain:
 
                 try:
                     response = self._call_model_with_fallback(client, working_contents, gen_config)
-                except Exception as tc_exc:
-                    if "thinking" in str(tc_exc).lower() and "thinking_config" in gen_kwargs:
+                except Exception as req_exc:
+                    err_s = str(req_exc)
+                    if ("400" in err_s or "INVALID_ARGUMENT" in err_s) and (
+                        "max_output_tokens" in gen_kwargs or "thinking_config" in gen_kwargs
+                    ):
                         gen_kwargs.pop("thinking_config", None)
+                        gen_kwargs.pop("max_output_tokens", None)
                         gen_config = types.GenerateContentConfig(**gen_kwargs)
                         response = self._call_model_with_fallback(client, working_contents, gen_config)
                     else:
