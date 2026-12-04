@@ -399,13 +399,15 @@ class TuffyBrain:
             working_contents: list[types.Content] = list(self._history)
         working_contents.append(types.Content(role="user", parts=user_parts))
 
+        from tuffy.ai.knowledge_datasets import THINKING_AND_RESPONSE_CALIBRATION
+
         selected_tools = toolset.select_tools_for(cleaned_input, has_vision=used_vision)
         is_long_writing = any(
             k in cleaned_input.lower()
             for k in ("essay", "report", "write a", "article", "paragraph", "code", "script", "explain in detail", "step by step")
         )
         gen_kwargs: dict[str, Any] = {
-            "system_instruction": SYSTEM_PROMPT,
+            "system_instruction": f"{SYSTEM_PROMPT}\n\n{THINKING_AND_RESPONSE_CALIBRATION}",
             "tools": selected_tools,
             "automatic_function_calling": types.AutomaticFunctionCallingConfig(disable=True),
         }
@@ -414,6 +416,7 @@ class TuffyBrain:
         gen_config = types.GenerateContentConfig(**gen_kwargs)
 
         final_text = ""
+        seen_tool_calls: dict[tuple[str, str], int] = {}
         try:
             for _round in range(12):
                 if cancel_event is not None and cancel_event.is_set():
@@ -449,6 +452,7 @@ class TuffyBrain:
 
                 response_parts: list[types.Part] = []
                 pending_screen = None
+                loop_detected = False
 
                 for fc in function_calls:
                     if cancel_event is not None and cancel_event.is_set():
@@ -456,6 +460,14 @@ class TuffyBrain:
 
                     fn_name = fc.name
                     fn_args = dict(fc.args) if fc.args else {}
+                    call_sig = (fn_name, repr(sorted(fn_args.items())))
+                    seen_tool_calls[call_sig] = seen_tool_calls.get(call_sig, 0) + 1
+                    if seen_tool_calls[call_sig] > 2:
+                        # Circuit breaker: stop infinite repeated tool-call loops cleanly
+                        logger.warning("Breaking repeated tool-call loop on %s", fn_name)
+                        loop_detected = True
+                        break
+
                     if on_status:
                         on_status(TOOL_STATUS_LABELS.get(fn_name, f"Running {fn_name}..."))
 
@@ -471,6 +483,15 @@ class TuffyBrain:
                         except Exception as exc:
                             result = {"ok": False, "error": f"Tool '{fn_name}' failed: {exc}"}
 
+                    # Cap giant tool payload fields so context window & RAM never bloat in long sessions
+                    if isinstance(result, dict):
+                        safe_result = dict(result)
+                        for k in ("content", "output", "text"):
+                            val = safe_result.get(k)
+                            if isinstance(val, str) and len(val) > 8000:
+                                safe_result[k] = val[:8000] + "\n...[truncated]"
+                        result = safe_result
+
                     ctx.executed_tools.append({"name": fn_name, "args": fn_args, "result": result})
 
                     if fn_name == "inspect_screen" and ctx.captured_screen is not None:
@@ -484,6 +505,10 @@ class TuffyBrain:
                             response={"result": result},
                         )
                     )
+
+                if loop_detected:
+                    final_text = "Done — I completed that action."
+                    break
 
                 # If Gemini invoked `inspect_screen`, attach the freshly captured pixels in the same user turn
                 if pending_screen is not None:

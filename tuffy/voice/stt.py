@@ -24,7 +24,13 @@ from tuffy.personality import DEFAULT_WAKE_ALIASES, WAKE_PREFIXES, WakeMatch, Wa
 from tuffy.voice.accent import normalize_accented_transcript
 from tuffy.voice.dsp import HighPassFilter, boost_frame_to_pcm16, clean_and_normalize_speech, compute_rms
 from tuffy.voice.neural_wake import NeuralWakeWordDetector
-from tuffy.voice.offline_stt import OfflineVoskEngine, is_internet_available, mark_offline, mark_online
+from tuffy.voice.offline_stt import (
+    OfflineVoskEngine,
+    extract_confident_vosk_text,
+    is_internet_available,
+    mark_offline,
+    mark_online,
+)
 from tuffy.voice.prosody import VoiceToneProfile, analyze_voice_prosody
 
 logger = logging.getLogger(__name__)
@@ -529,7 +535,7 @@ class VoiceListener:
                                         for pf in pre_roll:
                                             fpcm = boost_frame_to_pcm16(pf, self._noise_floor)
                                             if vosk_cmd_rec.AcceptWaveform(fpcm):
-                                                t = self._extract_vosk_text(vosk_cmd_rec.Result(), "text")
+                                                t = extract_confident_vosk_text(vosk_cmd_rec.Result())
                                                 if t:
                                                     vosk_cmd_parts.append(t)
                             else:
@@ -543,21 +549,25 @@ class VoiceListener:
                                     cmd_initialized = False
                                     vosk_cmd_rec = None
                         else:
-                            cmd_frames.append(clean_f)
-                            if vosk_cmd_rec is not None:
-                                fpcm = boost_frame_to_pcm16(clean_f, self._noise_floor)
-                                if vosk_cmd_rec.AcceptWaveform(fpcm):
-                                    t = self._extract_vosk_text(vosk_cmd_rec.Result(), "text")
-                                    if t:
-                                        vosk_cmd_parts.append(t)
-
                             if rms >= speech_thresh * 0.88:
                                 cmd_silence_frames = 0
                             else:
                                 cmd_silence_frames += 1
 
+                            cmd_frames.append(clean_f)
+                            if vosk_cmd_rec is not None:
+                                # Only feed real speech (+120ms tail); feed true zeros in silence so Vosk NEVER hallucinates!
+                                if cmd_silence_frames <= 4:
+                                    fpcm = boost_frame_to_pcm16(clean_f, self._noise_floor)
+                                else:
+                                    fpcm = bytes(FRAME_SAMPLES * 2)
+                                if vosk_cmd_rec.AcceptWaveform(fpcm):
+                                    t = extract_confident_vosk_text(vosk_cmd_rec.Result())
+                                    if t:
+                                        vosk_cmd_parts.append(t)
+
                             if cmd_silence_frames >= post_silence_frames or len(cmd_frames) >= cmd_max_frames:
-                                # Trim trailing dead silence so cloud STT uploads stay tiny & snappy
+                                # Trim trailing dead silence so cloud STT uploads stay tiny & clean
                                 keep_frames = max(1, len(cmd_frames) - max(0, cmd_silence_frames - 4))
                                 combined = np.concatenate(cmd_frames[:keep_frames])
                                 pcm = clean_and_normalize_speech(
@@ -567,7 +577,7 @@ class VoiceListener:
                                 )
                                 offline_text = ""
                                 if vosk_cmd_rec is not None:
-                                    ft = self._extract_vosk_text(vosk_cmd_rec.FinalResult(), "text")
+                                    ft = extract_confident_vosk_text(vosk_cmd_rec.FinalResult())
                                     if ft:
                                         vosk_cmd_parts.append(ft)
                                     offline_text = " ".join(vosk_cmd_parts).strip()
@@ -597,6 +607,7 @@ class VoiceListener:
                         vosk_wake_silence = 0
                         vosk_wake_frames_fed = 0
                         pre_roll.clear()
+                        self.neural_wake.reset()
                         if vosk_wake_rec is not None:
                             try:
                                 vosk_wake_rec.Reset()

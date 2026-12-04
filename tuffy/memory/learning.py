@@ -183,6 +183,11 @@ class AdaptiveMemory:
             if success and tool_list:
                 self._learn_from_tools_locked(conn, user_text, tool_list, now)
                 self._clf_cache = None
+            # Keep interactions table cleanly bounded over years of continuous daily use
+            if row_id % 25 == 0:
+                conn.execute(
+                    "DELETE FROM interactions WHERE id NOT IN (SELECT id FROM interactions ORDER BY id DESC LIMIT 2000)"
+                )
             conn.commit()
             return row_id
 

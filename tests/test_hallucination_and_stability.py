@@ -1,0 +1,124 @@
+"""Regression tests for ASR ghost-word hallucination fixes, ML misfire prevention,
+long-run loop/resource stability, and integrated AI datasets hub.
+"""
+
+import json
+import os
+from pathlib import Path
+from types import SimpleNamespace
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import numpy as np
+from PyQt6.QtWidgets import QApplication
+
+from tuffy.ai.brain import TuffyBrain
+from tuffy.ai.knowledge_datasets import (
+    AI_DATASET_CATALOG,
+    THINKING_AND_RESPONSE_CALIBRATION,
+    lookup_offline_knowledge,
+    summarize_integrated_datasets,
+)
+from tuffy.ai.local_router import LocalIntentRouter
+from tuffy.config import TuffyConfig
+from tuffy.memory.presets import OnlineIntentClassifier
+from tuffy.tools.registry import ToolExecutionContext, TuffyToolset
+from tuffy.tools.sticky_notes_store import StickyNoteStore
+from tuffy.ui.overlay import TuffyOverlay
+from tuffy.voice.dsp import boost_frame_to_pcm16
+from tuffy.voice.offline_stt import extract_confident_vosk_text
+
+
+def test_boost_frame_outputs_true_digital_silence_on_room_noise():
+    """Room noise below 1.45x noise floor MUST become pure zeros so Vosk never hallucinates ghost words."""
+    rng = np.random.default_rng(11)
+    room_hiss = rng.normal(0.0, 0.0025, size=480).astype(np.float32)
+    pcm = boost_frame_to_pcm16(room_hiss, noise_floor_rms=0.0025)
+    assert pcm == bytes(480 * 2)
+
+    # Real spoken voice above 2.1x floor passes through cleanly
+    speech = (0.04 * np.sin(2 * np.pi * 200 * np.linspace(0, 0.03, 480))).astype(np.float32)
+    pcm_speech = boost_frame_to_pcm16(speech, noise_floor_rms=0.0025)
+    assert pcm_speech != bytes(480 * 2)
+
+
+def test_vosk_ghost_word_confidence_filter_drops_hallucinated_tail():
+    """Low-confidence ghost words like 'yeah ... you you fish' are stripped while clear words stay."""
+    raw = json.dumps(
+        {
+            "result": [
+                {"word": "are", "conf": 0.96},
+                {"word": "you", "conf": 0.94},
+                {"word": "online", "conf": 0.97},
+                {"word": "or", "conf": 0.92},
+                {"word": "offline", "conf": 0.98},
+                {"word": "yeah", "conf": 0.41},
+                {"word": "probably", "conf": 0.38},
+                {"word": "you", "conf": 0.35},
+                {"word": "fish", "conf": 0.29},
+            ],
+            "text": "are you online or offline yeah probably you fish",
+        }
+    )
+    cleaned = extract_confident_vosk_text(raw)
+    assert cleaned == "are you online or offline"
+
+
+def test_online_or_offline_never_misfires_media_pause(tmp_path: Path):
+    """Asking 'are you online or offline ...' must NEVER trigger media play/pause!"""
+    clf = OnlineIntentClassifier()
+    lbl, _score = clf.predict("are you online or offline yeah right now yeah is probably you you fish", min_confidence=0.45)
+    assert lbl is None
+
+    store = StickyNoteStore(storage_path=tmp_path / "s_notes.json")
+    ctx = ToolExecutionContext(sticky_store=store)
+    router = LocalIntentRouter(TuffyToolset(ctx))
+    res = router.handle("are you online or offline yeah right now", fast_path=True)
+    assert res.handled is True
+    assert "play / pause" not in res.text.lower()
+    assert ("online" in res.text.lower()) or ("offline" in res.text.lower())
+
+
+def test_brain_repeated_tool_call_infinite_loop_circuit_breaker(tmp_path: Path):
+    """If Gemini ever tries to call the same tool infinitely, TuffyBrain breaks cleanly instead of hanging."""
+    call_counter = {"n": 0}
+
+    class LoopingModels:
+        def generate_content(self, model, contents, config):
+            call_counter["n"] += 1
+            fc = SimpleNamespace(name="get_current_time_and_date", args={})
+            return SimpleNamespace(candidates=[], function_calls=[fc], text="")
+
+    store = StickyNoteStore(storage_path=tmp_path / "loop_notes.json")
+    cfg = TuffyConfig(gemini_api_key="test-key")
+    brain = TuffyBrain(cfg, store, client=SimpleNamespace(models=LoopingModels()))
+    reply = brain.ask("do a complicated loop test please")
+    assert reply.text
+    assert call_counter["n"] <= 3
+
+
+def test_overlay_stops_idle_timer_when_hidden_and_caps_messages():
+    """Overlay must not spin its 42 FPS rim timer while hidden, and _messages must stay bounded."""
+    app = QApplication.instance() or QApplication([])
+    overlay = TuffyOverlay(auto_hide_seconds=0)
+    assert not overlay._rim_timer.isActive()
+
+    overlay.show_overlay()
+    assert overlay._rim_timer.isActive()
+
+    for i in range(60):
+        overlay.append_user_message(f"msg {i}")
+    assert len(overlay._messages) <= 40
+
+    overlay.hide_overlay()
+    assert not overlay._rim_timer.isActive()
+    app.processEvents()
+
+
+def test_integrated_ai_datasets_catalog_and_offline_knowledge():
+    summary = summarize_integrated_datasets()
+    assert summary["total_datasets"] >= 15
+    assert set(summary["by_pillar"].keys()) == {"listening", "thinking", "tool_calling", "response"}
+    assert "BFCL" in THINKING_AND_RESPONSE_CALIBRATION
+    assert "neural" in (lookup_offline_knowledge("what is deep learning") or "").lower()
+    assert len(AI_DATASET_CATALOG) >= 15

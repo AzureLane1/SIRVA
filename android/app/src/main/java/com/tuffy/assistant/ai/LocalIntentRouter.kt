@@ -48,6 +48,9 @@ class LocalIntentRouter(
         if (Regex("\\b(thank you|thanks|thx)\\b").containsMatchIn(cleaned) && cleaned.split(" ").size <= 5) {
             return RouteResult(true, "You're welcome! Just say 'Hey Tuffy' anytime.")
         }
+        if (Regex("\\b(are\\s+you\\s+online|are\\s+you\\s+offline|online\\s+or\\s+offline|offline\\s+or\\s+online)\\b").containsMatchIn(cleaned)) {
+            return wrap(device.getNetworkInfo())
+        }
 
         // 2. Siri Fun Utilities
         if (Regex("\\b(flip a coin|toss a coin|heads or tails)\\b").containsMatchIn(cleaned)) {

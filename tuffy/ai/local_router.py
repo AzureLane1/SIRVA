@@ -223,6 +223,23 @@ class LocalIntentRouter:
                 ),
             )
 
+        # 1a. Live Online / Offline status check ("are you online or offline", "are you connected")
+        if re.search(r"\b(are\s+you\s+online|are\s+you\s+offline|online\s+or\s+offline|offline\s+or\s+online|internet\s+status|connection\s+status)\b", cleaned):
+            from tuffy.voice.offline_stt import is_internet_available
+
+            online = is_internet_available(force_check=True)
+            if online:
+                return LocalRouteResult(
+                    handled=True,
+                    text="I'm **online** right now — connected to Gemini 4 Hydrogen Cloud AI, with offline Vosk voice & local controls ready as backup!",
+                    badges=["🟢 Online • Gemini 4"],
+                )
+            return LocalRouteResult(
+                handled=True,
+                text="I'm currently **offline**, running in 100% Local Instant Mode — apps, brightness, volume, files, Smart Modes, sticky notes, timers, math, and offline knowledge still work!",
+                badges=["📴 Offline Mode"],
+            )
+
         # 1b. Windows Auto-Startup toggle
         if re.search(r"\b(auto[\s-]?start|start\s+with\s+windows|run\s+on\s+startup|start\s+on\s+boot)\b", cleaned):
             disable = bool(re.search(r"\b(disable|turn\s+off|stop|don'?t|do\s+not|remove)\b", cleaned))
@@ -603,7 +620,7 @@ class LocalIntentRouter:
         # 16b. Pre-Trained + Continuously Self-Trained Online Intent Classifier!
         #      Understands natural everyday phrasings (e.g. "my eyes hurt from brightness",
         #      "why is my laptop lagging") AND learns every new phrasing the user uses!
-        ml_res = self._try_trained_intent(cleaned_no_q, min_conf=0.62 if fast_path else 0.48)
+        ml_res = self._try_trained_intent(cleaned_no_q, min_conf=0.68 if fast_path else 0.52)
         if ml_res is not None:
             return ml_res
 
@@ -697,7 +714,7 @@ class LocalIntentRouter:
             res, log = self._run("remember_preference", key=m_rem.group(1).strip(), value=m_rem.group(2).strip())
             return self._ok(res, log)
 
-        # 23. Native Siri Knowledge Lookup (NO browser tab!) — "who is ...", "what is ...", "look up ...", "search ..."
+        # 23. Native Siri Knowledge Lookup (NO browser tab!) — online Wikipedia + 0ms Offline AI Knowledge fallback!
         m_know = re.match(
             r"^(?:who\s+is|who\s+was|what\s+is|what\s+are|what\s+was|tell\s+me\s+about|look\s+up|search\s+for|search|explain)\s+(?:a\s+|an\s+|the\s+)?(.+)$",
             cleaned_no_q,
@@ -708,6 +725,15 @@ class LocalIntentRouter:
                 res, log = self._run("web_lookup", query=topic)
                 if res.get("ok"):
                     return self._ok(res, log)
+                from tuffy.ai.knowledge_datasets import lookup_offline_knowledge
+
+                offline_ans = lookup_offline_knowledge(topic)
+                if offline_ans:
+                    return LocalRouteResult(
+                        handled=True,
+                        text=offline_ans,
+                        badges=["🧠 Offline Knowledge"],
+                    )
 
         # Not a local deterministic command -> needs Gemini AI (online)
         return LocalRouteResult(

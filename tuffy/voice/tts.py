@@ -108,6 +108,13 @@ class SpeechEngine:
                         os.replace(tmp, target)
                 except Exception:
                     break
+            # Keep TTS cache bounded to newest 80 clips over long-term use
+            try:
+                cached_files = sorted(TTS_CACHE_DIR.glob("*.mp3"), key=lambda p: p.stat().st_mtime, reverse=True)
+                for old in cached_files[80:]:
+                    old.unlink(missing_ok=True)
+            except OSError:
+                pass
 
         threading.Thread(target=_worker, name="TuffyTTSPrewarm", daemon=True).start()
 

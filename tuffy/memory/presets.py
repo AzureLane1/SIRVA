@@ -222,7 +222,14 @@ def is_mode_deactivation_phrase(text: str) -> bool:
     return bool(MODE_OFF_RE.search(text or ""))
 
 
-_STOP = frozenset({"a", "an", "the", "is", "are", "to", "for", "of", "in", "on", "me", "my", "please", "can", "you", "tuffy", "hey"})
+_STOP = frozenset(
+    {
+        "a", "an", "the", "is", "are", "am", "was", "were", "be", "to", "for", "of", "in", "on", "at",
+        "me", "my", "you", "your", "i", "we", "it", "this", "that", "or", "and", "with", "do", "does",
+        "please", "can", "could", "would", "you", "tuffy", "hey", "right", "now", "today", "just",
+        "really", "actually", "yeah", "yes", "no", "ok", "okay", "well", "probably", "maybe", "uh", "um",
+    }
+)
 
 
 def _tokenize_phrase(text: str) -> list[str]:
@@ -272,6 +279,11 @@ class OnlineIntentClassifier:
         if not q_tokens or not self._samples:
             return None, 0.0
 
+        # Long open-ended conversational sentences should go to Gemini AI, not fuzzy local intent matching!
+        raw_words = re.findall(r"[a-z0-9]+", user_text.lower())
+        if len(raw_words) > 10:
+            return None, 0.0
+
         n_docs = len(self._samples)
         idf = {tok: math.log((n_docs + 1.0) / (freq + 1.0)) + 1.0 for tok, freq in self._df.items()}
 
@@ -302,6 +314,10 @@ class OnlineIntentClassifier:
         ranked = sorted(best_per_label.items(), key=lambda kv: kv[1], reverse=True)
         top_label, top_score = ranked[0]
         if top_score < min_confidence:
+            return None, round(top_score, 3)
+
+        # Reject ambiguous low-margin ties so unrelated chatter never fires a random local tool!
+        if len(ranked) >= 2 and top_score < 0.78 and (top_score - ranked[1][1]) < 0.07:
             return None, round(top_score, 3)
 
         # Safety polarity guard: if user said "off/stop/disable/exit ...", never activate a preset!

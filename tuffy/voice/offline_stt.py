@@ -217,18 +217,23 @@ class OfflineVoskEngine:
             return None
 
     def create_command_recognizer(self) -> Any | None:
-        """Create a full-vocabulary KaldiRecognizer for streaming offline command transcription."""
+        """Create a full-vocabulary KaldiRecognizer with word-level confidences to reject ghost hallucinations."""
         model = self._model
         if model is None or _vosk is None:
             return None
         try:
-            return _vosk.KaldiRecognizer(model, float(self.sample_rate))
+            rec = _vosk.KaldiRecognizer(model, float(self.sample_rate))
+            try:
+                rec.SetWords(True)
+            except Exception:
+                pass
+            return rec
         except Exception as exc:
             logger.debug("Could not create Vosk command recognizer: %s", exc)
             return None
 
     def transcribe_pcm(self, pcm16_bytes: bytes) -> str:
-        """One-shot offline transcription of 16 kHz mono 16-bit PCM bytes."""
+        """One-shot offline transcription of 16 kHz mono 16-bit PCM bytes with ghost-word filtering."""
         if not pcm16_bytes:
             return ""
         rec = self.create_command_recognizer()
@@ -239,15 +244,48 @@ class OfflineVoskEngine:
             parts: list[str] = []
             for i in range(0, len(pcm16_bytes), chunk_size):
                 if rec.AcceptWaveform(pcm16_bytes[i : i + chunk_size]):
-                    res = json.loads(rec.Result() or "{}")
-                    txt = str(res.get("text") or "").strip()
+                    txt = extract_confident_vosk_text(rec.Result())
                     if txt:
                         parts.append(txt)
-            final = json.loads(rec.FinalResult() or "{}")
-            ftxt = str(final.get("text") or "").strip()
+            ftxt = extract_confident_vosk_text(rec.FinalResult())
             if ftxt:
                 parts.append(ftxt)
             return " ".join(parts).strip()
         except Exception as exc:
             logger.debug("Offline Vosk transcription failed: %s", exc)
             return ""
+
+
+_VOSK_GHOST_FILLERS: frozenset[str] = frozenset(
+    {"huh", "uh", "um", "hm", "hmm", "ah", "oh", "eh", "yeah", "the", "a", "you", "fish", "huh?", "mm"}
+)
+
+
+def extract_confident_vosk_text(raw_json: str, min_conf: float = 0.55) -> str:
+    """Extract spoken words from Vosk JSON while stripping low-confidence noise hallucinations.
+
+    Drops acoustic ghost words (like trailing 'yeah is probably you you fish' caused by
+    room hiss) while preserving clearly spoken user words.
+    """
+    try:
+        data = json.loads(raw_json or "{}")
+    except Exception:
+        return ""
+    words = data.get("result")
+    if isinstance(words, list) and words:
+        kept: list[str] = []
+        for item in words:
+            if not isinstance(item, dict):
+                continue
+            w = str(item.get("word") or "").strip()
+            if not w:
+                continue
+            conf = float(item.get("conf", 1.0))
+            threshold = 0.78 if w.lower() in _VOSK_GHOST_FILLERS else min_conf
+            if conf >= threshold:
+                kept.append(w)
+        # Drop isolated trailing low-value filler hallucination at end of utterance
+        while len(kept) > 1 and kept[-1].lower() in ("huh", "uh", "um", "hm", "hmm", "ah", "eh"):
+            kept.pop()
+        return " ".join(kept).strip()
+    return str(data.get("text") or "").strip()

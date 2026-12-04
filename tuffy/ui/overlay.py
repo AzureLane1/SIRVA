@@ -78,7 +78,6 @@ class TuffyOverlay(QWidget):
         self._rim_timer = QTimer(self)
         self._rim_timer.setInterval(24)
         self._rim_timer.timeout.connect(self._tick_rim)
-        self._rim_timer.start()
 
         self._build_ui()
         self.position_default()
@@ -342,6 +341,8 @@ class TuffyOverlay(QWidget):
     def show_overlay(self) -> None:
         self._auto_hide_timer.stop()
         self._keep_anchored()
+        if not self._rim_timer.isActive():
+            self._rim_timer.start()
         if not self.isVisible():
             self.setWindowOpacity(0.0)
             self.show()
@@ -357,6 +358,7 @@ class TuffyOverlay(QWidget):
     def hide_overlay(self) -> None:
         """Hide the floating overlay and clear its on-screen conversation (memory remains saved)."""
         self._auto_hide_timer.stop()
+        self._rim_timer.stop()
         self.hide()
         self.reset_conversation()
         self.dismissed.emit()
@@ -374,6 +376,7 @@ class TuffyOverlay(QWidget):
             self._auto_hide_timer.start(3000)
             return
         if self.waveform.state == WaveState.IDLE:
+            self._rim_timer.stop()
             self.hide()
             self.reset_conversation()
 
@@ -399,7 +402,7 @@ class TuffyOverlay(QWidget):
         if not self._messages:
             self._response_browser.hide()
             return
-        # Available text width inside 500px overlay minus root margins (40px), padding (26px), and scrollbar (10px)
+        # Available text width inside overlay minus root margins (40px), padding (26px), and scrollbar (10px)
         text_width = max(320, self.width() - 78)
         doc = self._response_browser.document()
         doc.setTextWidth(float(text_width))
@@ -445,6 +448,8 @@ class TuffyOverlay(QWidget):
         if not cleaned:
             return
         self._messages.append(("user", cleaned))
+        if len(self._messages) > 40:
+            self._messages = self._messages[-40:]
         self._transcript_label.hide()
         self._render_messages()
 
@@ -453,6 +458,8 @@ class TuffyOverlay(QWidget):
         if not cleaned:
             return
         self._messages.append(("tuffy", cleaned))
+        if len(self._messages) > 40:
+            self._messages = self._messages[-40:]
         self._render_messages()
 
     def set_rich_card(self, card: dict | None) -> None:

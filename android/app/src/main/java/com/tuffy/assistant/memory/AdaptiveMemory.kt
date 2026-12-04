@@ -64,7 +64,10 @@ class AdaptiveMemory(context: Context) : SQLiteOpenHelper(context, "tuffy_memory
             "turn off flashlight" to "flashlight_off"
         )
 
-        private val stopWords = setOf("a", "an", "the", "is", "are", "to", "for", "of", "in", "on", "me", "my", "please", "can", "you", "tuffy", "hey")
+        private val stopWords = setOf(
+            "a", "an", "the", "is", "are", "am", "was", "to", "for", "of", "in", "on", "me", "my",
+            "you", "your", "please", "can", "tuffy", "hey", "right", "now", "today", "just", "yeah", "probably", "or", "and"
+        )
 
         fun isModeDeactivation(text: String): Boolean = MODE_OFF_REGEX.containsMatchIn(text)
 
