@@ -205,55 +205,63 @@ object SiriTools {
         )
     }
 
+    private class ExprParser(private val s: String) {
+        var idx = 0
+
+        fun parseExpr(): Double {
+            var v = parseTerm()
+            while (idx < s.length && (s[idx] == '+' || s[idx] == '-')) {
+                val op = s[idx++]
+                val r = parseTerm()
+                v = if (op == '+') v + r else v - r
+            }
+            return v
+        }
+
+        private fun parseTerm(): Double {
+            var v = parsePower()
+            while (idx < s.length && (s[idx] == '*' || s[idx] == '/')) {
+                val op = s[idx++]
+                val r = parsePower()
+                v = if (op == '*') v * r else v / r
+            }
+            return v
+        }
+
+        private fun parsePower(): Double {
+            var v = parseAtom()
+            if (idx < s.length && s[idx] == '^') {
+                idx++
+                v = v.pow(parsePower())
+            }
+            return v
+        }
+
+        private fun parseAtom(): Double {
+            if (idx < s.length && s[idx] == '(') {
+                idx++
+                val v = parseExpr()
+                if (idx < s.length && s[idx] == ')') idx++
+                return v
+            }
+            if (s.startsWith("sqrt(", idx)) {
+                idx += 5
+                val v = sqrt(parseExpr())
+                if (idx < s.length && s[idx] == ')') idx++
+                return v
+            }
+            val start = idx
+            if (idx < s.length && (s[idx] == '-' || s[idx] == '+')) idx++
+            while (idx < s.length && (s[idx].isDigit() || s[idx] == '.')) idx++
+            return s.substring(start, idx).toDouble()
+        }
+    }
+
     private fun evalSimpleExpr(s: String): Double? {
         return try {
-            var idx = 0
-            fun parseExpr(): Double {
-                var v = parseTerm()
-                while (idx < s.length && (s[idx] == '+' || s[idx] == '-')) {
-                    val op = s[idx++]
-                    val r = parseTerm()
-                    v = if (op == '+') v + r else v - r
-                }
-                return v
-            }
-            fun parseTerm(): Double {
-                var v = parsePower()
-                while (idx < s.length && (s[idx] == '*' || s[idx] == '/')) {
-                    val op = s[idx++]
-                    val r = parsePower()
-                    v = if (op == '*') v * r else v / r
-                }
-                return v
-            }
-            fun parsePower(): Double {
-                var v = parseAtom()
-                if (idx < s.length && s[idx] == '^') {
-                    idx++
-                    v = v.pow(parsePower())
-                }
-                return v
-            }
-            fun parseAtom(): Double {
-                if (idx < s.length && s[idx] == '(') {
-                    idx++
-                    val v = parseExpr()
-                    if (idx < s.length && s[idx] == ')') idx++
-                    return v
-                }
-                if (s.startsWith("sqrt(", idx)) {
-                    idx += 5
-                    val v = sqrt(parseExpr())
-                    if (idx < s.length && s[idx] == ')') idx++
-                    return v
-                }
-                val start = idx
-                if (idx < s.length && (s[idx] == '-' || s[idx] == '+')) idx++
-                while (idx < s.length && (s[idx].isDigit() || s[idx] == '.')) idx++
-                return s.substring(start, idx).toDouble()
-            }
-            val ans = parseExpr()
-            if (idx == s.length) ans else null
+            val parser = ExprParser(s)
+            val ans = parser.parseExpr()
+            if (parser.idx == s.length) ans else null
         } catch (_: Exception) {
             null
         }
