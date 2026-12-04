@@ -26,3 +26,11 @@ desktop.ini
 .pytest_cache/
 .coverage
 htmlcov/
+
+# Android Gradle builds
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.apk
+

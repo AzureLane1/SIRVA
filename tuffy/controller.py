@@ -506,6 +506,8 @@ class TuffyController(QObject):
                 before_type=self._before_typing_into_app,
                 on_status=_on_status,
                 cancel_event=cancel_ev,
+                voice_profile=getattr(self.voice_listener, "last_voice_profile", None),
+                accent_hint=getattr(self.voice_listener, "last_accent_hint", ""),
             )
 
             if reply.cancelled or cancel_ev.is_set():

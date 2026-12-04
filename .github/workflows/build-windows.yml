@@ -78,6 +78,7 @@ jobs:
             --collect-all tzdata `
             --collect-all vosk `
             --add-data "vosk_model;vosk_model" `
+            --add-data "tuffy/voice/models;tuffy/voice/models" `
             launcher.py
 
       - name: Upload Tuffy.exe artifact

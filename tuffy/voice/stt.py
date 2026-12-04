@@ -21,8 +21,11 @@ import time
 from typing import Any, Callable
 
 from tuffy.personality import DEFAULT_WAKE_ALIASES, WAKE_PREFIXES, WakeMatch, WakePhraseDetector
+from tuffy.voice.accent import normalize_accented_transcript
 from tuffy.voice.dsp import HighPassFilter, boost_frame_to_pcm16, clean_and_normalize_speech, compute_rms
+from tuffy.voice.neural_wake import NeuralWakeWordDetector
 from tuffy.voice.offline_stt import OfflineVoskEngine, is_internet_available, mark_offline, mark_online
+from tuffy.voice.prosody import VoiceToneProfile, analyze_voice_prosody
 
 logger = logging.getLogger(__name__)
 
@@ -131,6 +134,9 @@ class VoiceListener:
             self._recognizer.operation_timeout = 2.5
 
         self.offline_engine = OfflineVoskEngine(sample_rate=SAMPLE_RATE)
+        self.neural_wake = NeuralWakeWordDetector(sample_rate=SAMPLE_RATE, frame_samples=FRAME_SAMPLES)
+        self.last_voice_profile: VoiceToneProfile | None = None
+        self.last_accent_hint: str = ""
 
         # Stream & state synchronization
         self._stop_event = threading.Event()
@@ -576,7 +582,24 @@ class VoiceListener:
                         continue
 
                     # ---- PASSIVE WAKE-WORD LISTENING MODE ----
-                    # Path A: Utterance-gated Full-Vocabulary Vosk wake detector!
+                    # Stage 1: Deep Neural Network 'Hey Tuffy' waveform analysis + Temporal Integration
+                    neural_res = self.neural_wake.process_frame(clean_f)
+                    if neural_res.triggered:
+                        n_match = WakeMatch(
+                            triggered=True,
+                            raw_text=neural_res.wake_phrase,
+                            trailing_command="",
+                            matched_alias=neural_res.wake_phrase,
+                        )
+                        logger.info(
+                            "Neural DS-CNN wake triggered: '%s' (integrated_conf=%.3f)",
+                            neural_res.wake_phrase,
+                            neural_res.integrated_confidence,
+                        )
+                        self._trigger_wake(n_match, neural_res.wake_phrase)
+                        continue
+
+                    # Stage 2: Utterance-gated Full-Vocabulary Vosk wake detector + Multi-Accent Normalizer!
                     # Only triggers on FINALIZED real speech with verified word confidence
                     # — ZERO false triggers from clicks, breathing, or unrelated conversation!
                     if vosk_wake_rec is not None:
@@ -626,9 +649,10 @@ class VoiceListener:
                                 except Exception:
                                     pass
                                 if heard:
-                                    match = self.detector.match(heard)
+                                    acc_norm = normalize_accented_transcript(heard, include_wake=True)
+                                    match = self.detector.match(acc_norm.normalized)
                                     if match.triggered and self._vosk_wake_confidence_ok(final_json, match.matched_alias):
-                                        self._trigger_wake(match, heard)
+                                        self._trigger_wake(match, acc_norm.normalized)
                                         continue
                         continue
 
@@ -686,8 +710,8 @@ class VoiceListener:
     def listen_for_command(self) -> tuple[str | None, str | None]:
         """Actively listen for a spoken command using the ALREADY-OPEN clean mic stream.
 
-        Waits ``post_speech_silence`` seconds (default 2.0s) after the user stops speaking
-        and transcribes online OR 100% offline via local Vosk!
+        Waits ``post_speech_silence`` seconds (default 2.0s) after the user stops speaking,
+        analyzes vocal tone/prosody & accent, and transcribes online OR 100% offline via local Vosk!
         """
         if not self.is_available:
             return None, "Microphone audio libraries are unavailable. You can type below."
@@ -711,8 +735,22 @@ class VoiceListener:
         if self._cmd_audio_result is None:
             return None, self._cmd_error
 
-        pcm_bytes, _floor, predecoded_offline = self._cmd_audio_result
+        pcm_bytes, floor, predecoded_offline = self._cmd_audio_result
         text = self._transcribe_pcm(pcm_bytes, predecoded_offline=predecoded_offline)
         if not text:
             return None, "I couldn't quite catch that — try speaking a bit clearer or type below."
-        return text, None
+
+        # Real-time vocal tone/prosody & multi-accent normalization (<8ms)
+        try:
+            self.last_voice_profile = analyze_voice_prosody(
+                pcm_bytes,
+                sample_rate=SAMPLE_RATE,
+                noise_floor_rms=floor,
+                transcript=text,
+            )
+        except Exception:
+            self.last_voice_profile = None
+
+        acc = normalize_accented_transcript(text, include_wake=False)
+        self.last_accent_hint = acc.accent_hint
+        return acc.normalized, None

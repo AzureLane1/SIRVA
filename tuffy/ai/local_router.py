@@ -121,6 +121,10 @@ class LocalIntentRouter:
         if not raw:
             return LocalRouteResult(handled=False, text="")
 
+        from tuffy.voice.accent import normalize_accented_transcript
+
+        raw = normalize_accented_transcript(raw, include_wake=False).normalized
+
         # Offline multi-step support: e.g. "set brightness to 40% and pause music"
         if not fast_path and "sticky note" not in raw.lower() and re.search(r"\b(?:and\s+then|then|and)\b", raw, re.I):
             parts = [p.strip() for p in re.split(r"\b(?:and\s+then|then|and)\b", raw, flags=re.I) if p.strip()]

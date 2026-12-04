@@ -93,3 +93,25 @@ tuffy/
 ```bash
 pytest -v
 ```
+
+---
+
+## Android App (`Tuffy-Android.apk`)
+
+Tuffy is also available as a full native Kotlin Android app (`android/`) published alongside `Tuffy.exe` on [GitHub Releases](https://github.com/AzureLane1/TUFFY/releases/tag/latest):
+
+- **Same Everything Integrated**: Zero-API-key Gemini 4 Hydrogen cloud backend, 100% offline Local Instant Mode, native Siri-style in-app News/Weather/Knowledge/Calculator/Converter/World Clock cards, 1-Click Quick-Action Chips, Smart Mode Presets (ON & OFF), Android device controls (brightness, volume/mute, flashlight, media playback, open any installed app, battery health & temperature, RAM/storage/Wi-Fi monitor, timers & alarms, sticky notes), and **Two-Way Google Drive Sync** (`TuffyData/tuffy_cloud_sync.json`) shared directly with Windows `Tuffy.exe`!
+- **Install**: Download `Tuffy-Android.apk` on your Android phone and open it to install.
+
+---
+
+## Deep Neural `"Hey Tuffy"` Wake Word & Human Voice Datasets
+
+- **DS-CNN + Temporal Integration** (`tuffy/voice/neural_wake.py` & `android/.../NeuralWakeWordDetector.kt`): Streams 16 kHz raw PCM waveform samples through a 40-band Log-Mel filterbank and 4-layer Depthwise-Separable CNN, integrating frame probabilities over time via an exponentially weighted sliding-window `TemporalIntegrator` with refractory cooldown.
+- **Acoustic Tone & Multi-Accent Support** (`tuffy/voice/prosody.py`, `tuffy/voice/accent.py`): Detects vocal tone (`calm`, `curious`, `excited`, `urgent`, `frustrated`, `whisper`, `tired`) from F0 pitch, RMS dB, and speaking rate, and normalizes multi-accent & Taglish phrasings seamlessly.
+- **Train on Large Human Voice Datasets** (`scripts/train_voice_models.py`): Supports training & exporting shared weights for both Windows and Android from public speech datasets (**Google Speech Commands v2**, **Mozilla Common Voice**, **RAVDESS / CREMA-D**, **Fluent Speech Commands**, **Amazon MASSIVE**):
+  ```bash
+  python scripts/train_voice_models.py --list-datasets
+  python scripts/train_voice_models.py --dataset-dir ./voice_data --epochs 15
+  ```
+
