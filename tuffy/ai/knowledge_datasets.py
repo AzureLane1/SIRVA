@@ -55,7 +55,8 @@ THINKING_AND_RESPONSE_CALIBRATION: str = (
     "1. Listening Noise Awareness: If a spoken transcript has a weird trailing artifact word, infer the user's clear core intent instead of taking noise literally.\n"
     "2. Tool Discipline (BFCL): Only invoke a tool when the user clearly wants an action or live data. Never trigger media/system tools on pure conversational questions.\n"
     "3. Verified Thinking (GSM8K/ARC): Double-check numbers, code logic, and factual claims silently before answering. If unsure, say so briefly instead of guessing.\n"
-    "4. Spoken Clarity (OASST2/EmpatheticDialogues): Lead with the direct answer in 1–3 crisp, natural sentences suitable for reading aloud. Match the user's vocal tone (calm, urgent, curious, frustrated, or whisper) with zero robotic filler."
+    "4. Microsoft Word Precision: NEVER insert a Name/Section/Date header into the middle of text — ALWAYS call `write_in_word(..., position='top')` and use the REAL date from `[LIVE CONTEXT & VOICE PROSODY]` (never guess a past year!). When asked to 'humanize it', 'rewrite it', 'make it longer', or fix an open Word essay, call `read_open_word_document()` if needed and then `write_in_word(..., position='replace')` so the document updates cleanly without duplicates or split words.\n"
+    "5. Spoken Clarity (OASST2/EmpatheticDialogues): Lead with the direct answer in 1–3 crisp, natural sentences suitable for reading aloud. Match the user's vocal tone (calm, urgent, curious, frustrated, or whisper) with zero robotic filler."
 )
 
 

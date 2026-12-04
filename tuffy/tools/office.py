@@ -126,16 +126,46 @@ def _paste_text_preserving_clipboard(text: str) -> dict[str, Any]:
     return {"ok": True}
 
 
+def _looks_like_document_header(text: str) -> bool:
+    """Detect student/document headers (Name:, Section:, Date:, Course:, etc.) that belong at the TOP."""
+    first_lines = [ln.strip().lower() for ln in (text or "").splitlines() if ln.strip()][:4]
+    if not first_lines:
+        return False
+    header_prefixes = ("name:", "student:", "student name:", "section:", "date:", "course:", "subject:", "professor:", "instructor:", "class:")
+    hits = sum(1 for ln in first_lines if ln.startswith(header_prefixes))
+    return hits >= 2 or first_lines[0].startswith(("name:", "student name:", "student:"))
+
+
+def _move_cursor_for_position(position: str) -> None:
+    """Move cursor via keyboard shortcut before typing/pasting when using fallback UI automation."""
+    pos = (position or "cursor").strip().lower()
+    if pos == "top":
+        press_keyboard_shortcut("ctrl+home")
+        time.sleep(0.08)
+    elif pos == "bottom":
+        press_keyboard_shortcut("ctrl+end")
+        time.sleep(0.08)
+        _send_enter()
+        _send_enter()
+        time.sleep(0.06)
+    elif pos == "replace":
+        press_keyboard_shortcut("ctrl+a")
+        time.sleep(0.08)
+        press_keyboard_shortcut("backspace")
+        time.sleep(0.08)
+
+
 def type_into_app(
     text: str,
     target_app: str = "",
     live_typing: bool = True,
     press_enter: bool = False,
+    position: str = "cursor",
 ) -> dict[str, Any]:
     """Type or insert text into any open Windows app (Word, PowerPoint, Excel, OneNote, Chrome, etc.).
 
-    Uses smooth live keystroke typing for short/medium text (<= 450 chars) when ``live_typing=True``,
-    and fast Unicode-safe clipboard insertion for longer essays/multi-paragraph topics.
+    * ``position``: ``'cursor'`` (current cursor), ``'top'`` (start of document via Ctrl+Home),
+      ``'bottom'`` (end via Ctrl+End), or ``'replace'`` (select all & replace via Ctrl+A).
     """
     if not text:
         return {"ok": False, "error": "Text to type cannot be empty."}
@@ -151,15 +181,22 @@ def type_into_app(
                 "error": f"Could not find an open '{target_app}' window. Try opening {target_app} first.",
             }
 
+    pos = (position or "cursor").strip().lower()
+    if pos == "cursor" and _looks_like_document_header(text) and target_app.strip().lower() in ("word", ""):
+        pos = "top"
+
+    _move_cursor_for_position(pos)
+    payload = f"{text.rstrip()}\n\n" if pos == "top" else text
+
     # Short/medium ASCII text types visibly character-by-character; longer/Unicode text pastes cleanly
-    is_ascii = all(ord(c) < 128 for c in text)
-    if live_typing and is_ascii and len(text) <= 450:
-        if not _live_type_text(text):
-            paste_res = _paste_text_preserving_clipboard(text)
+    is_ascii = all(ord(c) < 128 for c in payload)
+    if live_typing and is_ascii and len(payload) <= 350 and pos != "replace":
+        if not _live_type_text(payload):
+            paste_res = _paste_text_preserving_clipboard(payload)
             if not paste_res.get("ok"):
                 return paste_res
     else:
-        paste_res = _paste_text_preserving_clipboard(text)
+        paste_res = _paste_text_preserving_clipboard(payload)
         if not paste_res.get("ok"):
             return paste_res
 
@@ -170,44 +207,110 @@ def type_into_app(
     return {
         "ok": True,
         "target": focused_name,
-        "chars": len(text),
+        "position": pos,
+        "chars": len(payload),
         "badge": f"Typed into {focused_name[:22]}",
-        "message": f"Typed {len(text)} characters into {focused_name}.",
+        "message": f"Typed {len(payload)} characters into {focused_name} ({pos}).",
     }
 
 
-def write_in_word(content: str, heading: str = "") -> dict[str, Any]:
-    """Write a topic, heading, and paragraphs directly into the open Microsoft Word document."""
+def _com_init() -> None:
+    try:
+        import comtypes
+
+        comtypes.CoInitialize()
+    except Exception:
+        pass
+
+
+def read_open_word_document() -> dict[str, Any]:
+    """Read the full text of the currently active Microsoft Word document via Word COM."""
+    if platform.system() != "Windows":
+        return {"ok": False, "error": "Microsoft Word automation is configured for Windows."}
+    try:
+        _com_init()
+        import comtypes.client
+
+        word = comtypes.client.GetActiveObject("Word.Application")
+        if word.Documents.Count == 0:
+            return {"ok": False, "error": "No Word document is currently open."}
+        doc = word.ActiveDocument
+        text = str(doc.Content.Text or "").replace("\r", "\n").strip()
+        return {
+            "ok": True,
+            "name": str(getattr(doc, "Name", "Word Document")),
+            "chars": len(text),
+            "content": text[:8000],
+            "badge": "Read Word Doc",
+            "message": f"Read {len(text)} characters from {getattr(doc, 'Name', 'Word')}.",
+        }
+    except Exception as exc:
+        return {"ok": False, "error": f"Could not read open Word document: {exc}"}
+
+
+def write_in_word(content: str, heading: str = "", position: str = "bottom") -> dict[str, Any]:
+    """Write or update text cleanly inside the open Microsoft Word document.
+
+    * ``position='top'``: Inserts at the very top of the document above existing text (ideal for Name/Section/Date headers!).
+    * ``position='replace'``: Cleanly replaces the entire Word document (ideal for 'humanize it' / 'rewrite it' / 'make it longer'!).
+    * ``position='bottom'``: Appends cleanly at the end of the document (never splits words at a stray cursor!).
+    * ``position='cursor'``: Inserts at the active cursor (auto-upgrades to 'top' if text is a Name/Section/Date header).
+    """
     if platform.system() != "Windows":
         return {"ok": False, "error": "Microsoft Word automation is configured for Windows."}
 
-    # 1. Try direct Word COM API (inserts cleanly at the user's active cursor!)
+    full_text = f"{heading.strip()}\n\n{content.strip()}" if heading.strip() else content.strip()
+    pos = (position or "bottom").strip().lower()
+    if pos not in ("top", "bottom", "replace", "cursor"):
+        pos = "bottom"
+    if _looks_like_document_header(full_text) and pos in ("cursor", "bottom"):
+        pos = "top"
+
+    # 1. Try direct Word COM API (with CoInitialize so background threads succeed cleanly!)
     try:
+        _com_init()
         import comtypes.client
 
         word = comtypes.client.GetActiveObject("Word.Application")
         if word.Documents.Count == 0:
             word.Documents.Add()
-        sel = word.Selection
-        if heading.strip():
-            sel.TypeText(heading.strip())
-            sel.TypeParagraph()
-        for para in content.strip().split("\n"):
-            sel.TypeText(para)
-            sel.TypeParagraph()
+        doc = word.ActiveDocument
+        word_block = full_text.replace("\r\n", "\n").replace("\n", "\r")
+
+        if pos == "top":
+            rng = doc.Range(0, 0)
+            existing = str(doc.Content.Text or "").strip()
+            rng.InsertBefore(word_block + ("\r\r" if existing else "\r"))
+        elif pos == "replace":
+            doc.Content.Text = word_block + "\r"
+        elif pos == "bottom":
+            existing = str(doc.Content.Text or "").strip()
+            if existing:
+                doc.Content.InsertAfter("\r\r" + word_block + "\r")
+            else:
+                doc.Content.Text = word_block + "\r"
+        else:
+            sel = word.Selection
+            if heading.strip():
+                sel.TypeText(heading.strip())
+                sel.TypeParagraph()
+            for para in content.strip().split("\n"):
+                sel.TypeText(para)
+                sel.TypeParagraph()
+
         return {
             "ok": True,
             "method": "word_com",
-            "chars": len(heading) + len(content),
-            "badge": "Typed in Word",
-            "message": "Typed your topic directly into Microsoft Word.",
+            "position": pos,
+            "chars": len(full_text),
+            "badge": f"Word ({pos.title()})",
+            "message": f"Updated Microsoft Word ({pos}).",
         }
     except Exception:
         pass
 
-    # 2. Fallback: focus Word window and type/paste directly
-    full_text = f"{heading.strip()}\n\n{content.strip()}" if heading.strip() else content.strip()
-    return type_into_app(full_text, target_app="Word", live_typing=len(full_text) <= 350)
+    # 2. Fallback: focus Word window, move cursor cleanly (Ctrl+Home / Ctrl+End / Ctrl+A), and paste
+    return type_into_app(full_text, target_app="Word", live_typing=False, position=pos)
 
 
 def add_powerpoint_slide(
@@ -366,6 +469,10 @@ def press_keyboard_shortcut(keys: str) -> dict[str, Any]:
             "down": Key.down,
             "left": Key.left,
             "right": Key.right,
+            "home": Key.home,
+            "end": Key.end,
+            "page_up": Key.page_up,
+            "page_down": Key.page_down,
             "f1": Key.f1, "f2": Key.f2, "f3": Key.f3, "f4": Key.f4,
             "f5": Key.f5, "f6": Key.f6, "f7": Key.f7, "f8": Key.f8,
             "f9": Key.f9, "f10": Key.f10, "f11": Key.f11, "f12": Key.f12,

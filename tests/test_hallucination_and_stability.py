@@ -122,3 +122,44 @@ def test_integrated_ai_datasets_catalog_and_offline_knowledge():
     assert "BFCL" in THINKING_AND_RESPONSE_CALIBRATION
     assert "neural" in (lookup_offline_knowledge("what is deep learning") or "").lower()
     assert len(AI_DATASET_CATALOG) >= 15
+
+
+def test_word_header_auto_top_and_real_date_injection(tmp_path: Path, monkeypatch):
+    """Name/Section/Date headers must auto-place at TOP (never split words like 'visi|ble') and Brain injects real date."""
+    from datetime import datetime
+    from tuffy.tools import office
+
+    assert office._looks_like_document_header("Name: Student\nSection: BSIT 3-A\nDate: Today") is True
+    assert office._looks_like_document_header("The practical applications of AI automation are already visible.") is False
+
+    # Verify fallback write_in_word auto-upgrades Name/Section/Date header to position='top'
+    captured = {}
+    monkeypatch.setattr(office.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(office, "type_into_app", lambda text, **kw: (captured.update({"text": text, **kw}) or {"ok": True}))
+    res = office.write_in_word("Name: Michael\nSection: BSIT 3-A\nDate: Today", position="cursor")
+    assert res["ok"] is True
+    assert captured["position"] == "top"
+
+    # Verify select_tools_for includes read_open_word_document & write_in_word for 'humanize it' and 'Put a name, section and date'
+    store = StickyNoteStore(storage_path=tmp_path / "w_notes.json")
+    toolset = TuffyToolset(ToolExecutionContext(sticky_store=store))
+    for q in ("humanize it", "Put a name, section and date"):
+        names = {fn.__name__ for fn in toolset.select_tools_for(q)}
+        assert "read_open_word_document" in names
+        assert "write_in_word" in names
+
+    # Verify TuffyBrain injects the REAL current local year/date into Gemini prompts
+    prompts: list[str] = []
+
+    class FakeModels:
+        def generate_content(self, model, contents, config):
+            for p in contents[-1].parts:
+                if getattr(p, "text", None):
+                    prompts.append(p.text)
+            return SimpleNamespace(candidates=[], function_calls=[], text="Done!")
+
+    brain = TuffyBrain(TuffyConfig(gemini_api_key="test-key"), store, client=SimpleNamespace(models=FakeModels()))
+    brain.ask("Put a name, section and date in Word")
+    cur_year = str(datetime.now().year)
+    assert any("Current Local Date & Time:" in p and cur_year in p for p in prompts)
+

@@ -341,8 +341,11 @@ class TuffyBrain:
             except Exception as exc:
                 logger.debug("Adaptive context build skipped: %s", exc)
 
-        # Inject real-time acoustic vocal tone & accent adaptation hints
-        voice_context_parts: list[str] = []
+        # Inject real-time local date/time + acoustic vocal tone & accent adaptation hints
+        from datetime import datetime
+
+        now_stamp = datetime.now().strftime("%A, %B %d, %Y (%I:%M %p)")
+        voice_context_parts: list[str] = [f"Current Local Date & Time: {now_stamp}"]
         if voice_profile is not None:
             tone_name = getattr(voice_profile, "tone", "")
             tone_hint = getattr(voice_profile, "prompt_hint", "")
@@ -350,9 +353,8 @@ class TuffyBrain:
                 voice_context_parts.append(f"Detected Voice Tone: {tone_name} ({tone_hint})")
         if accent_hint:
             voice_context_parts.append(f"Detected Dialect/Accent: {accent_hint} (understand natural phrasing seamlessly)")
-        if voice_context_parts:
-            vc_block = "[VOICE PROSODY & ACCENT]\n" + "\n".join(voice_context_parts)
-            adaptive_block = f"{adaptive_block}\n\n{vc_block}" if adaptive_block else vc_block
+        vc_block = "[LIVE CONTEXT & VOICE PROSODY]\n" + "\n".join(voice_context_parts)
+        adaptive_block = f"{adaptive_block}\n\n{vc_block}" if adaptive_block else vc_block
 
         # Proactively capture screen when the user asks to check an assignment, PPT, or desktop tab
         if force_vision or should_attach_screen(cleaned_input):

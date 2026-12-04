@@ -149,6 +149,7 @@ class TuffyToolset:
         target_app: str = "",
         live_typing: bool = True,
         press_enter: bool = False,
+        position: str = "cursor",
     ) -> dict[str, Any]:
         """Type or insert text into any open Windows app (Word, PowerPoint, Excel, OneNote, Chrome, Notepad, etc.).
 
@@ -157,6 +158,7 @@ class TuffyToolset:
             target_app: Optional app/window name to focus first (e.g., 'Word', 'PowerPoint', 'Excel', 'OneNote', 'Chrome'). Leave empty to type into whatever app is currently active.
             live_typing: True for visible keystroke typing on shorter text; long paragraphs paste cleanly.
             press_enter: Whether to press Enter after typing.
+            position: Where to place text: 'cursor', 'top' (Ctrl+Home), 'bottom' (Ctrl+End), or 'replace' (Ctrl+A then replace).
         """
         self._prep_typing()
         res = office.type_into_app(
@@ -164,19 +166,31 @@ class TuffyToolset:
             target_app=target_app,
             live_typing=live_typing,
             press_enter=press_enter,
+            position=position,
         )
         self.ctx.record_badge(res)
         return res
 
-    def write_in_word(self, content: str, heading: str = "") -> dict[str, Any]:
-        """Write a topic heading and paragraphs directly into the open Microsoft Word document.
+    def read_open_word_document(self) -> dict[str, Any]:
+        """Read the full text currently inside the open Microsoft Word document so you can edit, humanize, or rewrite it accurately."""
+        res = office.read_open_word_document()
+        self.ctx.record_badge(res)
+        return res
+
+    def write_in_word(self, content: str, heading: str = "", position: str = "bottom") -> dict[str, Any]:
+        """Write, prepend a header, append, or replace text directly inside the open Microsoft Word document.
 
         Args:
-            content: Main paragraphs or essay content to type into Word.
+            content: Main paragraphs, header lines (Name/Section/Date), or essay content to insert into Word.
             heading: Optional topic heading placed above the paragraphs.
+            position: MUST be chosen carefully:
+                - 'top': Insert cleanly at the VERY TOP of the document (ALWAYS use for Name, Section, Date, Title headers!).
+                - 'replace': Cleanly replace the ENTIRE Word document (ALWAYS use for 'humanize it', 'rewrite it', 'make it longer', 'fix grammar'!).
+                - 'bottom': Append cleanly at the end of the document (use for adding new paragraphs).
+                - 'cursor': Insert at the current cursor position.
         """
         self._prep_typing()
-        res = office.write_in_word(content=content, heading=heading)
+        res = office.write_in_word(content=content, heading=heading, position=position)
         self.ctx.record_badge(res)
         return res
 
@@ -1035,6 +1049,7 @@ class TuffyToolset:
             self.check_app_updates,
             self.update_application,
             self.type_text_into_app,
+            self.read_open_word_document,
             self.write_in_word,
             self.add_powerpoint_slide,
             self.write_in_excel,
@@ -1120,8 +1135,8 @@ class TuffyToolset:
         if any(k in low for k in ("file", "folder", "pdf", "doc", "ppt", "slide", "desktop", "download", "document", "read", "find", "search", "save")):
             selected.extend([self.find_and_open_file, self.search_laptop_files, self.read_laptop_file, self.open_laptop_file, self.list_folder_contents, self.save_text_file])
 
-        if any(k in low for k in ("type", "write", "word", "excel", "powerpoint", "onenote", "essay", "paragraph", "shortcut", "clipboard", "copy", "paste")):
-            selected.extend([self.type_text_into_app, self.write_in_word, self.add_powerpoint_slide, self.write_in_excel, self.write_in_onenote, self.press_keyboard_shortcut, self.get_clipboard, self.set_clipboard])
+        if any(k in low for k in ("type", "write", "word", "excel", "powerpoint", "onenote", "essay", "paragraph", "shortcut", "clipboard", "copy", "paste", "humanize", "rewrite", "rephrase", "header", "section", "date", "name", "edit", "longer", "shorter", "grammar", "summarize")):
+            selected.extend([self.read_open_word_document, self.type_text_into_app, self.write_in_word, self.add_powerpoint_slide, self.write_in_excel, self.write_in_onenote, self.press_keyboard_shortcut, self.get_clipboard, self.set_clipboard])
 
         if any(k in low for k in ("note", "sticky", "remind", "todo", "to-do", "timer", "alarm", "wake")):
             selected.extend([self.create_sticky_note, self.list_sticky_notes, self.update_sticky_note, self.delete_sticky_note, self.set_timer, self.cancel_all_timers, self.set_alarm])
