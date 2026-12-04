@@ -105,7 +105,7 @@ class SiriRichCardWidget(QFrame):
 
     def _render_terminal(self, card: dict[str, Any]) -> None:
         import urllib.parse
-        from PyQt6.QtWidgets import QScrollArea
+        from PyQt6.QtWidgets import QFrame, QPlainTextEdit
 
         header = QLabel(str(card.get("title") or "💻 Command Prompt (CMD)"))
         header.setStyleSheet(
@@ -125,24 +125,20 @@ class SiriRichCardWidget(QFrame):
             self._layout.addWidget(cmd_lbl)
 
         out_text = str(card.get("output") or "")
-        scroll = QScrollArea(self)
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
-        scroll.setMaximumHeight(175)
-        scroll.setStyleSheet(
-            "QScrollArea { background: rgba(2, 6, 23, 185); border: 1px solid rgba(56, 189, 248, 55); border-radius: 10px; }"
+        term_box = QPlainTextEdit(self)
+        term_box.setReadOnly(True)
+        term_box.setFrameShape(QFrame.Shape.NoFrame)
+        term_box.setPlainText(out_text)
+        term_box.setStyleSheet(
+            "QPlainTextEdit { background: rgba(2, 6, 23, 200); color: #E2E8F0; "
+            "border: 1px solid rgba(56, 189, 248, 55); border-radius: 10px; "
+            "font-family: 'Consolas', 'Cascadia Mono', monospace; font-size: 11px; padding: 8px 10px; }"
             "QScrollBar:vertical { width: 5px; background: transparent; }"
             "QScrollBar::handle:vertical { background: rgba(148, 163, 184, 110); border-radius: 2px; }"
         )
-        pre = QLabel(out_text)
-        pre.setWordWrap(True)
-        pre.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        pre.setStyleSheet(
-            "color: #E2E8F0; font-family: 'Consolas', 'Cascadia Mono', monospace; "
-            "font-size: 11px; padding: 8px 10px; background: transparent;"
-        )
-        scroll.setWidget(pre)
-        self._layout.addWidget(scroll)
+        line_count = max(2, out_text.count("\n") + 1)
+        term_box.setFixedHeight(max(54, min(145, line_count * 18 + 26)))
+        self._layout.addWidget(term_box)
 
         fpath = str(card.get("file_path") or "")
         if fpath:

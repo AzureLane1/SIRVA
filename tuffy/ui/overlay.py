@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 import html
+import re
 
 from PyQt6.QtCore import QEasingCurve, QPoint, QPropertyAnimation, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QConicalGradient, QPainter, QPainterPath, QPen
 from PyQt6.QtWidgets import (
     QApplication,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QPushButton,
-    QScrollArea,
+    QSizePolicy,
+    QTextBrowser,
     QVBoxLayout,
     QWidget,
 )
@@ -99,27 +102,32 @@ class TuffyOverlay(QWidget):
         self.rich_card = SiriRichCardWidget(self)
         root.addWidget(self.rich_card)
 
-        # --- Scrollable Multi-Turn Siri Conversation Thread ---
-        self._response_scroll = QScrollArea(self)
-        self._response_scroll.setWidgetResizable(True)
-        self._response_scroll.setFrameShape(QScrollArea.Shape.NoFrame)
-        self._response_scroll.setMaximumHeight(260)
-        self._response_scroll.setStyleSheet(
-            "QScrollArea { background: rgba(255, 255, 255, 11); border-radius: 14px; }"
-            "QScrollBar:vertical { width: 6px; background: transparent; }"
-            "QScrollBar::handle:vertical { background: rgba(148, 163, 184, 115); border-radius: 3px; }"
+        # --- Scrollable Multi-Turn Siri Conversation Thread (strictly clipped QTextBrowser) ---
+        self._response_browser = QTextBrowser(self)
+        self._response_browser.setFrameShape(QFrame.Shape.NoFrame)
+        self._response_browser.setOpenExternalLinks(True)
+        self._response_browser.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._response_browser.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self._response_browser.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self._response_browser.document().setDocumentMargin(0)
+        self._response_browser.viewport().setAutoFillBackground(False)
+        self._response_browser.setStyleSheet(
+            f"QTextBrowser {{"
+            f"  background: rgba(255, 255, 255, 12);"
+            f"  color: {TEXT_PRIMARY};"
+            f"  font-family: {FONT_FAMILY};"
+            f"  font-size: 13.5px;"
+            f"  border-radius: 14px;"
+            f"  padding: 10px 13px;"
+            f"}}"
+            f"QScrollBar:vertical {{ width: 6px; background: transparent; margin: 4px 2px 4px 0px; }}"
+            f"QScrollBar::handle:vertical {{ background: rgba(148, 163, 184, 125); border-radius: 3px; min-height: 20px; }}"
+            f"QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0px; }}"
         )
-        self._response_label = QLabel("")
-        self._response_label.setWordWrap(True)
-        self._response_label.setTextFormat(Qt.TextFormat.RichText)
-        self._response_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self._response_label.setStyleSheet(
-            f"color: {TEXT_PRIMARY}; font-family: {FONT_FAMILY}; font-size: 13.5px; "
-            f"line-height: 1.48; padding: 10px 13px; background: transparent;"
-        )
-        self._response_scroll.setWidget(self._response_label)
-        self._response_scroll.hide()
-        root.addWidget(self._response_scroll)
+        self._response_browser.hide()
+        # Keep backwards-compatible attribute alias
+        self._response_scroll = self._response_browser
+        root.addWidget(self._response_browser)
 
         # --- Live current utterance caption (optional subtle preview above wave) ---
         self._transcript_label = QLabel("")
@@ -133,22 +141,25 @@ class TuffyOverlay(QWidget):
 
         # --- 1-Click Smart Quick-Action Chips (faster than typing or speaking!) ---
         self._chips_container = QWidget(self)
+        self._chips_container.setFixedHeight(28)
+        self._chips_container.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self._chips_container.setStyleSheet("background: transparent;")
         chips_layout = QHBoxLayout(self._chips_container)
         chips_layout.setContentsMargins(0, 0, 0, 0)
         chips_layout.setSpacing(6)
         chip_style = (
             "QPushButton {"
-            "  background-color: rgba(255, 255, 255, 11);"
+            "  background-color: rgba(255, 255, 255, 13);"
             "  color: #CBD5E1;"
-            "  border: 1px solid rgba(129, 140, 248, 70);"
+            "  border: 1px solid rgba(129, 140, 248, 80);"
             "  border-radius: 10px;"
             "  font-size: 10.5px;"
             "  font-weight: 600;"
             "  padding: 3px 8px;"
+            "  min-height: 22px;"
             "}"
             "QPushButton:hover {"
-            "  background-color: rgba(99, 102, 241, 130);"
+            "  background-color: rgba(99, 102, 241, 140);"
             "  color: white;"
             "}"
         )
@@ -317,6 +328,9 @@ class TuffyOverlay(QWidget):
     def _keep_anchored(self) -> None:
         old_bottom = self.y() + self.height()
         old_x = self.x()
+        lay = self.layout()
+        if lay is not None:
+            lay.activate()
         self.adjustSize()
         if not self._user_moved:
             self.position_default()
@@ -367,37 +381,61 @@ class TuffyOverlay(QWidget):
     def has_messages(self) -> bool:
         return bool(self._messages)
 
+    @staticmethod
+    def _format_inline_html(text: str) -> str:
+        """Escape HTML and convert lightweight markdown (**bold**, `code`) cleanly."""
+        escaped = html.escape(text)
+        escaped = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", escaped)
+        escaped = re.sub(
+            r"`([^`]+)`",
+            r"<code style='background:rgba(255,255,255,18); padding:1px 4px; border-radius:4px;'>\1</code>",
+            escaped,
+        )
+        return escaped.replace("\n", "<br/>")
+
+    def _update_chat_height(self) -> None:
+        """Size QTextBrowser strictly to its wrapped content height, capped so it never crowds chips or cards."""
+        if not self._messages:
+            self._response_browser.hide()
+            return
+        # Available text width inside 500px overlay minus root margins (40px), padding (26px), and scrollbar (10px)
+        text_width = max(320, self.width() - 78)
+        doc = self._response_browser.document()
+        doc.setTextWidth(float(text_width))
+        content_h = int(doc.size().height()) + 24
+        max_h = 185 if self.rich_card.isVisible() else 255
+        self._response_browser.setFixedHeight(max(56, min(max_h, content_h)))
+
     def _render_messages(self) -> None:
         if not self._messages:
-            self._response_scroll.hide()
+            self._response_browser.hide()
             self._keep_anchored()
             return
 
         blocks: list[str] = []
         for role, text in self._messages[-10:]:
-            escaped = html.escape(text).replace("\n", "<br/>")
+            formatted = self._format_inline_html(text)
             if role == "user":
                 blocks.append(
-                    f"<div style='margin-bottom:6px; color:{ACCENT_CYAN}; font-size:12.5px;'>"
-                    f"<b>You:</b> <i>“{escaped}”</i></div>"
+                    f"<p style='margin:0 0 6px 0; color:{ACCENT_CYAN}; font-size:12.5px; line-height:1.38;'>"
+                    f"<b>You:</b> <i>“{formatted}”</i></p>"
                 )
             else:
                 blocks.append(
-                    f"<div style='margin-bottom:8px; color:{TEXT_PRIMARY}; font-size:13.5px;'>"
-                    f"<b style='color:{ACCENT_INDIGO};'>Tuffy:</b> {escaped}</div>"
+                    f"<p style='margin:0 0 8px 0; color:{TEXT_PRIMARY}; font-size:13.5px; line-height:1.42;'>"
+                    f"<b style='color:{ACCENT_INDIGO};'>Tuffy:</b> {formatted}</p>"
                 )
 
-        self._response_label.setText("".join(blocks))
-        self._response_scroll.show()
-        doc_height = self._response_label.sizeHint().height() + 18
-        self._response_scroll.setFixedHeight(max(58, min(260, doc_height)))
+        self._response_browser.setHtml("".join(blocks))
+        self._response_browser.show()
+        self._update_chat_height()
         self._keep_anchored()
 
         # Scroll smoothly to the newest message at the bottom
         QTimer.singleShot(
             0,
-            lambda: self._response_scroll.verticalScrollBar().setValue(
-                self._response_scroll.verticalScrollBar().maximum()
+            lambda: self._response_browser.verticalScrollBar().setValue(
+                self._response_browser.verticalScrollBar().maximum()
             ),
         )
 
@@ -419,6 +457,8 @@ class TuffyOverlay(QWidget):
     def set_rich_card(self, card: dict | None) -> None:
         """Render or clear a native Siri visual card inside the floating overlay."""
         self.rich_card.set_card(card)
+        if self._messages:
+            self._update_chat_height()
         self._keep_anchored()
 
     def reset_conversation(self) -> None:

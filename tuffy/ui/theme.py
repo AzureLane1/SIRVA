@@ -74,7 +74,7 @@ STICKY_PALETTES: dict[str, StickyPalette] = {
 }
 
 # Overlay glassmorphic dark colors
-OVERLAY_BG_RGBA = (15, 18, 30, 234)
+OVERLAY_BG_RGBA = (13, 16, 28, 245)
 OVERLAY_BORDER_RGBA = (110, 145, 255, 95)
 
 ACCENT_CYAN = "#22D3EE"
