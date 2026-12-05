@@ -20,7 +20,6 @@ from tuffy.tools.timers import TimerManager
 from tuffy.ui.edge_glow import SiriEdgeGlowOverlay
 from tuffy.ui.jarvis_hud import JarvisHudWindow
 from tuffy.ui.memory_dialog import MemoryDialog
-from tuffy.ui.overlay import TuffyOverlay
 from tuffy.ui.settings_dialog import SettingsDialog
 from tuffy.ui.sticky_note import StickyNoteManager
 from tuffy.ui.tray import TuffyTray
@@ -108,7 +107,6 @@ class TuffyController(QObject):
         )
 
         self.edge_glow = SiriEdgeGlowOverlay()
-        self.overlay = TuffyOverlay(auto_hide_seconds=self.config.auto_hide_seconds)
         self.jarvis_hud = JarvisHudWindow()
         self.tray = TuffyTray(
             wake_enabled=self.config.wake_word_enabled,
@@ -143,16 +141,14 @@ class TuffyController(QObject):
         self._turn_id: int = 0
         self._active_cancel: threading.Event | None = None
         self._hotkey_listener: Any = None
-        self._overlay_was_visible_before_capture = False
         self._jarvis_hud_was_visible_before_capture = False
 
         self._connect_signals()
 
     def _connect_signals(self) -> None:
-        self.sig_show_overlay.connect(self.overlay.show_overlay)
+        self.sig_show_overlay.connect(self.jarvis_hud.show_hud)
         self.sig_hide_overlay.connect(self._hide_all_siri_ui)
         self.sig_state.connect(self._apply_state)
-        self.sig_audio_level.connect(self.overlay.set_audio_level)
         self.sig_audio_level.connect(self.jarvis_hud.set_audio_level)
         self.sig_user_msg.connect(self._apply_user_msg)
         self.sig_stream_text.connect(self._apply_stream_text)
@@ -165,20 +161,14 @@ class TuffyController(QObject):
         self.sig_capture_visibility.connect(self._handle_capture_visibility)
         self.sig_jarvis_hud.connect(self._apply_jarvis_hud)
 
-        # Overlay user actions
-        self.overlay.mic_clicked.connect(lambda: self.summon_interactive(speak_greeting=False))
-        self.overlay.vision_clicked.connect(self.trigger_screen_review)
-        self.overlay.hud_clicked.connect(self.toggle_jarvis_hud)
-        self.overlay.memory_clicked.connect(self.open_memory_dialog)
-        self.overlay.new_chat_clicked.connect(self.start_new_conversation)
-        self.overlay.text_submitted.connect(self.handle_text_command)
-        self.overlay.settings_clicked.connect(self.open_settings)
-        self.overlay.dismissed.connect(self._on_overlay_dismissed)
-
-        # JARVIS Holographic HUD actions
+        # Primary JARVIS Holographic HUD actions
         self.jarvis_hud.mic_clicked.connect(lambda: self.summon_interactive(speak_greeting=False))
         self.jarvis_hud.vision_clicked.connect(self.trigger_screen_review)
+        self.jarvis_hud.memory_clicked.connect(self.open_memory_dialog)
+        self.jarvis_hud.new_chat_clicked.connect(self.start_new_conversation)
+        self.jarvis_hud.settings_clicked.connect(self.open_settings)
         self.jarvis_hud.command_submitted.connect(self.handle_text_command)
+        self.jarvis_hud.closed.connect(self._on_overlay_dismissed)
 
         # System tray actions
         self.tray.summon_requested.connect(lambda: self.summon_interactive(speak_greeting=True))
@@ -232,74 +222,59 @@ class TuffyController(QObject):
     def _apply_state(self, turn_id: int, state: WaveState, status_text: str) -> None:
         if turn_id != 0 and not self._is_current_turn(turn_id):
             return
-        self.overlay.set_state(state, status_text)
         self.jarvis_hud.set_state(state, status_text)
         self.edge_glow.set_active_state(state, enabled=self.config.edge_glow_enabled)
 
     def _apply_user_msg(self, turn_id: int, text: str) -> None:
         if not self._is_current_turn(turn_id):
             return
-        self.overlay.append_user_message(text)
-        self.jarvis_hud.set_feed_text(f"You: “{text}”")
+        self.jarvis_hud.append_user_message(text)
 
     def _apply_stream_text(self, turn_id: int, text: str) -> None:
         if not self._is_current_turn(turn_id):
             return
-        self.overlay.update_streaming_assistant_message(text)
-        self.jarvis_hud.set_feed_text(text)
+        self.jarvis_hud.update_streaming_assistant_message(text)
 
     def _apply_tuffy_msg(self, turn_id: int, text: str, badges: list[str]) -> None:
         if turn_id != 0 and not self._is_current_turn(turn_id):
             return
         if badges:
-            self.overlay.set_badges(badges)
-        self.overlay.append_assistant_message(text)
-        self.jarvis_hud.set_feed_text(text)
+            self.jarvis_hud.set_badges(badges)
+        self.jarvis_hud.append_assistant_message(text)
 
     def _apply_rich_card(self, turn_id: int, card: object) -> None:
         if turn_id != 0 and not self._is_current_turn(turn_id):
             return
-        self.overlay.set_rich_card(card if isinstance(card, dict) else None)
+        # Rich card info is already reflected in the JARVIS HUD conversation feed and telemetry panels.
 
     def _apply_wake_notice(self, turn_id: int, greeting: str) -> None:
         """Show wake greeting WITHOUT erasing any ongoing conversation on screen."""
         if not self._is_current_turn(turn_id):
             return
-        if self.overlay.has_messages:
-            # Keep the user's previous conversation & Tuffy's pending question visible!
-            self.overlay.set_transcript(f"Tuffy: {greeting}")
-        else:
-            self.overlay.set_response(greeting)
+        if not self.jarvis_hud.has_messages:
+            self.jarvis_hud.set_feed_text(greeting)
 
     def _apply_auto_hide(self, turn_id: int) -> None:
-        if not self._is_current_turn(turn_id):
-            return
-        self.overlay.schedule_auto_hide()
+        # Keep the JARVIS Command Deck open on desktop until the operator closes it (Esc / ✕ / "close hud").
+        return
 
     def _hide_all_siri_ui(self) -> None:
         self.edge_glow.force_hide()
-        self.overlay.hide()
-        self.overlay.reset_conversation()
+        self.jarvis_hud.hide_hud()
 
     def _handle_capture_visibility(self, visible: bool, done_event: threading.Event) -> None:
         try:
             if not visible:
-                self._overlay_was_visible_before_capture = self.overlay.isVisible()
                 self._jarvis_hud_was_visible_before_capture = self.jarvis_hud.isVisible()
                 self.edge_glow.force_hide()
-                if self._overlay_was_visible_before_capture:
-                    self.overlay.hide()
                 if self._jarvis_hud_was_visible_before_capture:
                     self.jarvis_hud.hide()
                 self.app.processEvents()
             else:
-                if self._overlay_was_visible_before_capture:
-                    self.overlay.show()
-                    self.overlay.raise_()
                 if self._jarvis_hud_was_visible_before_capture:
                     self.jarvis_hud.show()
                     self.jarvis_hud.raise_()
-                self.edge_glow.set_active_state(self.overlay.waveform.state, enabled=self.config.edge_glow_enabled)
+                self.edge_glow.set_active_state(self.jarvis_hud.state, enabled=self.config.edge_glow_enabled)
                 self.app.processEvents()
         finally:
             done_event.set()
@@ -336,7 +311,7 @@ class TuffyController(QObject):
 
         sync_startup_registration(self.config.run_on_startup)
 
-        # Pre-warm cached wake greetings & short replies (<30ms Siri reply!) + Windows apps index in background
+        # Pre-warm cached wake greetings & short replies (<30ms reply!) + Windows apps index in background
         quick_phrases = list(self.config.wake_responses) + [
             "Done!",
             "Got it!",
@@ -363,31 +338,27 @@ class TuffyController(QObject):
             )
             return
 
-        self.overlay.show_overlay()
+        self.jarvis_hud.show_hud()
         if not self.config.has_ai_access:
-            self.overlay.set_state(
+            self.jarvis_hud.set_state(
                 WaveState.IDLE,
-                f"Instant Mode — say '{self.config.wake_word.title()}' or press {self.config.hotkey}",
+                f"INSTANT MODE — SAY '{self.config.wake_word.upper()}' OR CLICK ARC-REACTOR",
             )
-            self.overlay.set_response(
-                "Hi, I'm Tuffy (created by Vivencio Michael Araneta)! I'm ready online or offline — say 'Tuffy' "
-                "in a normal voice to open apps, adjust brightness/volume, control music, set alarms/timers, "
-                "check news & weather, do math & conversions, or manage sticky notes!"
+            self.jarvis_hud.set_feed_text(
+                "J.A.R.V.I.S. // Tuffy OS online (created by Vivencio Michael Araneta). "
+                "Say 'Tuffy' or click the Arc-Reactor Core to begin."
             )
-            self.overlay.schedule_auto_hide(6.0)
         else:
             habits = self.memory.get_learned_habits_summary()
             n_hist = habits.get("total_interactions", 0)
-            mem_note = f" ({n_hist} learned interactions)" if n_hist > 0 else ""
-            self.overlay.set_state(
+            mem_note = f" • {n_hist} LEARNED" if n_hist > 0 else ""
+            self.jarvis_hud.set_state(
                 WaveState.IDLE,
-                f"Ready — say '{self.config.wake_word.title()}' or press {self.config.hotkey}{mem_note}",
+                f"ALL SYSTEMS NOMINAL — SAY '{self.config.wake_word.upper()}' OR CLICK CORE{mem_note}",
             )
-            self.overlay.set_response(
-                "Tuffy is active (online & offline ready)! Say 'Tuffy' in a normal voice anytime — "
-                "I'll also start automatically whenever you turn on your laptop."
+            self.jarvis_hud.set_feed_text(
+                "At your service. All systems nominal — standing by for voice or tactical command."
             )
-            self.overlay.schedule_auto_hide(5.5)
 
     def shutdown(self) -> None:
         self._begin_new_turn()
@@ -404,12 +375,12 @@ class TuffyController(QObject):
         self.app.quit()
 
     def start_new_conversation(self) -> None:
-        """Explicitly reset the conversation thread (only when the user clicks 'New')."""
+        """Explicitly reset the conversation thread (only when the user clicks 'NEW')."""
         self._begin_new_turn()
         self.brain.clear_history()
-        self.overlay.reset_conversation()
-        self.overlay.show_overlay()
-        self.overlay.set_state(WaveState.IDLE, "Started a fresh conversation")
+        self.jarvis_hud.reset_conversation()
+        self.jarvis_hud.show_hud()
+        self.jarvis_hud.set_state(WaveState.IDLE, "FRESH SESSION INITIALIZED")
         if self.config.wake_word_enabled:
             self.voice_listener.resume()
 
@@ -693,15 +664,13 @@ class TuffyController(QObject):
         sync_startup_registration(enabled)
 
     def open_memory_dialog(self) -> None:
-        self.overlay.cancel_auto_hide()
-        dlg = MemoryDialog(self.memory, parent=self.overlay)
+        dlg = MemoryDialog(self.memory, parent=self.jarvis_hud)
         dlg.exec()
 
     def open_settings(self) -> None:
         from tuffy.tools.startup import sync_startup_registration
 
-        self.overlay.cancel_auto_hide()
-        dlg = SettingsDialog(self.config, parent=self.overlay)
+        dlg = SettingsDialog(self.config, parent=self.jarvis_hud)
         if dlg.exec():
             self.config = dlg.updated_config()
             self.config.save()
@@ -718,7 +687,6 @@ class TuffyController(QObject):
             self.voice_listener.set_post_speech_silence(self.config.post_speech_silence)
             self.voice_listener.set_device(self.config.mic_device_index)
             self.tray.set_wake_checked(self.config.wake_word_enabled)
-            self.overlay._auto_hide_seconds = self.config.auto_hide_seconds
             if not self.config.edge_glow_enabled:
                 self.edge_glow.force_hide()
             if self.config.wake_word_enabled:
@@ -727,4 +695,4 @@ class TuffyController(QObject):
             else:
                 self.voice_listener.pause()
             self._start_hotkey_listener()
-            self.overlay.set_state(WaveState.IDLE, "Settings saved!")
+            self.jarvis_hud.set_state(WaveState.IDLE, "SETTINGS SAVED")

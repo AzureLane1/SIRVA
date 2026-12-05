@@ -88,14 +88,14 @@ def test_controller_initialization_and_tts_cleaner(qapp):
 
     cfg = TuffyConfig(gemini_api_key="", wake_word_enabled=False, tts_enabled=False)
     ctrl = TuffyController(app=qapp, config=cfg)
-    assert ctrl.overlay is not None
+    assert ctrl.jarvis_hud is not None
     assert ctrl.brain is not None
     assert ctrl.edge_glow is not None
     ctrl.edge_glow.set_active_state(WaveState.LISTENING, enabled=True)
     ctrl.edge_glow._tick()
     assert not ctrl.edge_glow.grab().isNull()
     ctrl.edge_glow.force_hide()
-    ctrl.overlay.close()
+    ctrl.jarvis_hud.close()
 
 
 def test_memory_dialog_renders(qapp, tmp_path: Path):
@@ -111,27 +111,23 @@ def test_memory_dialog_renders(qapp, tmp_path: Path):
 
 
 def test_overlay_clears_visual_chat_on_hide_but_preserves_memory(qapp):
-    from tuffy.controller import TuffyController
-
-    cfg = TuffyConfig(gemini_api_key="", wake_word_enabled=False, tts_enabled=False)
-    ctrl = TuffyController(app=qapp, config=cfg)
-
-    ctrl.overlay.show_overlay()
-    ctrl.overlay.append_user_message("Open PowerPoint")
-    ctrl.overlay.append_assistant_message("Opened PowerPoint. Do you want me to review your slides?")
-    assert ctrl.overlay.has_messages is True
+    overlay = TuffyOverlay(auto_hide_seconds=0)
+    overlay.show_overlay()
+    overlay.append_user_message("Open PowerPoint")
+    overlay.append_assistant_message("Opened PowerPoint. Do you want me to review your slides?")
+    assert overlay.has_messages is True
 
     # Backing out / hiding clears ONLY the visual overlay thread
-    ctrl.overlay.hide_overlay()
-    assert ctrl.overlay.has_messages is False
+    overlay.hide_overlay()
+    assert overlay.has_messages is False
 
     # Same for auto-hide when idle
-    ctrl.overlay.show_overlay()
-    ctrl.overlay.append_assistant_message("Hello again")
-    ctrl.overlay.set_state(WaveState.IDLE, "Ready")
-    ctrl.overlay._on_auto_hide_timeout()
-    assert ctrl.overlay.has_messages is False
-    ctrl.overlay.close()
+    overlay.show_overlay()
+    overlay.append_assistant_message("Hello again")
+    overlay.set_state(WaveState.IDLE, "Ready")
+    overlay._on_auto_hide_timeout()
+    assert overlay.has_messages is False
+    overlay.close()
 
 
 def test_siri_rich_card_renders_all_kinds_and_clears_on_hide(qapp):

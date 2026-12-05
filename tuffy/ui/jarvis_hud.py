@@ -13,7 +13,9 @@ from __future__ import annotations
 
 import collections
 from datetime import datetime
+import html
 import math
+import re
 import threading
 from typing import Any
 
@@ -27,6 +29,7 @@ from PyQt6.QtWidgets import (
     QLineEdit,
     QProgressBar,
     QPushButton,
+    QTextBrowser,
     QVBoxLayout,
     QWidget,
 )
@@ -313,7 +316,11 @@ class ArcReactorWidget(QWidget):
         painter.setPen(QPen(QColor(186, 230, 253, 235), 2.4))
         painter.drawPolygon(tri_poly)
 
-        # 7. Center status text inside core
+        # 7. Crisp dark backing disc + high-contrast status text inside core
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(2, 12, 24, 155))
+        painter.drawEllipse(QPointF(cx, cy - 2.0), 34.0, 24.0)
+
         painter.setPen(QColor("#F8FAFC"))
         f_title = QFont("Consolas", 11, QFont.Weight.Bold)
         painter.setFont(f_title)
@@ -326,8 +333,8 @@ class ArcReactorWidget(QWidget):
         }.get(self._state, "TUFFY")
         painter.drawText(QRectF(cx - 48, cy - 20, 96, 20), Qt.AlignmentFlag.AlignCenter, state_lbl)
 
-        painter.setPen(QColor(HUD_ICE))
-        f_sub = QFont("Consolas", 8, QFont.Weight.DemiBold)
+        painter.setPen(QColor("#7DD3FC"))
+        f_sub = QFont("Consolas", 8, QFont.Weight.Bold)
         painter.setFont(f_sub)
         painter.drawText(QRectF(cx - 48, cy + 1, 96, 16), Qt.AlignmentFlag.AlignCenter, f"CPU {self._cpu_readout}%")
 
@@ -335,27 +342,33 @@ class ArcReactorWidget(QWidget):
 
 
 class JarvisHudWindow(QWidget):
-    """Frameless translucent Stark/JARVIS OS Desktop HUD synced live with Tuffy."""
+    """Frameless translucent Stark/JARVIS OS Desktop HUD — Tuffy's primary Windows interface."""
 
     mic_clicked = pyqtSignal()
     vision_clicked = pyqtSignal()
+    memory_clicked = pyqtSignal()
+    new_chat_clicked = pyqtSignal()
+    settings_clicked = pyqtSignal()
     command_submitted = pyqtSignal(str)
     closed = pyqtSignal()
+    _sig_weather_ready = pyqtSignal(str)
 
     def __init__(self) -> None:
         super().__init__()
         self._drag_offset: QPoint | None = None
         self._last_net_io: tuple[float, int, int] | None = None
         self._weather_loaded = False
+        self._messages: list[tuple[str, str]] = []
+        self._streaming_active = False
 
-        self.setWindowTitle("TUFFY // JARVIS OS HUD")
+        self.setWindowTitle("TUFFY // J.A.R.V.I.S. OS")
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.WindowStaysOnTopHint
             | Qt.WindowType.Tool
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.setFixedSize(920, 520)
+        self.setFixedSize(940, 560)
 
         self._anim_timer = QTimer(self)
         self._anim_timer.setInterval(20)  # ~50 FPS smooth holographic rotation
@@ -365,13 +378,14 @@ class JarvisHudWindow(QWidget):
         self._telemetry_timer.setInterval(1000)  # 1 Hz live CPU/RAM/Disk/Battery/Clock/Net
         self._telemetry_timer.timeout.connect(self._refresh_telemetry)
 
+        self._sig_weather_ready.connect(self._apply_weather_text)
         self._build_ui()
 
     def _panel_style(self) -> str:
         return (
             "QFrame#hudPanel {"
-            "  background-color: rgba(6, 18, 34, 185);"
-            "  border: 1px solid rgba(34, 211, 238, 95);"
+            "  background-color: rgba(5, 16, 32, 205);"
+            "  border: 1px solid rgba(0, 240, 255, 105);"
             "  border-radius: 12px;"
             "}"
         )
@@ -396,7 +410,8 @@ class JarvisHudWindow(QWidget):
 
         # --- Top Stark OS Telemetry Header Bar ---
         top_bar = QHBoxLayout()
-        top_title = QLabel("●  TUFFY // J.A.R.V.I.S. OS   v4.0")
+        top_bar.setSpacing(6)
+        top_title = QLabel("◈  TUFFY // J.A.R.V.I.S. OS   v4.2")
         top_title.setStyleSheet(
             f"color: {HUD_CYAN}; font-family: {HUD_MONO}; font-size: 13px; "
             f"font-weight: 700; letter-spacing: 1.5px; background: transparent;"
@@ -406,16 +421,41 @@ class JarvisHudWindow(QWidget):
 
         user_tag = QLabel("OPERATOR: VIVENCIO MICHAEL ARANETA  |  GEMINI 4 HYDROGEN")
         user_tag.setStyleSheet(
-            f"color: {HUD_ICE}; font-family: {HUD_MONO}; font-size: 10.5px; background: transparent;"
+            f"color: {HUD_ICE}; font-family: {HUD_MONO}; font-size: 10px; background: transparent;"
         )
         top_bar.addWidget(user_tag)
 
+        top_btn_style = (
+            "QPushButton { background: rgba(0, 240, 255, 22); color: #BAE6FD; "
+            "border: 1px solid rgba(0, 240, 255, 105); border-radius: 6px; "
+            f"font-family: {HUD_MONO}; font-size: 10px; font-weight: 700; padding: 3px 8px; }}"
+            "QPushButton:hover { background: rgba(0, 240, 255, 175); color: #020814; }"
+        )
+        mem_btn = QPushButton("MEM")
+        mem_btn.setToolTip("View learned memory & routines")
+        mem_btn.setStyleSheet(top_btn_style)
+        mem_btn.clicked.connect(self.memory_clicked.emit)
+        top_bar.addWidget(mem_btn)
+
+        new_btn = QPushButton("NEW")
+        new_btn.setToolTip("Start fresh conversation")
+        new_btn.setStyleSheet(top_btn_style)
+        new_btn.clicked.connect(self.new_chat_clicked.emit)
+        top_bar.addWidget(new_btn)
+
+        set_btn = QPushButton("⚙")
+        set_btn.setFixedSize(26, 26)
+        set_btn.setToolTip("Tuffy Settings")
+        set_btn.setStyleSheet(top_btn_style)
+        set_btn.clicked.connect(self.settings_clicked.emit)
+        top_bar.addWidget(set_btn)
+
         close_btn = QPushButton("✕")
         close_btn.setFixedSize(26, 26)
-        close_btn.setToolTip("Close JARVIS HUD (Esc)")
+        close_btn.setToolTip("Minimize JARVIS HUD to tray (Esc)")
         close_btn.setStyleSheet(
-            "QPushButton { background: rgba(34, 211, 238, 28); color: #E0F2FE; "
-            "border: 1px solid rgba(34, 211, 238, 120); border-radius: 13px; font-weight: 700; }"
+            "QPushButton { background: rgba(0, 240, 255, 28); color: #E0F2FE; "
+            "border: 1px solid rgba(0, 240, 255, 120); border-radius: 13px; font-weight: 700; }"
             "QPushButton:hover { background: rgba(244, 63, 94, 175); color: white; border-color: #FB7185; }"
         )
         close_btn.clicked.connect(self.hide_hud)
@@ -486,14 +526,29 @@ class JarvisHudWindow(QWidget):
         )
         center_col.addWidget(self._hud_status)
 
-        self._hud_feed = QLabel("At your service. Standing by for voice or tactical command.")
-        self._hud_feed.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._hud_feed.setWordWrap(True)
-        self._hud_feed.setFixedHeight(52)
+        # Live action badges strip
+        self._badges_row = QHBoxLayout()
+        self._badges_row.setSpacing(5)
+        self._badges_row.addStretch(1)
+        center_col.addLayout(self._badges_row)
+
+        self._hud_feed = QTextBrowser(self)
+        self._hud_feed.setFrameShape(QFrame.Shape.NoFrame)
+        self._hud_feed.setOpenExternalLinks(True)
+        self._hud_feed.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._hud_feed.setFixedHeight(108)
         self._hud_feed.setStyleSheet(
-            f"color: #E2E8F0; background: rgba(6, 18, 34, 175); "
-            f"border: 1px solid rgba(34, 211, 238, 70); border-radius: 10px; "
-            f"padding: 6px 10px; font-family: 'Segoe UI', sans-serif; font-size: 12px;"
+            "QTextBrowser {"
+            "  color: #E6FAFF; background: rgba(4, 15, 30, 210);"
+            "  border: 1px solid rgba(0, 240, 255, 85); border-radius: 10px;"
+            "  padding: 7px 10px; font-family: 'Segoe UI', sans-serif; font-size: 12.5px;"
+            "}"
+            "QScrollBar:vertical { width: 5px; background: transparent; margin: 4px 2px; }"
+            "QScrollBar::handle:vertical { background: rgba(0, 240, 255, 130); border-radius: 2px; }"
+            "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }"
+        )
+        self._hud_feed.setHtml(
+            "<p style='margin:0; color:#BAE6FD;'>At your service. Standing by for voice or tactical command.</p>"
         )
         center_col.addWidget(self._hud_feed)
 
@@ -651,10 +706,19 @@ class JarvisHudWindow(QWidget):
         except Exception:
             pass
 
+    def _apply_weather_text(self, txt: str) -> None:
+        self._weather_label.setText(txt)
+
     def _fetch_weather_async(self) -> None:
         if self._weather_loaded:
             return
         self._weather_loaded = True
+
+        def _emit_safe(msg: str) -> None:
+            try:
+                self._sig_weather_ready.emit(msg)
+            except RuntimeError:
+                pass
 
         def _worker() -> None:
             try:
@@ -663,24 +727,134 @@ class JarvisHudWindow(QWidget):
                 res = get_weather("")
                 if res.get("ok"):
                     card = res.get("rich_card") or {}
-                    city = card.get("city", "Local")
-                    temp = card.get("temp", "--")
+                    loc = card.get("location") or card.get("city") or "Local"
+                    icon = card.get("icon", "🌤️")
+                    temp_c = card.get("temp_c")
+                    temp_f = card.get("temp_f")
                     cond = card.get("condition", "")
-                    details = card.get("details", "")
-                    txt = f"WEATHER // {city}\n{temp} • {cond}\n{details}".strip()
-                    QTimer.singleShot(0, lambda t=txt: self._weather_label.setText(t))
+                    hum = card.get("humidity")
+                    wind = card.get("wind_kph")
+                    temp_str = f"{temp_c}°C ({temp_f}°F)" if temp_c is not None else "--"
+                    det_parts = []
+                    if hum is not None:
+                        det_parts.append(f"Hum {hum}%")
+                    if wind is not None:
+                        det_parts.append(f"Wind {wind} km/h")
+                    details = " • ".join(det_parts)
+                    txt = f"{icon} {str(loc).upper()}\n{temp_str} • {cond}\n{details}".strip()
+                    _emit_safe(txt)
+                else:
+                    _emit_safe("ATMO: Offline — say 'weather in <city>'")
             except Exception:
-                pass
+                _emit_safe("ATMO: Telemetry standby")
 
         threading.Thread(target=_worker, name="TuffyHudWeather", daemon=True).start()
 
+    @property
+    def state(self) -> WaveState:
+        return self.reactor._state
+
+    @property
+    def has_messages(self) -> bool:
+        return bool(self._messages)
+
+    @staticmethod
+    def _format_html(text: str) -> str:
+        escaped = html.escape(text)
+        escaped = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", escaped)
+        escaped = re.sub(
+            r"`([^`]+)`",
+            r"<code style='background:rgba(0,240,255,22); padding:1px 4px; border-radius:3px;'>\1</code>",
+            escaped,
+        )
+        return escaped.replace("\n", "<br/>")
+
+    def _render_feed(self) -> None:
+        if not self._messages:
+            self._hud_feed.setHtml(
+                "<p style='margin:0; color:#BAE6FD;'>At your service. Standing by for voice or tactical command.</p>"
+            )
+            return
+        blocks: list[str] = []
+        for role, text in self._messages[-12:]:
+            fmt = self._format_html(text)
+            if role == "user":
+                blocks.append(
+                    f"<p style='margin:0 0 5px 0; color:#00F0FF; font-size:11.5px;'>"
+                    f"<b>YOU:</b> <i>“{fmt}”</i></p>"
+                )
+            else:
+                blocks.append(
+                    f"<p style='margin:0 0 6px 0; color:#E6FAFF; font-size:12.5px;'>"
+                    f"<b style='color:#FFB020;'>TUFFY:</b> {fmt}</p>"
+                )
+        self._hud_feed.setHtml("".join(blocks))
+        sb = self._hud_feed.verticalScrollBar()
+        sb.setValue(sb.maximum())
+
+    def append_user_message(self, text: str) -> None:
+        cleaned = (text or "").strip()
+        if not cleaned:
+            return
+        self._streaming_active = False
+        self._messages.append(("user", cleaned))
+        if len(self._messages) > 40:
+            self._messages = self._messages[-40:]
+        self._render_feed()
+
+    def update_streaming_assistant_message(self, text: str) -> None:
+        cleaned = (text or "").strip()
+        if not cleaned:
+            return
+        if self._streaming_active and self._messages and self._messages[-1][0] == "tuffy":
+            self._messages[-1] = ("tuffy", cleaned)
+        else:
+            self._streaming_active = True
+            self._messages.append(("tuffy", cleaned))
+        self._render_feed()
+
+    def append_assistant_message(self, text: str) -> None:
+        cleaned = (text or "").strip()
+        if not cleaned:
+            return
+        if self._streaming_active and self._messages and self._messages[-1][0] == "tuffy":
+            self._messages[-1] = ("tuffy", cleaned)
+            self._streaming_active = False
+        else:
+            self._messages.append(("tuffy", cleaned))
+            if len(self._messages) > 40:
+                self._messages = self._messages[-40:]
+        self._render_feed()
+
+    def set_badges(self, badges: list[str]) -> None:
+        while self._badges_row.count() > 1:
+            item = self._badges_row.takeAt(0)
+            w = item.widget()
+            if w is not None:
+                w.deleteLater()
+        for b in (badges or [])[:4]:
+            pill = QLabel(b)
+            pill.setStyleSheet(
+                f"color: {HUD_CYAN}; background: rgba(0, 240, 255, 22); "
+                f"border: 1px solid rgba(0, 240, 255, 115); border-radius: 4px; "
+                f"padding: 1px 6px; font-family: {HUD_MONO}; font-size: 9.5px; font-weight: 700;"
+            )
+            self._badges_row.insertWidget(self._badges_row.count() - 1, pill)
+
+    def reset_conversation(self) -> None:
+        self._streaming_active = False
+        self._messages.clear()
+        self.set_badges([])
+        self._render_feed()
+
     def show_hud(self) -> None:
-        screen = QApplication.primaryScreen()
-        if screen is not None:
-            geo = screen.availableGeometry()
-            x = geo.x() + (geo.width() - self.width()) // 2
-            y = geo.y() + (geo.height() - self.height()) // 2
-            self.move(x, y)
+        if not self.isVisible():
+            screen = QApplication.primaryScreen()
+            if screen is not None:
+                geo = screen.availableGeometry()
+                x = geo.x() + (geo.width() - self.width()) // 2
+                y = geo.y() + (geo.height() - self.height()) // 2
+                self.move(x, y)
         self._refresh_telemetry()
         self._fetch_weather_async()
         if not self._anim_timer.isActive():
@@ -705,9 +879,11 @@ class JarvisHudWindow(QWidget):
             self.reactor.set_audio_level(level)
 
     def set_feed_text(self, text: str) -> None:
-        cleaned = (text or "").strip().replace("**", "")
+        cleaned = (text or "").strip()
         if cleaned:
-            self._hud_feed.setText(cleaned[:180])
+            self._messages = [("tuffy", cleaned)]
+            self._streaming_active = False
+            self._render_feed()
 
     def paintEvent(self, _event) -> None:
         painter = QPainter(self)
@@ -717,19 +893,19 @@ class JarvisHudWindow(QWidget):
         path.addRoundedRect(float(rect.x()), float(rect.y()), float(rect.width()), float(rect.height()), 22.0, 22.0)
 
         bg = QLinearGradient(0, 0, float(self.width()), float(self.height()))
-        bg.setColorAt(0.0, QColor(3, 12, 26, 238))
-        bg.setColorAt(0.5, QColor(6, 20, 40, 235))
-        bg.setColorAt(1.0, QColor(4, 14, 30, 240))
+        bg.setColorAt(0.0, QColor(3, 10, 22, 245))
+        bg.setColorAt(0.5, QColor(5, 16, 34, 242))
+        bg.setColorAt(1.0, QColor(3, 12, 26, 246))
         painter.fillPath(path, bg)
 
         # Stark holographic double-rim cyan border
-        painter.setPen(QPen(QColor(34, 211, 238, 175), 1.8))
+        painter.setPen(QPen(QColor(0, 240, 255, 185), 1.8))
         painter.drawPath(path)
 
         inner = rect.adjusted(5, 5, -5, -5)
         inner_path = QPainterPath()
         inner_path.addRoundedRect(float(inner.x()), float(inner.y()), float(inner.width()), float(inner.height()), 18.0, 18.0)
-        painter.setPen(QPen(QColor(125, 211, 252, 48), 1.0))
+        painter.setPen(QPen(QColor(125, 211, 252, 55), 1.0))
         painter.drawPath(inner_path)
         painter.end()
 

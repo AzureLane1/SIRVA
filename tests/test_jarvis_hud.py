@@ -50,7 +50,7 @@ def test_jarvis_hud_zero_idle_timers_and_rendering():
     hud.repaint()
     app.processEvents()
 
-    assert "nominal" in hud._hud_feed.text().lower()
+    assert "nominal" in hud._hud_feed.toPlainText().lower()
 
     # Command submission signal works
     submitted: list[str] = []
