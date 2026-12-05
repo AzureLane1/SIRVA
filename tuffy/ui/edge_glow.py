@@ -92,30 +92,50 @@ class SiriEdgeGlowOverlay(QWidget):
 
         grad = QConicalGradient(cx, cy, self._angle)
         if self._state == WaveState.VISION:
-            colors = ["#06B6D4", "#34D399", "#38BDF8", "#818CF8", "#06B6D4"]
+            colors = ["#00F0FF", "#34D399", "#7DD3FC", "#0EA5E9", "#00F0FF"]
         elif self._state == WaveState.THINKING:
-            colors = ["#6366F1", "#A855F7", "#EC4899", "#38BDF8", "#6366F1"]
+            colors = ["#00F0FF", "#FFB020", "#38BDF8", "#0284C7", "#00F0FF"]
+        elif self._state == WaveState.LISTENING:
+            colors = ["#FFB020", "#00F0FF", "#7DD3FC", "#FFB020"]
         else:
-            colors = ["#22D3EE", "#818CF8", "#F472B6", "#FB7185", "#38BDF8", "#22D3EE"]
+            colors = ["#00F0FF", "#38BDF8", "#7DD3FC", "#0284C7", "#00F0FF"]
 
         n = len(colors) - 1
         for i, hex_col in enumerate(colors):
             grad.setColorAt(i / float(n), QColor(hex_col))
 
         breath = 0.85 + 0.15 * math.sin(self._pulse)
-        # Layered soft outer-to-inner feathered glow strokes along screen edges
+        # Layered soft outer-to-inner feathered Stark visor glow strokes along screen edges
         layers = [
             (22.0, 0.10),
             (14.0, 0.16),
             (8.0, 0.28),
-            (3.5, 0.62),
+            (3.0, 0.65),
         ]
         for pen_w, opacity in layers:
             painter.setOpacity(min(1.0, self._alpha * opacity * breath))
             inset = pen_w / 2.0
             rect_path = QPainterPath()
-            rect_path.addRoundedRect(inset, inset, max(1.0, w - pen_w), max(1.0, h - pen_w), 14.0, 14.0)
+            rect_path.addRoundedRect(inset, inset, max(1.0, w - pen_w), max(1.0, h - pen_w), 12.0, 12.0)
             painter.setPen(QPen(grad, pen_w))
             painter.drawPath(rect_path)
 
+        # Iron Man helmet visor L-shaped corner targeting brackets
+        painter.setOpacity(min(1.0, self._alpha * 0.78 * breath))
+        bracket_col = QColor("#FFB020") if self._state == WaveState.LISTENING else QColor("#00F0FF")
+        painter.setPen(QPen(bracket_col, 2.6))
+        m = 16.0
+        arm = 42.0
+        # Top-Left
+        painter.drawLine(int(m), int(m), int(m + arm), int(m))
+        painter.drawLine(int(m), int(m), int(m), int(m + arm))
+        # Top-Right
+        painter.drawLine(int(w - m), int(m), int(w - m - arm), int(m))
+        painter.drawLine(int(w - m), int(m), int(w - m), int(m + arm))
+        # Bottom-Left
+        painter.drawLine(int(m), int(h - m), int(m + arm), int(h - m))
+        painter.drawLine(int(m), int(h - m), int(m), int(h - m - arm))
+        # Bottom-Right
+        painter.drawLine(int(w - m), int(h - m), int(w - m - arm), int(h - m))
+        painter.drawLine(int(w - m), int(h - m), int(w - m), int(h - m - arm))
         painter.end()

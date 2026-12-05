@@ -106,6 +106,60 @@ class SparklineWidget(QWidget):
         painter.end()
 
 
+class RadialGaugeWidget(QWidget):
+    """Iron Man suit-style circular glowing arc gauge with tick marks and amber high-load alert."""
+
+    def __init__(self, label: str, accent: str = HUD_CYAN, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._label = label
+        self._accent = accent
+        self._value: float = 0.0
+        self._subtext: str = "--"
+        self.setFixedSize(116, 94)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+
+    def set_value(self, pct: float, subtext: str = "") -> None:
+        self._value = max(0.0, min(100.0, float(pct)))
+        self._subtext = subtext or f"{int(round(self._value))}%"
+        self.update()
+
+    def paintEvent(self, _event) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        w, h = float(self.width()), float(self.height())
+        cx, cy = w / 2.0, h * 0.43
+        r = min(w, h) * 0.34
+
+        rect = QRectF(cx - r, cy - r, r * 2.0, r * 2.0)
+        track_pen = QPen(QColor(0, 240, 255, 38), 5.0)
+        track_pen.setCapStyle(Qt.PenCapStyle.FlatCap)
+        painter.setPen(track_pen)
+        painter.drawArc(rect, 210 * 16, -240 * 16)
+
+        is_warn = self._value >= 82.0 and self._label != "POWER"
+        col = QColor("#FFB020") if is_warn else QColor(self._accent)
+        arc_pen = QPen(col, 5.2)
+        arc_pen.setCapStyle(Qt.PenCapStyle.FlatCap)
+        painter.setPen(arc_pen)
+        span = int(round(-240.0 * (self._value / 100.0) * 16.0))
+        painter.drawArc(rect, 210 * 16, span)
+
+        painter.setPen(QPen(QColor(125, 211, 252, 75), 1.0))
+        painter.drawEllipse(QPointF(cx, cy), r - 6.5, r - 6.5)
+
+        painter.setPen(QColor("#F0FDFF"))
+        painter.setFont(QFont("Consolas", 10, QFont.Weight.Bold))
+        painter.drawText(QRectF(cx - r, cy - 10, r * 2.0, 20), Qt.AlignmentFlag.AlignCenter, f"{int(round(self._value))}%")
+
+        painter.setPen(QColor(HUD_CYAN))
+        painter.setFont(QFont("Consolas", 8, QFont.Weight.Bold))
+        painter.drawText(QRectF(0, h - 25, w, 13), Qt.AlignmentFlag.AlignCenter, self._label)
+        painter.setPen(QColor(HUD_ICE))
+        painter.setFont(QFont("Consolas", 7))
+        painter.drawText(QRectF(0, h - 13, w, 12), Qt.AlignmentFlag.AlignCenter, self._subtext)
+        painter.end()
+
+
 class ArcReactorWidget(QWidget):
     """Interactive 60 FPS holographic JARVIS Arc-Reactor Core reacting live to Tuffy's voice."""
 
@@ -170,21 +224,21 @@ class ArcReactorWidget(QWidget):
         cx, cy = w / 2.0, h / 2.0
         max_r = min(w, h) / 2.0 - 8.0
 
-        # Accent color reflects live assistant state
-        primary = QColor("#22D3EE")
+        # Accent color reflects live assistant state (Stark Cyan + Gold)
+        primary = QColor("#00F0FF")
         if self._state == WaveState.VISION:
             primary = QColor("#34D399")
         elif self._state == WaveState.THINKING:
-            primary = QColor("#818CF8")
+            primary = QColor("#FFB020")
         elif self._state == WaveState.LISTENING:
-            primary = QColor("#38BDF8")
+            primary = QColor("#FFB020")
 
         # 1. Soft holographic radial aura
         aura = QRadialGradient(cx, cy, max_r * (0.92 + 0.08 * self._smooth_level))
         c0 = QColor(primary)
-        c0.setAlpha(int(65 + 75 * self._smooth_level))
+        c0.setAlpha(int(68 + 80 * self._smooth_level))
         c1 = QColor(primary)
-        c1.setAlpha(18)
+        c1.setAlpha(20)
         aura.setColorAt(0.0, c0)
         aura.setColorAt(0.58, c1)
         aura.setColorAt(1.0, QColor(0, 0, 0, 0))
@@ -192,9 +246,20 @@ class ArcReactorWidget(QWidget):
         painter.setBrush(aura)
         painter.drawEllipse(QPointF(cx, cy), max_r, max_r)
 
+        # 1b. Stark targeting crosshairs + sweeping radar sector
+        painter.setPen(QPen(QColor(0, 240, 255, 45), 1.0))
+        painter.drawLine(QPointF(cx - max_r, cy), QPointF(cx - max_r + 18, cy))
+        painter.drawLine(QPointF(cx + max_r - 18, cy), QPointF(cx + max_r, cy))
+        painter.drawLine(QPointF(cx, cy - max_r), QPointF(cx, cy - max_r + 18))
+        painter.drawLine(QPointF(cx, cy + max_r - 18), QPointF(cx, cy + max_r))
+        sweep_rect = QRectF(cx - (max_r - 6), cy - (max_r - 6), (max_r - 6) * 2, (max_r - 6) * 2)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(primary.red(), primary.green(), primary.blue(), 22))
+        painter.drawPie(sweep_rect, int((-self._angle_outer * 1.4) * 16), int(34 * 16))
+
         # 2. Outer segmented Stark HUD ring (rotating clockwise)
         outer_rect = QRectF(cx - max_r, cy - max_r, max_r * 2, max_r * 2)
-        pen_outer = QPen(QColor(primary.red(), primary.green(), primary.blue(), 170), 2.4)
+        pen_outer = QPen(QColor(primary.red(), primary.green(), primary.blue(), 190), 2.5)
         pen_outer.setCapStyle(Qt.PenCapStyle.FlatCap)
         painter.setPen(pen_outer)
         painter.setBrush(Qt.BrushStyle.NoBrush)
@@ -370,39 +435,32 @@ class JarvisHudWindow(QWidget):
         l_lay.setContentsMargins(12, 10, 12, 10)
         l_lay.setSpacing(7)
 
-        l_hdr = QLabel("SYSTEM TELEMETRY")
-        l_hdr.setStyleSheet(f"color: {HUD_CYAN}; font-family: {HUD_MONO}; font-size: 11px; font-weight: 700;")
+        l_hdr = QLabel("◈ SYSTEM TELEMETRY")
+        l_hdr.setStyleSheet(f"color: {HUD_CYAN}; font-family: {HUD_MONO}; font-size: 11px; font-weight: 700; letter-spacing: 1px;")
         l_lay.addWidget(l_hdr)
 
-        self._cpu_label = QLabel("CPU LOAD: --%")
-        self._cpu_label.setStyleSheet(f"color: #E0F2FE; font-family: {HUD_MONO}; font-size: 11px;")
+        # 2x2 Iron Man Circular Arc Telemetry Gauges (CPU, RAM, DISK, POWER)
+        g_row1 = QHBoxLayout()
+        g_row1.setSpacing(6)
+        self._cpu_gauge = RadialGaugeWidget("CPU CORE", "#00F0FF", parent=left_panel)
+        self._ram_gauge = RadialGaugeWidget("MEMORY", "#38BDF8", parent=left_panel)
+        g_row1.addWidget(self._cpu_gauge)
+        g_row1.addWidget(self._ram_gauge)
+        l_lay.addLayout(g_row1)
+
+        g_row2 = QHBoxLayout()
+        g_row2.setSpacing(6)
+        self._disk_gauge = RadialGaugeWidget("STORAGE", "#7DD3FC", parent=left_panel)
+        self._bat_gauge = RadialGaugeWidget("POWER", HUD_EMERALD, parent=left_panel)
+        g_row2.addWidget(self._disk_gauge)
+        g_row2.addWidget(self._bat_gauge)
+        l_lay.addLayout(g_row2)
+
+        self._cpu_label = QLabel("CPU OSCILLOSCOPE: --%")
+        self._cpu_label.setStyleSheet(f"color: #E0F2FE; font-family: {HUD_MONO}; font-size: 10px;")
         l_lay.addWidget(self._cpu_label)
         self._cpu_spark = SparklineWidget(parent=left_panel)
         l_lay.addWidget(self._cpu_spark)
-
-        self._ram_label = QLabel("MEMORY (RAM): --%")
-        self._ram_label.setStyleSheet(f"color: #E0F2FE; font-family: {HUD_MONO}; font-size: 11px;")
-        l_lay.addWidget(self._ram_label)
-        self._ram_bar = QProgressBar()
-        self._ram_bar.setRange(0, 100)
-        self._ram_bar.setStyleSheet(self._bar_style("#38BDF8"))
-        l_lay.addWidget(self._ram_bar)
-
-        self._disk_label = QLabel("STORAGE: -- GB FREE")
-        self._disk_label.setStyleSheet(f"color: #E0F2FE; font-family: {HUD_MONO}; font-size: 11px;")
-        l_lay.addWidget(self._disk_label)
-        self._disk_bar = QProgressBar()
-        self._disk_bar.setRange(0, 100)
-        self._disk_bar.setStyleSheet(self._bar_style("#818CF8"))
-        l_lay.addWidget(self._disk_bar)
-
-        self._bat_label = QLabel("POWER CORE: --%")
-        self._bat_label.setStyleSheet(f"color: {HUD_EMERALD}; font-family: {HUD_MONO}; font-size: 11px; font-weight: 600;")
-        l_lay.addWidget(self._bat_label)
-        self._bat_bar = QProgressBar()
-        self._bat_bar.setRange(0, 100)
-        self._bat_bar.setStyleSheet(self._bar_style(HUD_EMERALD))
-        l_lay.addWidget(self._bat_bar)
 
         self._net_label = QLabel("NET I/O: ↓ 0 KB/s  ↑ 0 KB/s")
         self._net_label.setStyleSheet(f"color: {HUD_ICE}; font-family: {HUD_MONO}; font-size: 10.5px;")
@@ -548,7 +606,8 @@ class JarvisHudWindow(QWidget):
             return
         try:
             cpu = int(round(psutil.cpu_percent(interval=None)))
-            self._cpu_label.setText(f"CPU LOAD: {cpu}%")
+            self._cpu_label.setText(f"CPU OSCILLOSCOPE: {cpu}%")
+            self._cpu_gauge.set_value(cpu, "NOMINAL" if cpu < 80 else "HIGH LOAD")
             self._cpu_spark.push_value(cpu)
             self.reactor.set_cpu_readout(cpu)
         except Exception:
@@ -558,16 +617,14 @@ class JarvisHudWindow(QWidget):
             vm = psutil.virtual_memory()
             used_gb = vm.used / (1024**3)
             tot_gb = vm.total / (1024**3)
-            self._ram_label.setText(f"MEMORY: {int(vm.percent)}% ({used_gb:.1f}/{tot_gb:.1f} GB)")
-            self._ram_bar.setValue(int(vm.percent))
+            self._ram_gauge.set_value(vm.percent, f"{used_gb:.1f}/{tot_gb:.0f} GB")
         except Exception:
             pass
 
         try:
             du = psutil.disk_usage("/")
             free_gb = du.free / (1024**3)
-            self._disk_label.setText(f"STORAGE: {free_gb:.1f} GB FREE ({int(du.percent)}%)")
-            self._disk_bar.setValue(int(du.percent))
+            self._disk_gauge.set_value(du.percent, f"{free_gb:.0f} GB FREE")
         except Exception:
             pass
 
@@ -575,12 +632,10 @@ class JarvisHudWindow(QWidget):
             bat = psutil.sensors_battery()
             if bat is not None:
                 pct = int(round(bat.percent))
-                plug = "CHARGING" if bat.power_plugged else "ON BATTERY"
-                self._bat_label.setText(f"POWER CORE: {pct}% ({plug})")
-                self._bat_bar.setValue(pct)
+                plug = "CHARGING" if bat.power_plugged else "BATTERY"
+                self._bat_gauge.set_value(pct, plug)
             else:
-                self._bat_label.setText("POWER CORE: AC POWER")
-                self._bat_bar.setValue(100)
+                self._bat_gauge.set_value(100, "AC POWER")
         except Exception:
             pass
 

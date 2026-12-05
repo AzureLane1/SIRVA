@@ -15,7 +15,7 @@ from tuffy.config import TuffyConfig
 from tuffy.memory.learning import AdaptiveMemory
 from tuffy.tools.registry import ToolExecutionContext, TuffyToolset
 from tuffy.tools.sticky_notes_store import StickyNoteStore
-from tuffy.ui.jarvis_hud import ArcReactorWidget, JarvisHudWindow, SparklineWidget
+from tuffy.ui.jarvis_hud import ArcReactorWidget, JarvisHudWindow, RadialGaugeWidget, SparklineWidget
 from tuffy.ui.waveform import WaveState
 
 
@@ -40,12 +40,13 @@ def test_jarvis_hud_zero_idle_timers_and_rendering():
     assert hud._anim_timer.isActive()
     assert hud._telemetry_timer.isActive()
 
-    # Step Arc-Reactor animation & sparkline + paint without errors
+    # Step Arc-Reactor animation & sparkline + radial gauges + paint without errors
     hud.set_state(WaveState.LISTENING, "LISTENING FOR COMMAND")
     hud.set_audio_level(0.75)
     hud.set_feed_text("All systems nominal.")
     hud.reactor.step_animation()
     hud._cpu_spark.push_value(42.5)
+    hud._cpu_gauge.set_value(42.5, "NOMINAL")
     hud.repaint()
     app.processEvents()
 
@@ -68,7 +69,7 @@ def test_jarvis_hud_zero_idle_timers_and_rendering():
 
 
 def test_arc_reactor_and_sparkline_widgets_standalone():
-    """Standalone ArcReactorWidget and SparklineWidget update and paint cleanly."""
+    """Standalone ArcReactorWidget, RadialGaugeWidget, and SparklineWidget update and paint cleanly."""
     app = _get_app()
     reactor = ArcReactorWidget()
     reactor.show()
@@ -77,6 +78,11 @@ def test_arc_reactor_and_sparkline_widgets_standalone():
     reactor.set_cpu_readout(55)
     reactor.step_animation()
     reactor.repaint()
+
+    gauge = RadialGaugeWidget("CPU CORE")
+    gauge.show()
+    gauge.set_value(88.0, "HIGH LOAD")
+    gauge.repaint()
 
     spark = SparklineWidget(max_points=10)
     spark.show()
@@ -88,6 +94,7 @@ def test_arc_reactor_and_sparkline_widgets_standalone():
     assert len(spark._values) == 10
     assert spark._values[-1] == 35.0
     reactor.close()
+    gauge.close()
     spark.close()
 
 

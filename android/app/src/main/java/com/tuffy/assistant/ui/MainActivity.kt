@@ -70,7 +70,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private lateinit var soundWave: SoundWaveView
     private lateinit var statusLabel: TextView
     private lateinit var inputBox: EditText
-    private var jarvisModeActive: Boolean = false
+    private var jarvisModeActive: Boolean = true
 
     private val driveFolderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
@@ -166,24 +166,24 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun buildRootLayout(): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#0B0F1A"))
+            setBackgroundColor(Color.parseColor("#030A16"))
             setPadding(dp(14), dp(16), dp(14), dp(14))
         }
 
-        // Top header bar
+        // Top Iron Man J.A.R.V.I.S. HUD Header Bar
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         val title = TextView(this).apply {
-            text = "● Tuffy"
-            setTextColor(Color.parseColor("#38BDF8"))
-            textSize = 19f
-            setTypeface(null, Typeface.BOLD)
+            text = "◈ J.A.R.V.I.S. // TUFFY"
+            setTextColor(Color.parseColor("#00F0FF"))
+            textSize = 15.5f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         val hudBtn = makeSmallButton("⚡ HUD") { toggleJarvisHud() }
-        val memBtn = makeSmallButton("Memory") { openMemoryDialog() }
+        val memBtn = makeSmallButton("Mem") { openMemoryDialog() }
         val newBtn = makeSmallButton("New") { resetConversation() }
         val setBtn = makeSmallButton("⚙") { openSettingsDialog() }
         header.addView(title)
@@ -221,30 +221,31 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
         root.addView(chatScroll)
 
-        // 1-Click Smart Quick-Action Chips (same strip as Windows Tuffy!)
+        // 1-Click Stark Tactical Quick-Action Chips
         val chipsRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, dp(6), 0, dp(6))
         }
         val chips = listOf(
-            "🔋 Battery" to "check battery health",
-            "⚡ System" to "check system status",
-            "📰 News" to "show me top news",
-            "🌤️ Weather" to "what's the weather",
-            "📚 Study" to "toggle study mode",
-            "🔦 Flash" to "turn on flashlight",
-            "☁️ Sync" to "sync to google drive"
+            "⚡ DIAG" to "check system status",
+            "🔋 POWER" to "check battery health",
+            "📰 INTEL" to "show me top news",
+            "🌤️ ATMO" to "what's the weather",
+            "📚 FOCUS" to "toggle study mode",
+            "🔦 BEAM" to "turn on flashlight",
+            "☁️ SYNC" to "sync to google drive"
         )
         for ((label, cmd) in chips) {
             val chip = Button(this).apply {
                 text = label
                 isAllCaps = false
-                textSize = 12f
-                setTextColor(Color.parseColor("#E2E8F0"))
-                background = pillDrawable("#172038", "#4F46E5", 16)
+                textSize = 11f
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                setTextColor(Color.parseColor("#BAE6FD"))
+                background = pillDrawable("#061A30", "#00F0FF", 8)
                 minHeight = 0
                 minimumHeight = 0
-                setPadding(dp(12), dp(6), dp(12), dp(6))
+                setPadding(dp(10), dp(6), dp(10), dp(6))
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
@@ -259,10 +260,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
         root.addView(chipsScroll)
 
-        // Holographic J.A.R.V.I.S. Arc-Reactor Core (shown when ⚡ HUD is active — tap core to speak!)
+        // Centerpiece Holographic J.A.R.V.I.S. Arc-Reactor Core (ACTIVE BY DEFAULT — tap core to speak!)
         jarvisCore = JarvisCoreView(this).apply {
-            visibility = View.GONE
-            layoutParams = LinearLayout.LayoutParams(dp(180), dp(180)).apply {
+            visibility = if (jarvisModeActive) View.VISIBLE else View.GONE
+            layoutParams = LinearLayout.LayoutParams(dp(186), dp(186)).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
                 topMargin = dp(4)
                 bottomMargin = dp(4)
@@ -271,32 +272,35 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
         root.addView(jarvisCore)
 
-        // 60 FPS Neon Animated Sound Wave
+        // 60 FPS Holographic Sound Wave (alternate compact view when HUD toggled off)
         soundWave = SoundWaveView(this).apply {
+            visibility = if (jarvisModeActive) View.GONE else View.VISIBLE
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(64))
         }
         root.addView(soundWave)
 
         statusLabel = TextView(this).apply {
-            text = "Say \"Hey Tuffy\" or tap Mic • Offline + Gemini 4 Ready"
-            setTextColor(Color.parseColor("#94A3B8"))
-            textSize = 12f
+            text = "J.A.R.V.I.S. OS ONLINE — TAP ARC-REACTOR OR SAY \"HEY TUFFY\""
+            setTextColor(Color.parseColor("#7DD3FC"))
+            textSize = 10.5f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             gravity = Gravity.CENTER
             setPadding(0, dp(2), 0, dp(8))
         }
         root.addView(statusLabel)
 
-        // Input bar + Mic button
+        // Stark Tactical Command Bar + Mic button
         val inputRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         inputBox = EditText(this).apply {
-            hint = "Ask Tuffy anything..."
-            setHintTextColor(Color.parseColor("#64748B"))
-            setTextColor(Color.parseColor("#F8FAFC"))
-            textSize = 14.5f
-            background = pillDrawable("#131B2E", "#334155", 20)
+            hint = "Issue command to J.A.R.V.I.S. // Tuffy..."
+            setHintTextColor(Color.parseColor("#38BDF8"))
+            setTextColor(Color.parseColor("#E6FAFF"))
+            textSize = 13.5f
+            typeface = Typeface.MONOSPACE
+            background = pillDrawable("#05162A", "#00F0FF", 10)
             setPadding(dp(14), dp(10), dp(14), dp(10))
             imeOptions = EditorInfo.IME_ACTION_SEND
             setSingleLine(true)
@@ -315,11 +319,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
         }
         val sendBtn = Button(this).apply {
-            text = "Send"
+            text = "EXEC"
             isAllCaps = false
-            textSize = 13f
-            setTextColor(Color.WHITE)
-            background = pillDrawable("#4F46E5", "#818CF8", 18)
+            textSize = 12f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            setTextColor(Color.parseColor("#020814"))
+            background = pillDrawable("#00F0FF", "#7DD3FC", 10)
             minHeight = 0
             minimumHeight = 0
             setPadding(dp(14), dp(10), dp(14), dp(10))
@@ -339,7 +344,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             text = "🎙️"
             textSize = 16f
             setTextColor(Color.WHITE)
-            background = pillDrawable("#0EA5E9", "#38BDF8", 22)
+            background = pillDrawable("#082642", "#FFB020", 12)
             minHeight = 0
             minimumHeight = 0
             setPadding(dp(14), dp(8), dp(14), dp(8))
@@ -354,21 +359,23 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun makeSmallButton(label: String, onClick: () -> Unit): Button {
+        val isHud = label.contains("HUD")
         return Button(this).apply {
             text = label
             isAllCaps = false
-            textSize = 12f
-            setTextColor(Color.parseColor("#CBD5E1"))
-            background = pillDrawable("#161F34", "#334155", 14)
+            textSize = 11f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            setTextColor(Color.parseColor(if (isHud) "#FDE68A" else "#BAE6FD"))
+            background = pillDrawable(if (isHud) "#2A1F06" else "#061A30", if (isHud) "#FFB020" else "#00F0FF", 8)
             minHeight = 0
             minimumHeight = 0
             minWidth = 0
             minimumWidth = 0
-            setPadding(dp(10), dp(6), dp(10), dp(6))
+            setPadding(dp(9), dp(6), dp(9), dp(6))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { leftMargin = dp(6) }
+            ).apply { leftMargin = dp(5) }
             setOnClickListener { onClick() }
         }
     }
@@ -376,10 +383,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun appendMessage(sender: String, body: String, isUser: Boolean) {
         val tv = TextView(this).apply {
             text = "$sender: $body"
-            setTextColor(if (isUser) Color.parseColor("#38BDF8") else Color.parseColor("#F1F5F9"))
-            textSize = 14.5f
+            setTextColor(if (isUser) Color.parseColor("#00F0FF") else Color.parseColor("#E6FAFF"))
+            textSize = 14f
             setPadding(dp(12), dp(9), dp(12), dp(9))
-            background = pillDrawable(if (isUser) "#11223A" else "#161E31", if (isUser) "#1E3A5F" else "#28354E", 16)
+            background = pillDrawable(if (isUser) "#061D36" else "#051428", if (isUser) "#00F0FF" else "#0E4C75", 10)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT

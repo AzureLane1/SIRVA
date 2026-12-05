@@ -5,8 +5,8 @@ from __future__ import annotations
 import html
 import re
 
-from PyQt6.QtCore import QEasingCurve, QPoint, QPropertyAnimation, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QConicalGradient, QPainter, QPainterPath, QPen
+from PyQt6.QtCore import QEasingCurve, QPoint, QPointF, QPropertyAnimation, Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QColor, QConicalGradient, QPainter, QPainterPath, QPen, QPolygonF
 from PyQt6.QtWidgets import (
     QApplication,
     QFrame,
@@ -23,9 +23,11 @@ from PyQt6.QtWidgets import (
 from tuffy.ui.siri_card import SiriRichCardWidget
 from tuffy.ui.theme import (
     ACCENT_CYAN,
+    ACCENT_GOLD,
     ACCENT_INDIGO,
     ACCENT_PINK,
     FONT_FAMILY,
+    HUD_MONO_FONT,
     OVERLAY_BG_RGBA,
     TEXT_MUTED,
     TEXT_PRIMARY,
@@ -35,7 +37,7 @@ from tuffy.ui.waveform import SoundWaveWidget, WaveState
 
 
 class TuffyOverlay(QWidget):
-    """Always-on-top Siri-inspired floating sound-wave capsule for Windows.
+    """Always-on-top Iron Man J.A.R.V.I.S. holographic floating capsule for Windows.
 
     Preserves the active multi-turn conversation thread across wake-ups so calling
     'Tuffy' again never wipes Tuffy's previous question or context.
@@ -59,14 +61,14 @@ class TuffyOverlay(QWidget):
         self._hovered: bool = False
         self._messages: list[tuple[str, str]] = []  # (role: 'user'|'tuffy', text)
 
-        self.setWindowTitle("Tuffy")
+        self.setWindowTitle("Tuffy // J.A.R.V.I.S. OS")
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.WindowStaysOnTopHint
             | Qt.WindowType.Tool
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.setFixedWidth(548)
+        self.setFixedWidth(576)
 
         self._fade_anim = QPropertyAnimation(self, b"windowOpacity")
         self._fade_anim.setDuration(180)
@@ -85,8 +87,27 @@ class TuffyOverlay(QWidget):
 
     def _build_ui(self) -> None:
         root = QVBoxLayout(self)
-        root.setContentsMargins(20, 14, 20, 16)
-        root.setSpacing(9)
+        root.setContentsMargins(20, 14, 20, 15)
+        root.setSpacing(8)
+
+        # --- Iron Man J.A.R.V.I.S. Top Telemetry Bar ---
+        hud_hdr = QHBoxLayout()
+        hud_hdr.setSpacing(6)
+        self._hud_title = QLabel("◈ J.A.R.V.I.S. // TUFFY OS")
+        self._hud_title.setStyleSheet(
+            f"color: {ACCENT_CYAN}; font-family: {HUD_MONO_FONT}; font-size: 10.5px; "
+            f"font-weight: 700; letter-spacing: 1px; background: transparent;"
+        )
+        hud_hdr.addWidget(self._hud_title)
+        hud_hdr.addStretch(1)
+        self._hud_mode_pill = QLabel("● NEURAL LINK: ONLINE")
+        self._hud_mode_pill.setStyleSheet(
+            f"color: #34D399; font-family: {HUD_MONO_FONT}; font-size: 9.5px; "
+            f"font-weight: 700; background: rgba(0, 240, 255, 16); "
+            f"border: 1px solid rgba(0, 240, 255, 65); border-radius: 4px; padding: 1px 6px;"
+        )
+        hud_hdr.addWidget(self._hud_mode_pill)
+        root.addLayout(hud_hdr)
 
         # --- Action badges row (e.g., Brightness -> 60%, Learned Routine, Viewed: PitchDeck.pptx) ---
         self._badges_container = QWidget(self)
@@ -98,11 +119,11 @@ class TuffyOverlay(QWidget):
         self._badges_container.hide()
         root.addWidget(self._badges_container)
 
-        # --- Native Siri Rich Visual Card (News, Weather, Knowledge, Dictionary, Calculator, World Clock) ---
+        # --- Native Rich Visual Card (News, Weather, Knowledge, Dictionary, Calculator, World Clock) ---
         self.rich_card = SiriRichCardWidget(self)
         root.addWidget(self.rich_card)
 
-        # --- Scrollable Multi-Turn Siri Conversation Thread (strictly clipped QTextBrowser) ---
+        # --- Scrollable Multi-Turn Holographic Conversation Feed (strictly clipped QTextBrowser) ---
         self._response_browser = QTextBrowser(self)
         self._response_browser.setFrameShape(QFrame.Shape.NoFrame)
         self._response_browser.setOpenExternalLinks(True)
@@ -113,15 +134,16 @@ class TuffyOverlay(QWidget):
         self._response_browser.viewport().setAutoFillBackground(False)
         self._response_browser.setStyleSheet(
             f"QTextBrowser {{"
-            f"  background: rgba(255, 255, 255, 12);"
+            f"  background: rgba(5, 22, 42, 165);"
             f"  color: {TEXT_PRIMARY};"
             f"  font-family: {FONT_FAMILY};"
             f"  font-size: 13.5px;"
-            f"  border-radius: 14px;"
+            f"  border: 1px solid rgba(0, 240, 255, 60);"
+            f"  border-radius: 8px;"
             f"  padding: 10px 13px;"
             f"}}"
-            f"QScrollBar:vertical {{ width: 6px; background: transparent; margin: 4px 2px 4px 0px; }}"
-            f"QScrollBar::handle:vertical {{ background: rgba(148, 163, 184, 125); border-radius: 3px; min-height: 20px; }}"
+            f"QScrollBar:vertical {{ width: 5px; background: transparent; margin: 4px 2px 4px 0px; }}"
+            f"QScrollBar::handle:vertical {{ background: rgba(0, 240, 255, 130); border-radius: 2px; min-height: 20px; }}"
             f"QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0px; }}"
         )
         self._response_browser.hide()
@@ -133,13 +155,13 @@ class TuffyOverlay(QWidget):
         self._transcript_label = QLabel("")
         self._transcript_label.setWordWrap(True)
         self._transcript_label.setStyleSheet(
-            f"color: {ACCENT_CYAN}; font-family: {FONT_FAMILY}; font-size: 12px; "
+            f"color: {ACCENT_GOLD}; font-family: {HUD_MONO_FONT}; font-size: 11.5px; "
             f"font-style: italic; background: transparent; padding: 0px 4px;"
         )
         self._transcript_label.hide()
         root.addWidget(self._transcript_label)
 
-        # --- 1-Click Smart Quick-Action Chips (faster than typing or speaking!) ---
+        # --- 1-Click Stark Tactical Quick-Action Chips ---
         self._chips_container = QWidget(self)
         self._chips_container.setFixedHeight(28)
         self._chips_container.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -149,27 +171,28 @@ class TuffyOverlay(QWidget):
         chips_layout.setSpacing(6)
         chip_style = (
             "QPushButton {"
-            "  background-color: rgba(255, 255, 255, 13);"
-            "  color: #CBD5E1;"
-            "  border: 1px solid rgba(129, 140, 248, 80);"
-            "  border-radius: 10px;"
-            "  font-size: 10.5px;"
-            "  font-weight: 600;"
+            "  background-color: rgba(0, 240, 255, 16);"
+            "  color: #BAE6FD;"
+            "  border: 1px solid rgba(0, 240, 255, 85);"
+            "  border-radius: 5px;"
+            f"  font-family: {HUD_MONO_FONT};"
+            "  font-size: 10px;"
+            "  font-weight: 700;"
             "  padding: 3px 8px;"
             "  min-height: 22px;"
             "}"
             "QPushButton:hover {"
-            "  background-color: rgba(99, 102, 241, 140);"
-            "  color: white;"
+            "  background-color: rgba(0, 240, 255, 165);"
+            "  color: #020814;"
             "}"
         )
         quick_chips = [
-            ("🔋 Battery", "check battery health"),
-            ("⚡ System", "check system status"),
-            ("📰 News", "show me top news"),
-            ("🌤️ Weather", "what's the weather"),
-            ("📚 Study", "toggle study mode"),
-            ("☁️ Sync", "sync to google drive"),
+            ("⚡ DIAG", "run diagnostics"),
+            ("🔋 POWER", "check battery health"),
+            ("📰 INTEL", "show me top news"),
+            ("🌤️ ATMO", "what's the weather"),
+            ("📚 FOCUS", "toggle study mode"),
+            ("☁️ SYNC", "sync to google drive"),
         ]
         for label, cmd_text in quick_chips:
             chip = QPushButton(label)
@@ -179,47 +202,65 @@ class TuffyOverlay(QWidget):
         chips_layout.addStretch(1)
         root.addWidget(self._chips_container)
 
-        # --- Centerpiece: 60 FPS Animated Sound Recording Wave ---
+        # --- Centerpiece: 60 FPS Holographic Voice Spectrum Wave ---
         self.waveform = SoundWaveWidget(self)
         root.addWidget(self.waveform)
 
-        # --- Compact Bottom Siri Status & Subtle Action Strip ---
+        # --- Compact Bottom Stark Status & Tactical Action Strip ---
         footer = QHBoxLayout()
         footer.setSpacing(5)
 
-        self._dot = QLabel("●")
+        self._dot = QLabel("◆")
         self._dot.setStyleSheet(f"color: {ACCENT_CYAN}; font-size: 10px; background: transparent;")
         footer.addWidget(self._dot)
 
-        self._brand = QLabel("Tuffy")
+        self._brand = QLabel("TUFFY")
         self._brand.setStyleSheet(
-            f"color: {TEXT_PRIMARY}; font-family: {FONT_FAMILY}; font-size: 13px; "
-            f"font-weight: 700; background: transparent;"
+            f"color: {ACCENT_CYAN}; font-family: {HUD_MONO_FONT}; font-size: 12px; "
+            f"font-weight: 700; letter-spacing: 1px; background: transparent;"
         )
         footer.addWidget(self._brand)
 
         self._status_label = QLabel("Say 'Hey Tuffy'")
         self._status_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self._status_label.setStyleSheet(
-            f"color: {TEXT_MUTED}; font-family: {FONT_FAMILY}; font-size: 11.5px; background: transparent;"
+            f"color: {TEXT_MUTED}; font-family: {HUD_MONO_FONT}; font-size: 10.5px; background: transparent;"
         )
         footer.addWidget(self._status_label, 1)
 
         btn_style = (
             "QPushButton {"
-            "  background-color: rgba(255, 255, 255, 14);"
-            "  color: #CBD5E1;"
-            "  border: 1px solid rgba(255, 255, 255, 22);"
-            "  border-radius: 12px;"
-            "  font-size: 11px;"
-            "  font-weight: 600;"
+            "  background-color: rgba(0, 240, 255, 18);"
+            "  color: #BAE6FD;"
+            "  border: 1px solid rgba(0, 240, 255, 85);"
+            "  border-radius: 5px;"
+            f"  font-family: {HUD_MONO_FONT};"
+            "  font-size: 10.5px;"
+            "  font-weight: 700;"
             "  padding: 0px 7px;"
             "  min-height: 24px;"
             "}"
             "QPushButton:hover {"
-            "  background-color: rgba(99, 102, 241, 130);"
-            "  border: 1px solid rgba(129, 140, 248, 190);"
-            "  color: white;"
+            "  background-color: rgba(0, 240, 255, 175);"
+            "  border: 1px solid #00F0FF;"
+            "  color: #020814;"
+            "}"
+        )
+        hud_btn_style = (
+            "QPushButton {"
+            "  background-color: rgba(255, 176, 32, 34);"
+            "  color: #FDE68A;"
+            "  border: 1px solid rgba(255, 176, 32, 165);"
+            "  border-radius: 5px;"
+            f"  font-family: {HUD_MONO_FONT};"
+            "  font-size: 10.5px;"
+            "  font-weight: 700;"
+            "  padding: 0px 8px;"
+            "  min-height: 24px;"
+            "}"
+            "QPushButton:hover {"
+            "  background-color: #FFB020;"
+            "  color: #020814;"
             "}"
         )
 
@@ -229,25 +270,25 @@ class TuffyOverlay(QWidget):
         self._mic_btn.clicked.connect(self.mic_clicked.emit)
         footer.addWidget(self._mic_btn)
 
-        self._vision_btn = QPushButton("Screen")
-        self._vision_btn.setToolTip("Inspect my screen & comment")
+        self._vision_btn = QPushButton("Scan")
+        self._vision_btn.setToolTip("Optical screen scan & analysis")
         self._vision_btn.setStyleSheet(btn_style)
         self._vision_btn.clicked.connect(self.vision_clicked.emit)
         footer.addWidget(self._vision_btn)
 
-        self._hud_btn = QPushButton("HUD")
-        self._hud_btn.setToolTip("Open / Close JARVIS Holographic HUD")
-        self._hud_btn.setStyleSheet(btn_style)
+        self._hud_btn = QPushButton("⚡ HUD")
+        self._hud_btn.setToolTip("Open / Close Full JARVIS Holographic Command Deck")
+        self._hud_btn.setStyleSheet(hud_btn_style)
         self._hud_btn.clicked.connect(self.hud_clicked.emit)
         footer.addWidget(self._hud_btn)
 
-        self._type_btn = QPushButton("Type")
-        self._type_btn.setToolTip("Type to Tuffy")
+        self._type_btn = QPushButton("Cmd")
+        self._type_btn.setToolTip("Type command to Tuffy")
         self._type_btn.setStyleSheet(btn_style)
         self._type_btn.clicked.connect(self._toggle_input_row)
         footer.addWidget(self._type_btn)
 
-        self._mem_btn = QPushButton("Memory")
+        self._mem_btn = QPushButton("Mem")
         self._mem_btn.setToolTip("View learned habits, routines & history")
         self._mem_btn.setStyleSheet(btn_style)
         self._mem_btn.clicked.connect(self.memory_clicked.emit)
@@ -275,7 +316,7 @@ class TuffyOverlay(QWidget):
 
         root.addLayout(footer)
 
-        # --- Collapsible Type-to-Tuffy Bar ---
+        # --- Collapsible Stark Tactical Command Bar ---
         self._input_row = QWidget(self)
         self._input_row.setStyleSheet("background: transparent;")
         in_layout = QHBoxLayout(self._input_row)
@@ -283,21 +324,22 @@ class TuffyOverlay(QWidget):
         in_layout.setSpacing(8)
 
         self._input_edit = QLineEdit(self._input_row)
-        self._input_edit.setPlaceholderText("Reply or ask Tuffy anything...")
+        self._input_edit.setPlaceholderText("Issue command to J.A.R.V.I.S. // Tuffy...")
         self._input_edit.setStyleSheet(
-            f"QLineEdit {{ background: rgba(255, 255, 255, 18); color: {TEXT_PRIMARY}; "
-            f"border: 1px solid rgba(129, 140, 248, 95); border-radius: 12px; "
-            f"padding: 7px 12px; font-family: {FONT_FAMILY}; font-size: 13px; }}"
+            f"QLineEdit {{ background: rgba(5, 22, 42, 215); color: {TEXT_PRIMARY}; "
+            f"border: 1px solid rgba(0, 240, 255, 115); border-radius: 6px; "
+            f"padding: 7px 12px; font-family: {HUD_MONO_FONT}; font-size: 12px; }}"
             f"QLineEdit:focus {{ border: 1px solid {ACCENT_CYAN}; }}"
         )
         self._input_edit.returnPressed.connect(self._submit_text)
         in_layout.addWidget(self._input_edit, 1)
 
-        send_btn = QPushButton("Send")
+        send_btn = QPushButton("EXEC")
         send_btn.setStyleSheet(
-            "QPushButton { background: #4F46E5; color: white; border: none; "
-            "border-radius: 12px; padding: 7px 14px; font-weight: 600; font-size: 12px; }"
-            "QPushButton:hover { background: #6366F1; }"
+            f"QPushButton {{ background: rgba(0, 240, 255, 55); color: #E6FAFF; "
+            f"border: 1px solid {ACCENT_CYAN}; border-radius: 6px; padding: 7px 14px; "
+            f"font-family: {HUD_MONO_FONT}; font-weight: 700; font-size: 11.5px; }}"
+            f"QPushButton:hover {{ background: {ACCENT_CYAN}; color: #020814; }}"
         )
         send_btn.clicked.connect(self._submit_text)
         in_layout.addWidget(send_btn)
@@ -511,12 +553,32 @@ class TuffyOverlay(QWidget):
         self._status_label.setText(status_text)
         dot_color = {
             WaveState.IDLE: ACCENT_CYAN,
-            WaveState.LISTENING: ACCENT_PINK,
-            WaveState.THINKING: ACCENT_INDIGO,
+            WaveState.LISTENING: ACCENT_GOLD,
+            WaveState.THINKING: ACCENT_GOLD,
             WaveState.VISION: "#34D399",
             WaveState.SPEAKING: ACCENT_CYAN,
         }[state]
         self._dot.setStyleSheet(f"color: {dot_color}; font-size: 10px; background: transparent;")
+        pill_text = {
+            WaveState.IDLE: "● NEURAL LINK: ONLINE",
+            WaveState.LISTENING: "● VOICE LOCK: ACTIVE",
+            WaveState.THINKING: "● CORE: PROCESSING",
+            WaveState.VISION: "● OPTICAL SCAN",
+            WaveState.SPEAKING: "● AUDIO TRANSMIT",
+        }[state]
+        pill_color = {
+            WaveState.IDLE: "#34D399",
+            WaveState.LISTENING: ACCENT_GOLD,
+            WaveState.THINKING: ACCENT_GOLD,
+            WaveState.VISION: "#34D399",
+            WaveState.SPEAKING: ACCENT_CYAN,
+        }[state]
+        self._hud_mode_pill.setText(pill_text)
+        self._hud_mode_pill.setStyleSheet(
+            f"color: {pill_color}; font-family: {HUD_MONO_FONT}; font-size: 9.5px; "
+            f"font-weight: 700; background: rgba(0, 240, 255, 16); "
+            f"border: 1px solid {pill_color}; border-radius: 4px; padding: 1px 6px;"
+        )
         if state != WaveState.IDLE:
             self.cancel_auto_hide()
 
@@ -547,9 +609,9 @@ class TuffyOverlay(QWidget):
         for text in badges[:5]:
             pill = QLabel(text)
             pill.setStyleSheet(
-                f"background-color: rgba(99, 102, 241, 72); color: {TEXT_SECONDARY}; "
-                f"border: 1px solid rgba(129, 140, 248, 128); border-radius: 10px; "
-                f"padding: 3px 9px; font-family: {FONT_FAMILY}; font-size: 11px; font-weight: 600;"
+                f"background-color: rgba(0, 240, 255, 24); color: {ACCENT_CYAN}; "
+                f"border: 1px solid rgba(0, 240, 255, 130); border-radius: 4px; "
+                f"padding: 2px 8px; font-family: {HUD_MONO_FONT}; font-size: 10px; font-weight: 700;"
             )
             self._badges_layout.insertWidget(self._badges_layout.count() - 1, pill)
 
@@ -588,26 +650,55 @@ class TuffyOverlay(QWidget):
         self._input_edit.clear()
         self.text_submitted.emit(text)
 
-    # --- Custom Apple-Intelligence Liquid-Light Rim Paint & Dragging ---
+    # --- Custom Iron Man J.A.R.V.I.S. Chamfered Holographic HUD Paint & Dragging ---
     def paintEvent(self, _event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
 
-        rect = self.rect().adjusted(3, 3, -3, -3)
+        rect = self.rect().adjusted(4, 4, -4, -4)
+        x0, y0 = float(rect.left()), float(rect.top())
+        x1, y1 = float(rect.right()), float(rect.bottom())
+        cut = 16.0  # Sci-fi chamfered octagonal corners
+
+        poly = QPolygonF(
+            [
+                QPointF(x0 + cut, y0),
+                QPointF(x1 - cut, y0),
+                QPointF(x1, y0 + cut),
+                QPointF(x1, y1 - cut),
+                QPointF(x1 - cut, y1),
+                QPointF(x0 + cut, y1),
+                QPointF(x0, y1 - cut),
+                QPointF(x0, y0 + cut),
+            ]
+        )
         path = QPainterPath()
-        path.addRoundedRect(float(rect.x()), float(rect.y()), float(rect.width()), float(rect.height()), 26.0, 26.0)
+        path.addPolygon(poly)
+        path.closeSubpath()
 
         r, g, b, a = OVERLAY_BG_RGBA
         painter.fillPath(path, QColor(r, g, b, a))
 
+        # Subtle holographic scanline texture clipped inside the chamfered HUD
+        painter.save()
+        painter.setClipPath(path)
+        painter.setPen(QPen(QColor(0, 240, 255, 11), 1.0))
+        y_scan = int(y0) + 4
+        while y_scan < int(y1):
+            painter.drawLine(int(x0), y_scan, int(x1), y_scan)
+            y_scan += 6
+        painter.restore()
+
         cx, cy = self.width() / 2.0, self.height() / 2.0
         rim = QConicalGradient(cx, cy, self._border_angle)
         is_active = self.waveform.state != WaveState.IDLE
-        alpha = 210 if is_active else 115
+        alpha = 230 if is_active else 145
         if self.waveform.state == WaveState.VISION:
-            rim_colors = ["#06B6D4", "#34D399", "#38BDF8", "#818CF8", "#06B6D4"]
+            rim_colors = ["#00F0FF", "#34D399", "#7DD3FC", "#0284C7", "#00F0FF"]
+        elif self.waveform.state in (WaveState.LISTENING, WaveState.THINKING):
+            rim_colors = ["#FFB020", "#00F0FF", "#7DD3FC", "#FFB020"]
         else:
-            rim_colors = ["#22D3EE", "#818CF8", "#F472B6", "#FB7185", "#38BDF8", "#22D3EE"]
+            rim_colors = ["#00F0FF", "#38BDF8", "#0284C7", "#7DD3FC", "#00F0FF"]
 
         n = len(rim_colors) - 1
         for i, hex_c in enumerate(rim_colors):
@@ -616,14 +707,30 @@ class TuffyOverlay(QWidget):
             rim.setColorAt(i / float(n), col)
 
         if is_active:
-            halo_pen = QPen(rim, 4.5)
-            painter.setOpacity(0.24)
-            painter.setPen(halo_pen)
+            painter.setOpacity(0.26)
+            painter.setPen(QPen(rim, 4.5))
             painter.drawPath(path)
             painter.setOpacity(1.0)
 
-        painter.setPen(QPen(rim, 1.8))
+        painter.setPen(QPen(rim, 1.6))
         painter.drawPath(path)
+
+        # Stark HUD targeting L-brackets along the chamfered corners
+        bracket_col = QColor("#FFB020") if self.waveform.state == WaveState.LISTENING else QColor("#00F0FF")
+        painter.setPen(QPen(bracket_col, 2.2))
+        arm = 18.0
+        # Top-Left
+        painter.drawLine(QPointF(x0 + cut, y0), QPointF(x0 + cut + arm, y0))
+        painter.drawLine(QPointF(x0, y0 + cut), QPointF(x0, y0 + cut + arm))
+        # Top-Right
+        painter.drawLine(QPointF(x1 - cut, y0), QPointF(x1 - cut - arm, y0))
+        painter.drawLine(QPointF(x1, y0 + cut), QPointF(x1, y0 + cut + arm))
+        # Bottom-Left
+        painter.drawLine(QPointF(x0 + cut, y1), QPointF(x0 + cut + arm, y1))
+        painter.drawLine(QPointF(x0, y1 - cut), QPointF(x0, y1 - cut - arm))
+        # Bottom-Right
+        painter.drawLine(QPointF(x1 - cut, y1), QPointF(x1 - cut - arm, y1))
+        painter.drawLine(QPointF(x1, y1 - cut), QPointF(x1, y1 - cut - arm))
         painter.end()
 
     def enterEvent(self, event) -> None:

@@ -73,25 +73,27 @@ STICKY_PALETTES: dict[str, StickyPalette] = {
     ),
 }
 
-# Overlay glassmorphic dark colors
-OVERLAY_BG_RGBA = (13, 16, 28, 245)
-OVERLAY_BORDER_RGBA = (110, 145, 255, 95)
+# Iron Man J.A.R.V.I.S. Holographic HUD dark glass colors
+OVERLAY_BG_RGBA = (3, 11, 24, 240)
+OVERLAY_BORDER_RGBA = (0, 240, 255, 130)
 
-ACCENT_CYAN = "#22D3EE"
-ACCENT_INDIGO = "#818CF8"
-ACCENT_PINK = "#F472B6"
+ACCENT_CYAN = "#00F0FF"
+ACCENT_INDIGO = "#38BDF8"
+ACCENT_PINK = "#FFB020"
 ACCENT_EMERALD = "#34D399"
-ACCENT_AMBER = "#FBBF24"
+ACCENT_AMBER = "#FFB020"
+ACCENT_GOLD = "#FFB020"
 
-TEXT_PRIMARY = "#F8FAFC"
-TEXT_SECONDARY = "#CBD5E1"
-TEXT_MUTED = "#94A3B8"
+TEXT_PRIMARY = "#E6FAFF"
+TEXT_SECONDARY = "#BAE6FD"
+TEXT_MUTED = "#7DD3FC"
 
 FONT_FAMILY = "Segoe UI, Inter, -apple-system, BlinkMacSystemFont, sans-serif"
+HUD_MONO_FONT = "'Consolas', 'Cascadia Mono', 'Courier New', monospace"
 
 SETTINGS_STYLESHEET = f"""
 QDialog {{
-    background-color: #0F121E;
+    background-color: #030A16;
     color: {TEXT_PRIMARY};
     font-family: {FONT_FAMILY};
     font-size: 13px;
@@ -100,8 +102,9 @@ QLabel {{
     color: {TEXT_SECONDARY};
 }}
 QLabel#heading {{
-    color: {TEXT_PRIMARY};
-    font-size: 18px;
+    color: {ACCENT_CYAN};
+    font-family: {HUD_MONO_FONT};
+    font-size: 17px;
     font-weight: 700;
 }}
 QLabel#hint {{
@@ -109,12 +112,12 @@ QLabel#hint {{
     font-size: 11px;
 }}
 QLineEdit, QComboBox, QDoubleSpinBox, QTextEdit {{
-    background-color: #1A2035;
+    background-color: #071528;
     color: {TEXT_PRIMARY};
-    border: 1px solid #2D3656;
-    border-radius: 8px;
+    border: 1px solid rgba(0, 240, 255, 95);
+    border-radius: 6px;
     padding: 7px 10px;
-    selection-background-color: #6366F1;
+    selection-background-color: #0284C7;
 }}
 QLineEdit:focus, QComboBox:focus, QDoubleSpinBox:focus, QTextEdit:focus {{
     border: 1px solid {ACCENT_CYAN};

@@ -114,14 +114,14 @@ class SoundWaveWidget(QWidget):
 
     def _palette_colors(self) -> tuple[QColor, QColor, QColor]:
         if self._state == WaveState.VISION:
-            return QColor("#06B6D4"), QColor("#34D399"), QColor("#38BDF8")
+            return QColor("#00F0FF"), QColor("#34D399"), QColor("#7DD3FC")
         if self._state == WaveState.THINKING:
-            return QColor("#6366F1"), QColor("#A855F7"), QColor("#38BDF8")
+            return QColor("#00F0FF"), QColor("#FFB020"), QColor("#38BDF8")
         if self._state == WaveState.SPEAKING:
-            return QColor("#38BDF8"), QColor("#818CF8"), QColor("#F472B6")
+            return QColor("#00F0FF"), QColor("#7DD3FC"), QColor("#E0F2FE")
         if self._state == WaveState.LISTENING:
-            return QColor("#22D3EE"), QColor("#6366F1"), QColor("#EC4899")
-        return QColor("#38BDF8"), QColor("#6366F1"), QColor("#8B5CF6")
+            return QColor("#FFB020"), QColor("#00F0FF"), QColor("#7DD3FC")
+        return QColor("#0EA5E9"), QColor("#00F0FF"), QColor("#38BDF8")
 
     def paintEvent(self, _event) -> None:
         painter = QPainter(self)
