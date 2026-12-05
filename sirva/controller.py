@@ -448,6 +448,28 @@ class SirvaController(QObject):
                         self.sig_auto_hide.emit(turn_id)
                         return
 
+                    # If the user said "SIRVA" (or ASR heard "sarah" / "sara" / "sierra"), show clean "SIRVA"
+                    wake_hit = self.voice_listener.detector.match(transcript)
+                    if wake_hit.triggered:
+                        if wake_hit.trailing_command:
+                            transcript = wake_hit.trailing_command
+                        else:
+                            self.sig_user_msg.emit(turn_id, "SIRVA")
+                            reply_text = self.personality.pick_wake_response()
+                            self.sig_sirva_msg.emit(turn_id, reply_text, ["🎙️ SIRVA Wake"])
+                            if self.config.tts_enabled:
+                                self.sig_state.emit(turn_id, WaveState.SPEAKING, "Speaking...")
+                                self.tts.speak(reply_text)
+                            if cancel_ev.is_set():
+                                return
+                            # Immediately listen for the user's actual request!
+                            self.sig_state.emit(turn_id, WaveState.LISTENING, "Listening...")
+                            follow_txt, _ferr = self.voice_listener.listen_for_command()
+                            if cancel_ev.is_set() or not follow_txt:
+                                self.sig_state.emit(turn_id, WaveState.IDLE, f"SAY '{self.config.wake_word.upper()}' ANYTIME")
+                                return
+                            transcript = follow_txt
+
                     self._run_conversation_chain(turn_id, cancel_ev, transcript, force_vision=False)
                 finally:
                     if self.config.wake_word_enabled and self._is_current_turn(turn_id):

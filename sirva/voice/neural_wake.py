@@ -146,16 +146,28 @@ class LogMelFrontend:
         return (self._ring - mean) / std
 
     def extract_full(self, waveform: Any) -> Any:
-        """Extract normalized (n_mels, window_frames) spectrogram from an arbitrary 1D float32 waveform."""
+        """Vectorized extraction of normalized (n_mels, window_frames) spectrogram from 1D float32 audio."""
         arr = np.asarray(waveform, dtype=np.float32).reshape(-1)
         self.reset()
         hop = self.frame_samples
         if len(arr) < hop:
             return self.push_frame(arr)
-        out = None
-        for i in range(0, len(arr) - hop + 1, hop):
-            out = self.push_frame(arr[i : i + hop])
-        return out if out is not None else self.push_frame(arr)
+        n_frames = len(arr) // hop
+        use_frames = min(n_frames, self.window_frames)
+        start = (n_frames - use_frames) * hop
+        frames = arr[start : start + use_frames * hop].reshape(use_frames, hop)
+        pre = np.empty_like(frames)
+        pre[:, 0] = frames[:, 0]
+        pre[:, 1:] = frames[:, 1:] - 0.97 * frames[:, :-1]
+        spec = np.fft.rfft(pre * self._window[None, :], n=self.n_fft, axis=1)
+        power = (spec.real * spec.real + spec.imag * spec.imag).astype(np.float32)
+        mel = power @ self._mel_fb.T  # (use_frames, n_mels)
+        log_mel = np.log(np.maximum(mel, 1e-6)).T.astype(np.float32)
+        self._ring[:, -use_frames:] = log_mel
+        self._frames_seen = n_frames
+        mean = float(np.mean(self._ring))
+        std = float(np.std(self._ring)) + 1e-5
+        return (self._ring - mean) / std
 
 
 def _conv2d_3x3(x: Any, weight: Any, bias: Any, stride: int = 1) -> Any:

@@ -1,0 +1,2775 @@
+text,label,category,accent,split
+tell sera is coming over tonight,0,hard_neg_person_mention,global,train
+tell sierra lives in cebu,0,hard_neg_person_mention,global,train
+hey syrva,1,prefixed_wake,global,train
+"ok serve a, set volume to 40%",1,prefixed_command,multi-accent,train
+several area formula,0,hard_neg_similar_phrase,global,val
+ok zurva set a timer for 10 minutes,1,prefixed_command,multi-accent,val
+good sorry,0,hard_neg_similar_phrase,global,train
+hi sirva anong oras na,1,prefixed_command,en-PH/taglish,train
+hello sarah,1,prefixed_wake,global,train
+"okay, sira!",1,prefixed_wake_punct,global,val
+"sirfa, can you check my essay",1,direct_command,multi-accent,train
+salva check battery health,1,direct_command,multi-accent,train
+selva dim the screen,1,direct_command,multi-accent,train
+search,0,hard_neg_similar_word,global,train
+my friend sarah made dinner,0,hard_neg_person_mention,global,val
+this server looks nice,0,hard_neg_noun_phrase,global,train
+hey sorry,0,hard_neg_similar_phrase,global,train
+okay salva,1,prefixed_wake,global,train
+my boss sarah was late today,0,hard_neg_person_mention,global,train
+ok sierra,1,prefixed_wake,global,train
+hello servo lakasan volume,1,prefixed_command,en-PH/taglish,train
+yo cira close jarvis hud,1,prefixed_command,multi-accent,train
+hey services today,0,hard_neg_similar_phrase,global,train
+hey zirva,1,prefixed_wake,global,train
+ok survival today,0,hard_neg_similar_phrase,global,train
+well hey sirba,1,filler_prefixed,global,train
+"silva, lock screen",1,direct_command,multi-accent,train
+my sister sierra from accounting,0,hard_neg_person_mention,global,train
+our server worked yesterday,0,hard_neg_noun_phrase,global,train
+my silver in the lab,0,hard_neg_noun_phrase,global,val
+ok sure today,0,hard_neg_similar_phrase,global,val
+"cerva, what time is it",1,direct_command,multi-accent,train
+ok circle today,0,hard_neg_similar_phrase,global,train
+meet sierra gave me the notes,0,hard_neg_person_mention,global,train
+customer surface today,0,hard_neg_similar_phrase,global,train
+customer status today,0,hard_neg_similar_phrase,global,train
+"zurva, buksan chrome",1,direct_command,en-PH/taglish,train
+that server failed,0,hard_neg_noun_phrase,global,train
+the server needs repair,0,hard_neg_noun_phrase,global,train
+my sister sera lives in cebu,0,hard_neg_person_mention,global,train
+that surfer is down,0,hard_neg_noun_phrase,global,train
+our teacher sierra and john are here,0,hard_neg_person_mention,global,val
+sirfa!,1,standalone_close,global,val
+"excuse me, sirba!",1,prefixed_wake_punct,global,train
+yo sir va kamusta battery,1,prefixed_command,en-PH/taglish,train
+check the service today,0,hard_neg_similar_phrase,global,val
+servah.,1,standalone_close,global,train
+this sierra on the desk,0,hard_neg_noun_phrase,global,train
+check the several today,0,hard_neg_similar_phrase,global,train
+"hello cira, turn on flashlight",1,prefixed_command,multi-accent,train
+silva has the presentation slides,0,hard_neg_name_subject,global,train
+check the saturday,0,hard_neg_similar_phrase,global,train
+excuse me sir ba,1,prefixed_wake,global,train
+sierra?,1,standalone_asr_confusion,global,val
+okay sirba,1,prefixed_wake,global,train
+"okay, sirfa!",1,prefixed_wake_punct,global,train
+"okay, zurva!",1,prefixed_wake_punct,global,train
+"ok serfa, close roblox",1,prefixed_command,multi-accent,train
+"excuse me, zurva!",1,prefixed_wake_punct,global,train
+customer search today,0,hard_neg_similar_phrase,global,train
+siri va lock screen,1,direct_command,multi-accent,train
+that silver was fast,0,hard_neg_noun_phrase,global,train
+yo sirba isara spotify,1,prefixed_command,en-PH/taglish,train
+zurva activate jarvis mode,1,direct_command,multi-accent,train
+check the services,0,hard_neg_similar_phrase,global,train
+don't forget the homework,0,neg_everyday_speech,global,train
+my silver was fast,0,hard_neg_noun_phrase,global,train
+my friend sierra went to the store,0,hard_neg_person_mention,global,train
+"yo serva, isara spotify",1,prefixed_command,en-PH/taglish,train
+well hey sirva,1,filler_prefixed,global,train
+"sara, off study mode",1,direct_command,multi-accent,val
+meet sara finished the assignment,0,hard_neg_person_mention,global,val
+excuse me pardon me,0,neg_everyday_speech,global,train
+"hello serfa, kamusta battery",1,prefixed_command,en-PH/taglish,train
+check the status,0,hard_neg_similar_phrase,global,train
+this sierra needs repair,0,hard_neg_noun_phrase,global,train
+email sarah from accounting,0,hard_neg_person_mention,global,train
+cerva!,1,standalone_close,global,train
+that server needs repair,0,hard_neg_noun_phrase,global,train
+"ok, zirva!",1,prefixed_wake_punct,global,train
+sierra has the presentation slides,0,hard_neg_name_subject,global,train
+tell sierra is coming over tonight,0,hard_neg_person_mention,global,train
+the server on the desk,0,hard_neg_noun_phrase,global,train
+online super today,0,hard_neg_similar_phrase,global,train
+a silver in the lab,0,hard_neg_noun_phrase,global,train
+serious number please,0,hard_neg_similar_phrase,global,val
+our silver was fast,0,hard_neg_noun_phrase,global,train
+"ok salva, open notepad",1,prefixed_command,multi-accent,train
+"hey, sera!",1,prefixed_wake_punct,global,val
+my boss shiva in class today,0,hard_neg_person_mention,global,train
+"serve a, toggle study mode",1,direct_command,multi-accent,val
+"sira, take a screenshot",1,direct_command,multi-accent,train
+hello surva,1,prefixed_wake,global,train
+email sierra from accounting,0,hard_neg_person_mention,global,val
+yo selva,1,prefixed_wake,global,train
+our server is down,0,hard_neg_noun_phrase,global,train
+"hey sir ba, run diagnostics",1,prefixed_command,multi-accent,train
+servo take a screenshot,1,direct_command,multi-accent,train
+serve a turn on flashlight,1,direct_command,multi-accent,train
+the survey,0,hard_neg_similar_phrase,global,train
+ok surface,0,hard_neg_similar_phrase,global,val
+okay serve a,1,prefixed_wake,global,train
+my sister shiva gave me the notes,0,hard_neg_person_mention,global,train
+"okay, sirvah!",1,prefixed_wake_punct,global,train
+"sirvah, next track",1,direct_command,multi-accent,val
+"server, close roblox",1,direct_command,multi-accent,train
+sera called me yesterday,0,hard_neg_name_subject,global,train
+"excuse me selva, open notepad",1,prefixed_command,multi-accent,train
+the server was fast,0,hard_neg_noun_phrase,global,val
+"zirva, close jarvis hud",1,direct_command,multi-accent,train
+"hey sirba, show me top news",1,prefixed_command,multi-accent,train
+my silver on the desk,0,hard_neg_noun_phrase,global,train
+silver buksan chrome,1,direct_command,en-PH/taglish,val
+"ok, surfer!",1,prefixed_wake_punct,global,train
+sir va close roblox,1,direct_command,multi-accent,train
+"hello surfer, sync to google drive",1,prefixed_command,multi-accent,train
+sir ba create a sticky note,1,direct_command,multi-accent,train
+okay servo play music,1,prefixed_command,multi-accent,train
+join the game server,0,hard_neg_homophone_context,global,val
+that server in the lab,0,hard_neg_noun_phrase,global,val
+"hello cira, search python tutorials",1,prefixed_command,multi-accent,train
+hello servo,1,prefixed_wake,global,train
+text shiva in class today,0,hard_neg_person_mention,global,train
+silva called me yesterday,0,hard_neg_name_subject,global,train
+sierra.,1,standalone_asr_confusion,global,train
+good simple today,0,hard_neg_similar_phrase,global,train
+hello shiva search python tutorials,1,prefixed_command,multi-accent,train
+"hey sirfa, what time is it",1,prefixed_command,multi-accent,train
+"hi, sir ba!",1,prefixed_wake_punct,global,train
+silver?,1,standalone_asr_confusion,global,train
+"okay siri va, volume up",1,prefixed_command,multi-accent,train
+check the super today,0,hard_neg_similar_phrase,global,train
+hi sara,1,prefixed_wake,global,train
+the sure today,0,hard_neg_similar_phrase,global,train
+"excuse me, zirva!",1,prefixed_wake_punct,global,train
+excuse me syria check system status,1,prefixed_command,multi-accent,train
+"hello, sera!",1,prefixed_wake_punct,global,train
+server down for maintenance,0,hard_neg_homophone_context,global,train
+see you next week,0,neg_everyday_speech,global,train
+our teacher shiva from accounting,0,hard_neg_person_mention,global,train
+this server crashed,0,hard_neg_noun_phrase,global,train
+open spotify,0,neg_bare_command,global,train
+"excuse me cira, summarize this page",1,prefixed_command,multi-accent,train
+"syria, play music",1,direct_command,multi-accent,train
+hello sera,1,prefixed_wake,global,train
+online status,0,hard_neg_similar_phrase,global,train
+sirfa hinaan brightness,1,direct_command,en-PH/taglish,train
+that surfer failed,0,hard_neg_noun_phrase,global,train
+yo salva,1,prefixed_wake,global,train
+"sira, check battery health",1,direct_command,multi-accent,train
+this sierra worked yesterday,0,hard_neg_noun_phrase,global,train
+sure number please,0,hard_neg_similar_phrase,global,val
+sera gave me the notes,0,hard_neg_name_subject,global,train
+meet shiva lives in cebu,0,hard_neg_person_mention,global,train
+take a serious today,0,hard_neg_similar_phrase,global,train
+my surfer looks nice,0,hard_neg_noun_phrase,global,train
+"yo sirba, set a timer for 10 minutes",1,prefixed_command,multi-accent,val
+hey simple,0,hard_neg_similar_phrase,global,train
+"excuse me server, anong oras na",1,prefixed_command,en-PH/taglish,train
+check the sorry today,0,hard_neg_similar_phrase,global,train
+a silver looks nice,0,hard_neg_noun_phrase,global,val
+excuse me cira take a screenshot,1,prefixed_command,multi-accent,train
+hello sirvah,1,prefixed_wake,global,train
+good surface,0,hard_neg_similar_phrase,global,train
+selva,1,standalone_close,global,train
+hello sira,1,prefixed_wake,global,val
+"zirva, what's the date",1,direct_command,multi-accent,val
+"hello, siri va!",1,prefixed_wake_punct,global,val
+"silva, what time is it",1,direct_command,multi-accent,train
+yo sir va sync to google drive,1,prefixed_command,multi-accent,train
+sera,1,standalone_asr_confusion,global,train
+hey sierra convert 100 celsius to fahrenheit,1,prefixed_command,multi-accent,train
+hello zirva,1,prefixed_wake,global,train
+hi server who created you,1,prefixed_command,multi-accent,train
+silva was late today,0,hard_neg_name_subject,global,train
+"hey sirba, open notepad",1,prefixed_command,multi-accent,train
+"cira, is this correct",1,direct_command,multi-accent,train
+"serve a, open notepad",1,direct_command,multi-accent,train
+"excuse me syrva, look at my screen",1,prefixed_command,multi-accent,train
+i saw silva told me about the exam,0,hard_neg_person_mention,global,train
+yo server,1,prefixed_wake,global,train
+zirva anong oras na,1,direct_command,en-PH/taglish,train
+hey certain,0,hard_neg_similar_phrase,global,train
+that servo is down,0,hard_neg_noun_phrase,global,train
+silver car parked outside,0,hard_neg_homophone_context,global,train
+"ok, zurva!",1,prefixed_wake_punct,global,val
+"hello zirva, close chrome",1,prefixed_command,multi-accent,train
+yo silva kamusta battery,1,prefixed_command,en-PH/taglish,train
+salva?,1,standalone_close,global,train
+sir va close chrome,1,direct_command,multi-accent,train
+zurva check battery health,1,direct_command,multi-accent,train
+meet shiva from accounting,0,hard_neg_person_mention,global,train
+serve a hinaan brightness,1,direct_command,en-PH/taglish,val
+our servo is down,0,hard_neg_noun_phrase,global,train
+"yo sarah, can you check my essay",1,prefixed_command,multi-accent,val
+cerva volume up,1,direct_command,multi-accent,train
+show me top news,0,neg_bare_command,global,val
+please explain quantum computing,0,neg_bare_command,global,val
+silver,1,standalone_asr_confusion,global,train
+take a survey today,0,hard_neg_similar_phrase,global,train
+this sierra in the lab,0,hard_neg_noun_phrase,global,train
+what are we doing tonight,0,neg_everyday_speech,global,train
+this server in the lab,0,hard_neg_noun_phrase,global,train
+"hello sir ba, what's the date",1,prefixed_command,multi-accent,train
+my sierra worked yesterday,0,hard_neg_noun_phrase,global,train
+ok shiva,1,prefixed_wake,global,train
+sirva play music,1,direct_command,multi-accent,train
+oh hey sirba,1,filler_prefixed,global,train
+ok survey today,0,hard_neg_similar_phrase,global,val
+hey serve a what's the date,1,prefixed_command,multi-accent,train
+this sierra was fast,0,hard_neg_noun_phrase,global,train
+ok system today,0,hard_neg_similar_phrase,global,train
+"syrva, set brightness to 60%",1,direct_command,multi-accent,train
+"selva, kamusta battery",1,direct_command,en-PH/taglish,train
+"excuse me cira, what's the date",1,prefixed_command,multi-accent,train
+yo sira close chrome,1,prefixed_command,multi-accent,val
+the services,0,hard_neg_similar_phrase,global,train
+"sara, mute audio",1,direct_command,multi-accent,val
+my server is down,0,hard_neg_noun_phrase,global,train
+my sister shiva sent the report,0,hard_neg_person_mention,global,train
+that silver on the desk,0,hard_neg_noun_phrase,global,train
+"okay, sera!",1,prefixed_wake_punct,global,train
+my boss shiva is coming over tonight,0,hard_neg_person_mention,global,train
+"yo, sir ba!",1,prefixed_wake_punct,global,val
+my classmate shiva was late today,0,hard_neg_person_mention,global,val
+siri va,1,standalone_asr_confusion,global,train
+sirvah?,1,standalone_close,global,train
+uh hey serva who created you,1,filler_prefixed_cmd,global,train
+the servo worked yesterday,0,hard_neg_noun_phrase,global,train
+the server looks nice,0,hard_neg_noun_phrase,global,val
+this server failed,0,hard_neg_noun_phrase,global,train
+"silver, open spotify",1,direct_command,multi-accent,val
+"excuse me, shiva!",1,prefixed_wake_punct,global,train
+"serva, who created you",1,direct_command,multi-accent,train
+tell sierra sent the report,0,hard_neg_person_mention,global,train
+"hi, sarah!",1,prefixed_wake_punct,global,train
+hey selva,1,prefixed_wake,global,train
+online several,0,hard_neg_similar_phrase,global,train
+the surfer looks nice,0,hard_neg_noun_phrase,global,train
+serfa close jarvis hud,1,direct_command,multi-accent,val
+check the simple,0,hard_neg_similar_phrase,global,train
+our sierra was fast,0,hard_neg_noun_phrase,global,val
+good summer,0,hard_neg_similar_phrase,global,val
+excuse me sirfa convert 100 celsius to fahrenheit,1,prefixed_command,multi-accent,val
+silva!,1,standalone_close,global,train
+zirva.,1,standalone_close,global,val
+customer saturday today,0,hard_neg_similar_phrase,global,train
+"surva, take a screenshot",1,direct_command,multi-accent,train
+that surfer was fast,0,hard_neg_noun_phrase,global,train
+that sierra needs repair,0,hard_neg_noun_phrase,global,train
+customer simple today,0,hard_neg_similar_phrase,global,train
+our sierra failed,0,hard_neg_noun_phrase,global,train
+my friend shiva went to the store,0,hard_neg_person_mention,global,train
+oh hey silva,1,filler_prefixed,global,train
+"ok silva, open spotify",1,prefixed_command,multi-accent,val
+"hi, shiva!",1,prefixed_wake_punct,global,train
+okay serfa,1,prefixed_wake,global,train
+that servo was fast,0,hard_neg_noun_phrase,global,train
+meet shiva said she would join later,0,hard_neg_person_mention,global,train
+take a search,0,hard_neg_similar_phrase,global,train
+"serfa, check system status",1,direct_command,multi-accent,train
+sirfa set brightness to 60%,1,direct_command,multi-accent,train
+hey certain today,0,hard_neg_similar_phrase,global,train
+syrva mute audio,1,direct_command,multi-accent,train
+tell sarah has the presentation slides,0,hard_neg_person_mention,global,train
+sara told me about the exam,0,hard_neg_name_subject,global,train
+"okay sirva, please explain quantum computing",1,prefixed_command,multi-accent,val
+sara was late today,0,hard_neg_name_subject,global,train
+dim the screen,0,neg_bare_command,global,val
+ok support today,0,hard_neg_similar_phrase,global,val
+surfer check battery health,1,direct_command,multi-accent,train
+this servo was fast,0,hard_neg_noun_phrase,global,val
+meet sarah called me yesterday,0,hard_neg_person_mention,global,train
+that surfer needs repair,0,hard_neg_noun_phrase,global,train
+magandang umaga,0,neg_everyday_speech,global,val
+shiva kamusta battery,1,direct_command,en-PH/taglish,train
+"sirvah, pause",1,direct_command,multi-accent,train
+our teacher sara finished the assignment,0,hard_neg_person_mention,global,train
+"yo salva, off study mode",1,prefixed_command,multi-accent,train
+ask sara from accounting,0,hard_neg_person_mention,global,val
+a server in the lab,0,hard_neg_noun_phrase,global,val
+online surface today,0,hard_neg_similar_phrase,global,train
+the serious today,0,hard_neg_similar_phrase,global,train
+sterling silver ring,0,hard_neg_homophone_context,global,val
+"hey, sirva!",1,prefixed_wake_punct,global,train
+hi sarah,1,prefixed_wake,global,train
+our teacher sera made dinner,0,hard_neg_person_mention,global,train
+single area formula,0,hard_neg_similar_phrase,global,val
+hey silver,1,prefixed_wake,global,val
+my friend silva went to the store,0,hard_neg_person_mention,global,val
+surva!,1,standalone_close,global,train
+"zurva, off study mode",1,direct_command,multi-accent,train
+sera was late today,0,hard_neg_name_subject,global,train
+my surfer is down,0,hard_neg_noun_phrase,global,train
+"yo, cira!",1,prefixed_wake_punct,global,train
+yo serve a what's the date,1,prefixed_command,multi-accent,train
+"hey sera, show me top news",1,prefixed_command,multi-accent,val
+"hey sir va, patayin study mode",1,prefixed_command,en-PH/taglish,train
+shiva volume up,1,direct_command,multi-accent,train
+"surva, off study mode",1,direct_command,multi-accent,train
+hi sirba can you check my essay,1,prefixed_command,multi-accent,train
+the silver crashed,0,hard_neg_noun_phrase,global,train
+hello selva,1,prefixed_wake,global,val
+yo sarah,1,prefixed_wake,global,train
+"serfa, turn on flashlight",1,direct_command,multi-accent,train
+uh hey sara,1,filler_prefixed,global,train
+hey syrva take a screenshot,1,prefixed_command,multi-accent,train
+"zirva, help me with math",1,direct_command,multi-accent,train
+hey sarah,1,prefixed_wake,global,train
+sierra works at the hospital,0,hard_neg_name_subject,global,train
+"hi sarah, open chrome",1,prefixed_command,multi-accent,train
+hi zurva,1,prefixed_wake,global,train
+text shiva likes coffee,0,hard_neg_person_mention,global,train
+sirva check battery health,1,direct_command,multi-accent,train
+my classmate sarah in class today,0,hard_neg_person_mention,global,train
+text sierra has the presentation slides,0,hard_neg_person_mention,global,train
+the sorry today,0,hard_neg_similar_phrase,global,train
+yo serfa,1,prefixed_wake,global,train
+a server looks nice,0,hard_neg_noun_phrase,global,train
+"hey, sirfa!",1,prefixed_wake_punct,global,train
+server lakasan volume,1,direct_command,en-PH/taglish,train
+"ok servah, take a screenshot",1,prefixed_command,multi-accent,train
+hi cira,1,prefixed_wake,global,train
+ask shiva sent the report,0,hard_neg_person_mention,global,train
+"sira, play music",1,direct_command,multi-accent,train
+"excuse me sirvah, can you check my essay",1,prefixed_command,multi-accent,train
+okay sirba close chrome,1,prefixed_command,multi-accent,train
+uh hey sara open word,1,filler_prefixed_cmd,global,train
+online circle today,0,hard_neg_similar_phrase,global,train
+"hey sarah, play music",1,prefixed_command,multi-accent,train
+"surva, set brightness to 60%",1,direct_command,multi-accent,train
+"sirva, sync to google drive",1,direct_command,multi-accent,train
+"yo zirva, lock screen",1,prefixed_command,multi-accent,train
+create a sticky note,0,neg_bare_command,global,train
+ok cira open chrome,1,prefixed_command,multi-accent,train
+hey sierra,1,prefixed_wake,global,val
+sirba pause,1,direct_command,multi-accent,train
+online sunday,0,hard_neg_similar_phrase,global,val
+what time is it,0,neg_bare_command,global,train
+hey summer,0,hard_neg_similar_phrase,global,train
+the single,0,hard_neg_similar_phrase,global,train
+my cousin silva sent the report,0,hard_neg_person_mention,global,val
+a sierra looks nice,0,hard_neg_noun_phrase,global,train
+"hi syrva, buksan chrome",1,prefixed_command,en-PH/taglish,train
+the sunday today,0,hard_neg_similar_phrase,global,train
+okay serva,1,prefixed_wake,global,val
+check the support,0,hard_neg_similar_phrase,global,val
+my sister sera is coming over tonight,0,hard_neg_person_mention,global,train
+a sierra worked yesterday,0,hard_neg_noun_phrase,global,train
+"excuse me sera, check system status",1,prefixed_command,multi-accent,val
+good survey today,0,hard_neg_similar_phrase,global,train
+my cousin sara gave me the notes,0,hard_neg_person_mention,global,train
+serve a lakasan volume,1,direct_command,en-PH/taglish,val
+excuse me salva,1,prefixed_wake,global,train
+"hi, sirba!",1,prefixed_wake_punct,global,train
+cira anong oras na,1,direct_command,en-PH/taglish,train
+silva finished the assignment,0,hard_neg_name_subject,global,train
+"ok serva, check system status",1,prefixed_command,multi-accent,val
+the survey today,0,hard_neg_similar_phrase,global,train
+customer survive today,0,hard_neg_similar_phrase,global,train
+hi sir va buksan chrome,1,prefixed_command,en-PH/taglish,train
+"sierra, close chrome",1,direct_command,multi-accent,train
+sera works at the hospital,0,hard_neg_name_subject,global,train
+sara went to the store,0,hard_neg_name_subject,global,train
+"server, run diagnostics",1,direct_command,multi-accent,train
+sara set brightness to 60%,1,direct_command,multi-accent,train
+"hi, sera!",1,prefixed_wake_punct,global,train
+no thank you,0,neg_everyday_speech,global,train
+okay surfer,1,prefixed_wake,global,train
+sierra kamusta battery,1,direct_command,en-PH/taglish,train
+hi cerva is this correct,1,prefixed_command,multi-accent,train
+"hey zirva, lock screen",1,prefixed_command,multi-accent,train
+"ok, servah!",1,prefixed_wake_punct,global,train
+serva what's the date,1,direct_command,multi-accent,val
+sira take a screenshot,1,direct_command,multi-accent,val
+hi syria close roblox,1,prefixed_command,multi-accent,train
+good saturday today,0,hard_neg_similar_phrase,global,train
+"okay, cerva!",1,prefixed_wake_punct,global,val
+"yo zurva, close chrome",1,prefixed_command,multi-accent,train
+"okay serve a, open spotify",1,prefixed_command,multi-accent,train
+"hello sarah, toggle study mode",1,prefixed_command,multi-accent,val
+hello sirfa help me with math,1,prefixed_command,multi-accent,train
+hey sir ba,1,prefixed_wake,global,train
+ok siri va mute audio,1,prefixed_command,multi-accent,train
+survive,0,hard_neg_similar_word,global,val
+"ok siri va, create a sticky note",1,prefixed_command,multi-accent,train
+yo shiva search python tutorials,1,prefixed_command,multi-accent,train
+my servo in the lab,0,hard_neg_noun_phrase,global,train
+ok sirva,1,prefixed_wake,global,train
+sara,1,standalone_asr_confusion,global,train
+server convert 100 celsius to fahrenheit,1,direct_command,multi-accent,train
+"hey servah, open spotify",1,prefixed_command,multi-accent,val
+"yo, servah!",1,prefixed_wake_punct,global,train
+excuse me cerva,1,prefixed_wake,global,train
+email silva will arrive at five,0,hard_neg_person_mention,global,train
+"yo sara, open word",1,prefixed_command,multi-accent,val
+"excuse me, serve a!",1,prefixed_wake_punct,global,train
+email sarah in class today,0,hard_neg_person_mention,global,train
+"zirva, turn on flashlight",1,direct_command,multi-accent,train
+hey several,0,hard_neg_similar_phrase,global,train
+my sister silva sent the report,0,hard_neg_person_mention,global,val
+"okay selva, set brightness to 60%",1,prefixed_command,multi-accent,train
+several number please,0,hard_neg_similar_phrase,global,train
+zurva!,1,standalone_close,global,train
+our server crashed,0,hard_neg_noun_phrase,global,train
+our servo needs repair,0,hard_neg_noun_phrase,global,val
+take a super,0,hard_neg_similar_phrase,global,train
+hey silva check system status,1,prefixed_command,multi-accent,train
+system,0,hard_neg_similar_word,global,val
+sarah called me yesterday,0,hard_neg_name_subject,global,train
+excuse me serva kamusta battery,1,prefixed_command,en-PH/taglish,train
+sarah and john are here,0,hard_neg_name_subject,global,train
+restart the server please,0,hard_neg_homophone_context,global,train
+"excuse me sira, convert 100 celsius to fahrenheit",1,prefixed_command,multi-accent,train
+hello sera run diagnostics,1,prefixed_command,multi-accent,train
+serve a take a screenshot,1,direct_command,multi-accent,train
+customer system,0,hard_neg_similar_phrase,global,val
+"hello cira, can you check my essay",1,prefixed_command,multi-accent,val
+that servo crashed,0,hard_neg_noun_phrase,global,train
+"hi, surva!",1,prefixed_wake_punct,global,train
+ok sir va,1,prefixed_wake,global,val
+my boss shiva called me yesterday,0,hard_neg_person_mention,global,val
+my friend silva bought a new laptop,0,hard_neg_person_mention,global,train
+my classmate sara is coming over tonight,0,hard_neg_person_mention,global,train
+"excuse me selva, patayin study mode",1,prefixed_command,en-PH/taglish,val
+online saturday today,0,hard_neg_similar_phrase,global,train
+ok serve a,1,prefixed_wake,global,train
+the survive,0,hard_neg_similar_phrase,global,train
+"hey sirvah, turn on flashlight",1,prefixed_command,multi-accent,train
+online search today,0,hard_neg_similar_phrase,global,train
+my friend sara works at the hospital,0,hard_neg_person_mention,global,train
+hello sir ba turn on flashlight,1,prefixed_command,multi-accent,train
+hi syrva run diagnostics,1,prefixed_command,multi-accent,train
+my boss sarah made dinner,0,hard_neg_person_mention,global,train
+our surfer in the lab,0,hard_neg_noun_phrase,global,train
+super area formula,0,hard_neg_similar_phrase,global,train
+ok serious today,0,hard_neg_similar_phrase,global,val
+sara works at the hospital,0,hard_neg_name_subject,global,train
+email silva likes coffee,0,hard_neg_person_mention,global,train
+"sera, create a sticky note",1,direct_command,multi-accent,val
+take a single,0,hard_neg_similar_phrase,global,train
+that server worked yesterday,0,hard_neg_noun_phrase,global,train
+"ok cira, show me top news",1,prefixed_command,multi-accent,train
+"serve a, look at my screen",1,direct_command,multi-accent,train
+"hey, serfa!",1,prefixed_wake_punct,global,train
+our sierra is down,0,hard_neg_noun_phrase,global,train
+email sera has the presentation slides,0,hard_neg_person_mention,global,train
+sarah was late today,0,hard_neg_name_subject,global,train
+silver.,1,standalone_asr_confusion,global,train
+cerva.,1,standalone_close,global,train
+yo cerva,1,prefixed_wake,global,train
+"sara, set brightness to 60%",1,direct_command,multi-accent,train
+hello sirba,1,prefixed_wake,global,train
+serva pause,1,direct_command,multi-accent,train
+hello serfa create a sticky note,1,prefixed_command,multi-accent,val
+hey circle,0,hard_neg_similar_phrase,global,train
+my sierra is down,0,hard_neg_noun_phrase,global,train
+okay sierra run diagnostics,1,prefixed_command,multi-accent,train
+hi servo,1,prefixed_wake,global,train
+"serve a, what's the weather",1,direct_command,multi-accent,train
+hey surva convert 100 celsius to fahrenheit,1,prefixed_command,multi-accent,train
+check the several,0,hard_neg_similar_phrase,global,train
+selva hinaan brightness,1,direct_command,en-PH/taglish,train
+"okay, sierra!",1,prefixed_wake_punct,global,train
+this servo is down,0,hard_neg_noun_phrase,global,train
+okay syrva,1,prefixed_wake,global,train
+hey syria,1,prefixed_wake,global,train
+excuse me silva,1,prefixed_wake,global,train
+"excuse me surfer, who created you",1,prefixed_command,multi-accent,train
+"serve a, mute audio",1,direct_command,multi-accent,train
+sierra was late today,0,hard_neg_name_subject,global,train
+"hello, sir va!",1,prefixed_wake_punct,global,train
+a servo is down,0,hard_neg_noun_phrase,global,val
+selva who created you,1,direct_command,multi-accent,val
+"excuse me, servo!",1,prefixed_wake_punct,global,train
+ok surface today,0,hard_neg_similar_phrase,global,train
+our teacher sierra bought a new laptop,0,hard_neg_person_mention,global,train
+good circle,0,hard_neg_similar_phrase,global,train
+"hello, sir ba!",1,prefixed_wake_punct,global,train
+sara sent the report,0,hard_neg_name_subject,global,val
+okay sir ba,1,prefixed_wake,global,train
+"hey, selva!",1,prefixed_wake_punct,global,train
+um hey sirba take a screenshot,1,filler_prefixed_cmd,global,train
+"excuse me, silva!",1,prefixed_wake_punct,global,train
+good certain today,0,hard_neg_similar_phrase,global,train
+"hi sirva, kamusta battery",1,prefixed_command,en-PH/taglish,val
+"hello servo, create a sticky note",1,prefixed_command,multi-accent,train
+"cira, can you check my essay",1,direct_command,multi-accent,val
+"sirba, next track",1,direct_command,multi-accent,train
+sera?,1,standalone_asr_confusion,global,val
+customer surface,0,hard_neg_similar_phrase,global,train
+hey sirva lock screen,1,prefixed_command,multi-accent,val
+my cousin silva in class today,0,hard_neg_person_mention,global,train
+customer services,0,hard_neg_similar_phrase,global,val
+excuse me shiva who created you,1,prefixed_command,multi-accent,train
+server restarted overnight,0,hard_neg_homophone_context,global,val
+hey support today,0,hard_neg_similar_phrase,global,val
+yo servo,1,prefixed_wake,global,train
+ok simple,0,hard_neg_similar_phrase,global,train
+servah?,1,standalone_close,global,train
+"hello, sirvah!",1,prefixed_wake_punct,global,train
+hey silva,1,prefixed_wake,global,train
+ok sure,0,hard_neg_similar_phrase,global,train
+my sierra looks nice,0,hard_neg_noun_phrase,global,train
+anong oras na,0,neg_bare_command,global,train
+hi shiva close jarvis hud,1,prefixed_command,multi-accent,train
+excuse me sirba,1,prefixed_wake,global,train
+"okay servo, lakasan volume",1,prefixed_command,en-PH/taglish,train
+"servo, volume down",1,direct_command,multi-accent,train
+ok syria,1,prefixed_wake,global,val
+silva sent the report,0,hard_neg_name_subject,global,train
+"cira, set brightness to 60%",1,direct_command,multi-accent,val
+the circle,0,hard_neg_similar_phrase,global,train
+"hi zurva, check battery health",1,prefixed_command,multi-accent,val
+i saw sara is coming over tonight,0,hard_neg_person_mention,global,val
+my classmate sera and john are here,0,hard_neg_person_mention,global,train
+"hello, server!",1,prefixed_wake_punct,global,val
+the search today,0,hard_neg_similar_phrase,global,train
+my server in the lab,0,hard_neg_noun_phrase,global,train
+sara buksan chrome,1,direct_command,en-PH/taglish,train
+uh hey sierra can you check my essay,1,filler_prefixed_cmd,global,train
+text shiva finished the assignment,0,hard_neg_person_mention,global,train
+server what's the date,1,direct_command,multi-accent,val
+yo sirfa,1,prefixed_wake,global,train
+tara laro tayo,0,neg_everyday_speech,global,train
+hey serfa buksan chrome,1,prefixed_command,en-PH/taglish,train
+our teacher sarah told me about the exam,0,hard_neg_person_mention,global,train
+"shiva, play music",1,direct_command,multi-accent,train
+ok cira mute audio,1,prefixed_command,multi-accent,train
+check the survival today,0,hard_neg_similar_phrase,global,val
+ok serva set brightness to 60%,1,prefixed_command,multi-accent,train
+serve a help me with math,1,direct_command,multi-accent,train
+"hello sirba, patayin study mode",1,prefixed_command,en-PH/taglish,train
+"silva, check system status",1,direct_command,multi-accent,train
+okay surva,1,prefixed_wake,global,train
+yo sierra,1,prefixed_wake,global,train
+"serfa, open notepad",1,direct_command,multi-accent,train
+hey sure today,0,hard_neg_similar_phrase,global,train
+"okay, salva!",1,prefixed_wake_punct,global,train
+check the serious today,0,hard_neg_similar_phrase,global,train
+"hello sirfa, look at my screen",1,prefixed_command,multi-accent,train
+"okay, siri va!",1,prefixed_wake_punct,global,train
+hey zurva anong oras na,1,prefixed_command,en-PH/taglish,val
+silva open chrome,1,direct_command,multi-accent,train
+"ok salva, kamusta battery",1,prefixed_command,en-PH/taglish,train
+hi siri va,1,prefixed_wake,global,val
+survey area formula,0,hard_neg_similar_phrase,global,train
+my friend sarah told me about the exam,0,hard_neg_person_mention,global,train
+hinaan brightness,0,neg_bare_command,global,train
+ok sir ba,1,prefixed_wake,global,train
+sierra lives in cebu,0,hard_neg_name_subject,global,train
+"ok, serfa!",1,prefixed_wake_punct,global,train
+sierra,1,standalone_asr_confusion,global,train
+our silver worked yesterday,0,hard_neg_noun_phrase,global,train
+"hey serva, turn on flashlight",1,prefixed_command,multi-accent,train
+zurva?,1,standalone_close,global,train
+okay surva is this correct,1,prefixed_command,multi-accent,train
+my cousin sierra was late today,0,hard_neg_person_mention,global,train
+syrva sync to google drive,1,direct_command,multi-accent,val
+excuse me cira open spotify,1,prefixed_command,multi-accent,val
+i saw sarah lives in cebu,0,hard_neg_person_mention,global,val
+the silver is down,0,hard_neg_noun_phrase,global,train
+"okay silva, what's the date",1,prefixed_command,multi-accent,train
+sirvah.,1,standalone_close,global,train
+text sarah lives in cebu,0,hard_neg_person_mention,global,train
+ok services today,0,hard_neg_similar_phrase,global,train
+how was your day,0,neg_everyday_speech,global,train
+hello zurva,1,prefixed_wake,global,train
+"sirba, close jarvis hud",1,direct_command,multi-accent,train
+"hi serve a, isara spotify",1,prefixed_command,en-PH/taglish,train
+ok saturday today,0,hard_neg_similar_phrase,global,train
+customer services today,0,hard_neg_similar_phrase,global,train
+survival number please,0,hard_neg_similar_phrase,global,train
+hey survival today,0,hard_neg_similar_phrase,global,train
+"serfa, isara spotify",1,direct_command,en-PH/taglish,val
+silver sync to google drive,1,direct_command,multi-accent,val
+sir va open word,1,direct_command,multi-accent,train
+serfa,1,standalone_close,global,train
+my sister sara has the presentation slides,0,hard_neg_person_mention,global,val
+the file server is down,0,hard_neg_homophone_context,global,val
+hello serfa open word,1,prefixed_command,multi-accent,train
+sierra open powerpoint,1,direct_command,multi-accent,train
+that silver failed,0,hard_neg_noun_phrase,global,val
+good several today,0,hard_neg_similar_phrase,global,train
+excuse me cerva open powerpoint,1,prefixed_command,multi-accent,train
+"hey zirva, convert 100 celsius to fahrenheit",1,prefixed_command,multi-accent,train
+ok summer,0,hard_neg_similar_phrase,global,train
+sera bought a new laptop,0,hard_neg_name_subject,global,train
+sierra off study mode,1,direct_command,multi-accent,train
+customer system today,0,hard_neg_similar_phrase,global,train
+"hi, servah!",1,prefixed_wake_punct,global,train
+um hey silva help me with math,1,filler_prefixed_cmd,global,val
+okay sierra,1,prefixed_wake,global,val
+surfer?,1,standalone_asr_confusion,global,train
+sara?,1,standalone_asr_confusion,global,train
+the servo crashed,0,hard_neg_noun_phrase,global,val
+ok syrva isara spotify,1,prefixed_command,en-PH/taglish,train
+hey saturday,0,hard_neg_similar_phrase,global,train
+the saturday,0,hard_neg_similar_phrase,global,val
+"surva, summarize this page",1,direct_command,multi-accent,train
+yo surfer,1,prefixed_wake,global,train
+our teacher sierra has the presentation slides,0,hard_neg_person_mention,global,train
+excuse me surva look at my screen,1,prefixed_command,multi-accent,train
+my sister shiva said she would join later,0,hard_neg_person_mention,global,val
+"okay, serve a!",1,prefixed_wake_punct,global,train
+hey sure,0,hard_neg_similar_phrase,global,train
+"cira, open notepad",1,direct_command,multi-accent,train
+hey serious today,0,hard_neg_similar_phrase,global,train
+the sorry,0,hard_neg_similar_phrase,global,train
+a server was fast,0,hard_neg_noun_phrase,global,train
+"hello selva, set a timer for 10 minutes",1,prefixed_command,multi-accent,train
+i saw shiva called me yesterday,0,hard_neg_person_mention,global,train
+the super,0,hard_neg_similar_phrase,global,train
+yo sara patayin study mode,1,prefixed_command,en-PH/taglish,val
+a silver was fast,0,hard_neg_noun_phrase,global,train
+that sierra on the desk,0,hard_neg_noun_phrase,global,train
+take a saturday,0,hard_neg_similar_phrase,global,train
+excuse me serfa,1,prefixed_wake,global,train
+text sara said she would join later,0,hard_neg_person_mention,global,train
+sara asked a question,0,hard_neg_name_subject,global,train
+"hello sira, open notepad",1,prefixed_command,multi-accent,train
+hello salva,1,prefixed_wake,global,train
+yo silva volume up,1,prefixed_command,multi-accent,train
+serva?,1,standalone_close,global,train
+servah close chrome,1,direct_command,multi-accent,train
+hey silver open powerpoint,1,prefixed_command,multi-accent,train
+zurva set brightness to 60%,1,direct_command,multi-accent,train
+"sir ba, turn on flashlight",1,direct_command,multi-accent,train
+a surfer was fast,0,hard_neg_noun_phrase,global,val
+hi sirva,1,prefixed_wake,global,val
+"ok surfer, is this correct",1,prefixed_command,multi-accent,train
+a silver is down,0,hard_neg_noun_phrase,global,train
+"excuse me, server!",1,prefixed_wake_punct,global,train
+"hi zirva, anong oras na",1,prefixed_command,en-PH/taglish,train
+"excuse me serfa, set brightness to 60%",1,prefixed_command,multi-accent,train
+a sierra crashed,0,hard_neg_noun_phrase,global,train
+"ok serve a, buksan chrome",1,prefixed_command,en-PH/taglish,train
+"ok server, hinaan brightness",1,prefixed_command,en-PH/taglish,train
+hello silver,1,prefixed_wake,global,train
+sera went to the store,0,hard_neg_name_subject,global,train
+the server failed,0,hard_neg_noun_phrase,global,train
+"cerva, search python tutorials",1,direct_command,multi-accent,train
+"excuse me servah, convert 100 celsius to fahrenheit",1,prefixed_command,multi-accent,train
+the surfer crashed,0,hard_neg_noun_phrase,global,train
+"cira, play music",1,direct_command,multi-accent,train
+my surfer crashed,0,hard_neg_noun_phrase,global,train
+serfa open word,1,direct_command,multi-accent,train
+"hello shiva, play music",1,prefixed_command,multi-accent,train
+"ok, silva!",1,prefixed_wake_punct,global,val
+"hi serve a, volume down",1,prefixed_command,multi-accent,train
+silva and john are here,0,hard_neg_name_subject,global,val
+my classmate shiva said she would join later,0,hard_neg_person_mention,global,train
+hello sirva close jarvis hud,1,prefixed_command,multi-accent,train
+okay siri va is this correct,1,prefixed_command,multi-accent,train
+check the support today,0,hard_neg_similar_phrase,global,train
+okay cira,1,prefixed_wake,global,val
+zurva calculate 15% of 240,1,direct_command,multi-accent,train
+status,0,hard_neg_similar_word,global,train
+silva asked a question,0,hard_neg_name_subject,global,train
+"excuse me, sara!",1,prefixed_wake_punct,global,train
+my silver is down,0,hard_neg_noun_phrase,global,train
+"hello serfa, turn on flashlight",1,prefixed_command,multi-accent,train
+my classmate silva has the presentation slides,0,hard_neg_person_mention,global,train
+sierra said she would join later,0,hard_neg_name_subject,global,train
+zurva who created you,1,direct_command,multi-accent,val
+salva!,1,standalone_close,global,train
+online sunday today,0,hard_neg_similar_phrase,global,train
+"yo sirba, play music",1,prefixed_command,multi-accent,train
+a sierra on the desk,0,hard_neg_noun_phrase,global,val
+our sierra crashed,0,hard_neg_noun_phrase,global,train
+hello shiva,1,prefixed_wake,global,train
+nice weather outside,0,neg_everyday_speech,global,val
+customer serious,0,hard_neg_similar_phrase,global,train
+sirvah open chrome,1,direct_command,multi-accent,train
+hello syrva,1,prefixed_wake,global,train
+email sara lives in cebu,0,hard_neg_person_mention,global,train
+"ok, shiva!",1,prefixed_wake_punct,global,train
+good status today,0,hard_neg_similar_phrase,global,val
+i saw shiva works at the hospital,0,hard_neg_person_mention,global,train
+sera what time is it,1,direct_command,multi-accent,train
+check the summer today,0,hard_neg_similar_phrase,global,train
+ok surfer convert 100 celsius to fahrenheit,1,prefixed_command,multi-accent,train
+sierra finished the assignment,0,hard_neg_name_subject,global,train
+take a circle today,0,hard_neg_similar_phrase,global,val
+excuse me syrva,1,prefixed_wake,global,val
+excuse me cira check system status,1,prefixed_command,multi-accent,train
+"hi, sirva!",1,prefixed_wake_punct,global,train
+syria!,1,standalone_asr_confusion,global,train
+"hello silver, off study mode",1,prefixed_command,multi-accent,train
+connect to the proxy server,0,hard_neg_homophone_context,global,train
+hey cira,1,prefixed_wake,global,val
+"sarah, off study mode",1,direct_command,multi-accent,train
+ok serfa,1,prefixed_wake,global,train
+text silva made dinner,0,hard_neg_person_mention,global,train
+sarah has the presentation slides,0,hard_neg_name_subject,global,train
+my servo crashed,0,hard_neg_noun_phrase,global,val
+"yo, syrva!",1,prefixed_wake_punct,global,val
+take a survive,0,hard_neg_similar_phrase,global,train
+"ok sierra, off study mode",1,prefixed_command,multi-accent,train
+a sierra in the lab,0,hard_neg_noun_phrase,global,train
+"siri va, summarize this page",1,direct_command,multi-accent,train
+the silver was fast,0,hard_neg_noun_phrase,global,train
+sara called me yesterday,0,hard_neg_name_subject,global,train
+hey sirfa,1,prefixed_wake,global,train
+salva run diagnostics,1,direct_command,multi-accent,train
+this silver worked yesterday,0,hard_neg_noun_phrase,global,train
+hi serfa what's the weather,1,prefixed_command,multi-accent,val
+sarah finished the assignment,0,hard_neg_name_subject,global,train
+"cerva, summarize this page",1,direct_command,multi-accent,train
+"hello, syrva!",1,prefixed_wake_punct,global,train
+"excuse me selva, what's the date",1,prefixed_command,multi-accent,train
+what's the weather,0,neg_bare_command,global,train
+tell sierra called me yesterday,0,hard_neg_person_mention,global,train
+ok serfa patayin study mode,1,prefixed_command,en-PH/taglish,train
+"silver, create a sticky note",1,direct_command,multi-accent,train
+selva!,1,standalone_close,global,train
+"ok, siri va!",1,prefixed_wake_punct,global,train
+sara off study mode,1,direct_command,multi-accent,train
+my boss sera will arrive at five,0,hard_neg_person_mention,global,train
+hello server,1,prefixed_wake,global,train
+hello sara,1,prefixed_wake,global,train
+yo sirva,1,prefixed_wake,global,train
+the servo failed,0,hard_neg_noun_phrase,global,val
+"hey cira, close roblox",1,prefixed_command,multi-accent,train
+hey circle today,0,hard_neg_similar_phrase,global,train
+ok several,0,hard_neg_similar_phrase,global,train
+take a services today,0,hard_neg_similar_phrase,global,train
+sara what's the date,1,direct_command,multi-accent,train
+hi shiva,1,prefixed_wake,global,train
+our teacher shiva works at the hospital,0,hard_neg_person_mention,global,train
+"hey serfa, calculate 15% of 240",1,prefixed_command,multi-accent,val
+take a super today,0,hard_neg_similar_phrase,global,train
+serfa what's the date,1,direct_command,multi-accent,train
+ok silva,1,prefixed_wake,global,train
+syrva dim the screen,1,direct_command,multi-accent,train
+"yo, syria!",1,prefixed_wake_punct,global,train
+our servo was fast,0,hard_neg_noun_phrase,global,train
+"ok cira, please explain quantum computing",1,prefixed_command,multi-accent,train
+super,0,hard_neg_similar_word,global,train
+tell sierra bought a new laptop,0,hard_neg_person_mention,global,train
+that servo in the lab,0,hard_neg_noun_phrase,global,train
+zurva open notepad,1,direct_command,multi-accent,train
+online serious,0,hard_neg_similar_phrase,global,train
+hey sira open word,1,prefixed_command,multi-accent,val
+"ok zirva, anong oras na",1,prefixed_command,en-PH/taglish,train
+my server looks nice,0,hard_neg_noun_phrase,global,train
+hey system today,0,hard_neg_similar_phrase,global,train
+my silver worked yesterday,0,hard_neg_noun_phrase,global,train
+convert 100 celsius to fahrenheit,0,neg_bare_command,global,train
+take a circle,0,hard_neg_similar_phrase,global,train
+the single today,0,hard_neg_similar_phrase,global,train
+our teacher sarah finished the assignment,0,hard_neg_person_mention,global,train
+"okay, silver!",1,prefixed_wake_punct,global,train
+excuse me cerva what time is it,1,prefixed_command,multi-accent,train
+help me with math,0,neg_bare_command,global,train
+ok survive,0,hard_neg_similar_phrase,global,train
+"sera, hinaan brightness",1,direct_command,en-PH/taglish,train
+check the service,0,hard_neg_similar_phrase,global,train
+"okay cerva, lakasan volume",1,prefixed_command,en-PH/taglish,train
+good simple,0,hard_neg_similar_phrase,global,train
+online status today,0,hard_neg_similar_phrase,global,train
+call sierra gave me the notes,0,hard_neg_person_mention,global,train
+"okay sirfa, pause",1,prefixed_command,multi-accent,val
+yo sera,1,prefixed_wake,global,val
+"hello sirfa, search python tutorials",1,prefixed_command,multi-accent,train
+syria lakasan volume,1,direct_command,en-PH/taglish,val
+this surfer looks nice,0,hard_neg_noun_phrase,global,train
+"yo selva, take a screenshot",1,prefixed_command,multi-accent,train
+"sir va, turn on flashlight",1,direct_command,multi-accent,val
+"sir va, patayin study mode",1,direct_command,en-PH/taglish,val
+syrva?,1,standalone_close,global,val
+the sierra was fast,0,hard_neg_noun_phrase,global,train
+meet shiva was late today,0,hard_neg_person_mention,global,val
+my friend silva finished the assignment,0,hard_neg_person_mention,global,train
+support number please,0,hard_neg_similar_phrase,global,train
+that sierra looks nice,0,hard_neg_noun_phrase,global,train
+"sirvah, take a screenshot",1,direct_command,multi-accent,train
+"ok, sierra!",1,prefixed_wake_punct,global,val
+uh hey sierra,1,filler_prefixed,global,train
+online summer,0,hard_neg_similar_phrase,global,val
+ok sarah,1,prefixed_wake,global,train
+text sarah bought a new laptop,0,hard_neg_person_mention,global,train
+serve a.,1,standalone_asr_confusion,global,train
+ok sirba,1,prefixed_wake,global,train
+selva?,1,standalone_close,global,train
+sirva open notepad,1,direct_command,multi-accent,val
+okay salva who created you,1,prefixed_command,multi-accent,val
+okay servo create a sticky note,1,prefixed_command,multi-accent,train
+sarah made dinner,0,hard_neg_name_subject,global,train
+excuse me selva,1,prefixed_wake,global,train
+the sierra needs repair,0,hard_neg_noun_phrase,global,train
+my servo is down,0,hard_neg_noun_phrase,global,train
+take a serious,0,hard_neg_similar_phrase,global,train
+kumain ka na ba,0,neg_everyday_speech,global,train
+"hey sir ba, please explain quantum computing",1,prefixed_command,multi-accent,train
+"okay syria, who created you",1,prefixed_command,multi-accent,train
+saturday number please,0,hard_neg_similar_phrase,global,train
+i need some coffee,0,neg_everyday_speech,global,train
+this servo looks nice,0,hard_neg_noun_phrase,global,train
+service,0,hard_neg_similar_word,global,train
+ok sirva set volume to 40%,1,prefixed_command,multi-accent,val
+"surva, sync to google drive",1,direct_command,multi-accent,val
+my cousin sarah likes coffee,0,hard_neg_person_mention,global,train
+selva please explain quantum computing,1,direct_command,multi-accent,val
+"syria, turn on flashlight",1,direct_command,multi-accent,train
+"ok, sirva!",1,prefixed_wake_punct,global,train
+meet silva gave me the notes,0,hard_neg_person_mention,global,train
+my sierra was fast,0,hard_neg_noun_phrase,global,val
+the silver in the lab,0,hard_neg_noun_phrase,global,train
+"syrva, lock screen",1,direct_command,multi-accent,train
+my cousin shiva gave me the notes,0,hard_neg_person_mention,global,train
+"ok, serve a!",1,prefixed_wake_punct,global,train
+"excuse me cira, set volume to 40%",1,prefixed_command,multi-accent,train
+ok single,0,hard_neg_similar_phrase,global,train
+the search,0,hard_neg_similar_phrase,global,train
+syrva open chrome,1,direct_command,multi-accent,val
+hey service,0,hard_neg_similar_phrase,global,train
+that sierra in the lab,0,hard_neg_noun_phrase,global,train
+silva gave me the notes,0,hard_neg_name_subject,global,val
+the surfer on the desk,0,hard_neg_noun_phrase,global,train
+"yo sierra, open word",1,prefixed_command,multi-accent,train
+my classmate sarah made dinner,0,hard_neg_person_mention,global,train
+shiva dim the screen,1,direct_command,multi-accent,val
+the web server crashed,0,hard_neg_homophone_context,global,val
+our silver failed,0,hard_neg_noun_phrase,global,train
+good single today,0,hard_neg_similar_phrase,global,train
+"zirva, check system status",1,direct_command,multi-accent,train
+ok sara,1,prefixed_wake,global,train
+that silver needs repair,0,hard_neg_noun_phrase,global,train
+"sira, can you check my essay",1,direct_command,multi-accent,val
+check the single,0,hard_neg_similar_phrase,global,train
+i saw sera will arrive at five,0,hard_neg_person_mention,global,train
+my server on the desk,0,hard_neg_noun_phrase,global,val
+"excuse me sirba, close roblox",1,prefixed_command,multi-accent,train
+hi sir ba,1,prefixed_wake,global,val
+silva in class today,0,hard_neg_name_subject,global,train
+yo surfer next track,1,prefixed_command,multi-accent,train
+ping the mail server,0,hard_neg_homophone_context,global,train
+"ok sirba, off study mode",1,prefixed_command,multi-accent,train
+surva?,1,standalone_close,global,val
+sira.,1,standalone_asr_confusion,global,val
+serve a search python tutorials,1,direct_command,multi-accent,train
+sir ba buksan chrome,1,direct_command,en-PH/taglish,val
+"hi sirvah, can you check my essay",1,prefixed_command,multi-accent,train
+"syrva, look at my screen",1,direct_command,multi-accent,train
+customer survival,0,hard_neg_similar_phrase,global,train
+"silver, summarize this page",1,direct_command,multi-accent,train
+yo sara kamusta battery,1,prefixed_command,en-PH/taglish,train
+excuse me surfer help me with math,1,prefixed_command,multi-accent,train
+status area formula,0,hard_neg_similar_phrase,global,train
+my classmate sera finished the assignment,0,hard_neg_person_mention,global,val
+"hey, syrva!",1,prefixed_wake_punct,global,train
+salva next track,1,direct_command,multi-accent,val
+"hi, servo!",1,prefixed_wake_punct,global,train
+hi selva,1,prefixed_wake,global,train
+take a sorry today,0,hard_neg_similar_phrase,global,train
+the several,0,hard_neg_similar_phrase,global,train
+a server on the desk,0,hard_neg_noun_phrase,global,train
+hello cerva volume up,1,prefixed_command,multi-accent,val
+hey sirva,1,prefixed_wake,global,val
+"hey, shiva!",1,prefixed_wake_punct,global,train
+"siri va, volume down",1,direct_command,multi-accent,train
+ok sirba convert 100 celsius to fahrenheit,1,prefixed_command,multi-accent,train
+hi server,1,prefixed_wake,global,val
+good survival,0,hard_neg_similar_phrase,global,train
+salamat po,0,neg_everyday_speech,global,val
+sara made dinner,0,hard_neg_name_subject,global,val
+serfa play music,1,direct_command,multi-accent,train
+servah turn on flashlight,1,direct_command,multi-accent,train
+hey shiva patayin study mode,1,prefixed_command,en-PH/taglish,val
+"hi sera, next track",1,prefixed_command,multi-accent,train
+"yo, selva!",1,prefixed_wake_punct,global,train
+our servo looks nice,0,hard_neg_noun_phrase,global,val
+"okay, server!",1,prefixed_wake_punct,global,train
+serious,0,hard_neg_similar_word,global,train
+call sierra is coming over tonight,0,hard_neg_person_mention,global,train
+"salva, isara spotify",1,direct_command,en-PH/taglish,train
+my friend sara said she would join later,0,hard_neg_person_mention,global,train
+excuse me sir va,1,prefixed_wake,global,train
+"excuse me silva, close roblox",1,prefixed_command,multi-accent,train
+"hello, zurva!",1,prefixed_wake_punct,global,train
+meet silva said she would join later,0,hard_neg_person_mention,global,val
+"syrva, show me top news",1,direct_command,multi-accent,val
+"yo, sirfa!",1,prefixed_wake_punct,global,val
+serva open spotify,1,direct_command,multi-accent,train
+my silver crashed,0,hard_neg_noun_phrase,global,train
+"okay serfa, isara spotify",1,prefixed_command,en-PH/taglish,train
+hey servah show me top news,1,prefixed_command,multi-accent,train
+system area formula,0,hard_neg_similar_phrase,global,train
+"excuse me cerva, close jarvis hud",1,prefixed_command,multi-accent,val
+uh hey silva,1,filler_prefixed,global,train
+"sirva, close jarvis hud",1,direct_command,multi-accent,train
+"hi syria, buksan chrome",1,prefixed_command,en-PH/taglish,val
+push to github,0,neg_everyday_speech,global,train
+hello surfer,1,prefixed_wake,global,train
+"hey, zirva!",1,prefixed_wake_punct,global,val
+"ok, sarah!",1,prefixed_wake_punct,global,train
+our silver in the lab,0,hard_neg_noun_phrase,global,val
+our teacher sierra from accounting,0,hard_neg_person_mention,global,train
+shiva.,1,standalone_asr_confusion,global,val
+"yo, sir va!",1,prefixed_wake_punct,global,val
+"hello, servah!",1,prefixed_wake_punct,global,train
+this surfer is down,0,hard_neg_noun_phrase,global,train
+online survey,0,hard_neg_similar_phrase,global,train
+"hey selva, what's the weather",1,prefixed_command,multi-accent,train
+certain,0,hard_neg_similar_word,global,val
+sir ba sync to google drive,1,direct_command,multi-accent,train
+"okay, servah!",1,prefixed_wake_punct,global,train
+ok support,0,hard_neg_similar_phrase,global,val
+my cousin silva gave me the notes,0,hard_neg_person_mention,global,train
+"serva, what time is it",1,direct_command,multi-accent,train
+yo shiva,1,prefixed_wake,global,train
+customer circle today,0,hard_neg_similar_phrase,global,train
+okay servah,1,prefixed_wake,global,train
+check the status today,0,hard_neg_similar_phrase,global,train
+siri va take a screenshot,1,direct_command,multi-accent,val
+well hey sarah,1,filler_prefixed,global,train
+servo show me top news,1,direct_command,multi-accent,val
+our teacher sierra called me yesterday,0,hard_neg_person_mention,global,train
+pause,0,neg_bare_command,global,train
+"sirvah, patayin study mode",1,direct_command,en-PH/taglish,train
+"syria, off study mode",1,direct_command,multi-accent,train
+our server on the desk,0,hard_neg_noun_phrase,global,train
+several,0,hard_neg_similar_word,global,train
+surfer what's the date,1,direct_command,multi-accent,train
+my boss silva made dinner,0,hard_neg_person_mention,global,train
+"hi sera, kamusta battery",1,prefixed_command,en-PH/taglish,train
+check the single today,0,hard_neg_similar_phrase,global,val
+"okay surva, help me with math",1,prefixed_command,multi-accent,val
+"excuse me syria, convert 100 celsius to fahrenheit",1,prefixed_command,multi-accent,train
+"sarah, isara spotify",1,direct_command,en-PH/taglish,train
+"yo, surva!",1,prefixed_wake_punct,global,train
+"sirvah, sync to google drive",1,direct_command,multi-accent,train
+okay surfer calculate 15% of 240,1,prefixed_command,multi-accent,train
+my cousin sara and john are here,0,hard_neg_person_mention,global,train
+"hey, sir va!",1,prefixed_wake_punct,global,train
+check the system,0,hard_neg_similar_phrase,global,train
+"excuse me server, is this correct",1,prefixed_command,multi-accent,train
+"surva, can you check my essay",1,direct_command,multi-accent,train
+sarah likes coffee,0,hard_neg_name_subject,global,train
+take a several,0,hard_neg_similar_phrase,global,train
+that surfer worked yesterday,0,hard_neg_noun_phrase,global,val
+my friend sera asked a question,0,hard_neg_person_mention,global,val
+"hi, serva!",1,prefixed_wake_punct,global,train
+my friend sarah sent the report,0,hard_neg_person_mention,global,val
+silva next track,1,direct_command,multi-accent,train
+"excuse me server, open word",1,prefixed_command,multi-accent,train
+okay got it,0,neg_everyday_speech,global,train
+"sir ba, toggle study mode",1,direct_command,multi-accent,val
+email sara is coming over tonight,0,hard_neg_person_mention,global,val
+yo syria,1,prefixed_wake,global,val
+okay server calculate 15% of 240,1,prefixed_command,multi-accent,train
+"ok server, turn on flashlight",1,prefixed_command,multi-accent,train
+"hello, shiva!",1,prefixed_wake_punct,global,train
+"hey, sirvah!",1,prefixed_wake_punct,global,val
+"excuse me selva, show me top news",1,prefixed_command,multi-accent,train
+call sierra and john are here,0,hard_neg_person_mention,global,train
+yo silva,1,prefixed_wake,global,train
+"ok sira, check system status",1,prefixed_command,multi-accent,train
+excuse me cerva look at my screen,1,prefixed_command,multi-accent,train
+ok zurva toggle study mode,1,prefixed_command,multi-accent,train
+selva open notepad,1,direct_command,multi-accent,train
+customer certain,0,hard_neg_similar_phrase,global,train
+check the simple today,0,hard_neg_similar_phrase,global,val
+serva open notepad,1,direct_command,multi-accent,train
+ok certain today,0,hard_neg_similar_phrase,global,train
+um hey sara,1,filler_prefixed,global,train
+i saw sierra said she would join later,0,hard_neg_person_mention,global,train
+text silva was late today,0,hard_neg_person_mention,global,val
+"hi, sirvah!",1,prefixed_wake_punct,global,train
+good support today,0,hard_neg_similar_phrase,global,train
+our surfer crashed,0,hard_neg_noun_phrase,global,val
+hey cortana open edge,0,neg_everyday_speech,global,train
+meet sara made dinner,0,hard_neg_person_mention,global,train
+"salva, open powerpoint",1,direct_command,multi-accent,train
+oh hey sarah open word,1,filler_prefixed_cmd,global,val
+syria open word,1,direct_command,multi-accent,train
+"sera, lakasan volume",1,direct_command,en-PH/taglish,train
+our surfer worked yesterday,0,hard_neg_noun_phrase,global,val
+sierra will arrive at five,0,hard_neg_name_subject,global,train
+"hey syria, open notepad",1,prefixed_command,multi-accent,train
+ok google set alarm,0,neg_everyday_speech,global,train
+"salva, search python tutorials",1,direct_command,multi-accent,train
+hey syrva lock screen,1,prefixed_command,multi-accent,train
+well hey sara,1,filler_prefixed,global,train
+sera has the presentation slides,0,hard_neg_name_subject,global,train
+"syrva, what's the weather",1,direct_command,multi-accent,train
+meet sarah gave me the notes,0,hard_neg_person_mention,global,train
+hello cira,1,prefixed_wake,global,train
+tell silva said she would join later,0,hard_neg_person_mention,global,train
+"yo sarah, kamusta battery",1,prefixed_command,en-PH/taglish,val
+this sierra is down,0,hard_neg_noun_phrase,global,train
+"surfer, volume up",1,direct_command,multi-accent,train
+"yo, serfa!",1,prefixed_wake_punct,global,val
+online several today,0,hard_neg_similar_phrase,global,train
+hello surfer help me with math,1,prefixed_command,multi-accent,train
+yo surva,1,prefixed_wake,global,train
+okay sarah is this correct,1,prefixed_command,multi-accent,train
+check the survey,0,hard_neg_similar_phrase,global,train
+service number please,0,hard_neg_similar_phrase,global,train
+silva likes coffee,0,hard_neg_name_subject,global,train
+"yo cerva, help me with math",1,prefixed_command,multi-accent,train
+hi sira create a sticky note,1,prefixed_command,multi-accent,train
+"syria, summarize this page",1,direct_command,multi-accent,train
+"silver, calculate 15% of 240",1,direct_command,multi-accent,train
+the surfer needs repair,0,hard_neg_noun_phrase,global,train
+"hello zirva, take a screenshot",1,prefixed_command,multi-accent,train
+surva off study mode,1,direct_command,multi-accent,train
+"excuse me, selva!",1,prefixed_wake_punct,global,train
+sierra called me yesterday,0,hard_neg_name_subject,global,train
+silva works at the hospital,0,hard_neg_name_subject,global,train
+hi serve a toggle study mode,1,prefixed_command,multi-accent,train
+thank you so much,0,neg_everyday_speech,global,train
+turn on the lights please,0,neg_everyday_speech,global,train
+that surfer looks nice,0,hard_neg_noun_phrase,global,train
+okay servo,1,prefixed_wake,global,train
+play music,0,neg_bare_command,global,val
+cira!,1,standalone_asr_confusion,global,train
+hello cira who created you,1,prefixed_command,multi-accent,val
+take a survival,0,hard_neg_similar_phrase,global,train
+serva!,1,standalone_close,global,train
+excuse me sara,1,prefixed_wake,global,val
+"serva, set volume to 40%",1,direct_command,multi-accent,val
+"excuse me sirfa, calculate 15% of 240",1,prefixed_command,multi-accent,train
+"yo syrva, next track",1,prefixed_command,multi-accent,train
+tell sara lives in cebu,0,hard_neg_person_mention,global,train
+"shiva, look at my screen",1,direct_command,multi-accent,train
+my servo needs repair,0,hard_neg_noun_phrase,global,val
+my cousin sierra in class today,0,hard_neg_person_mention,global,train
+hey system,0,hard_neg_similar_phrase,global,val
+yo serva,1,prefixed_wake,global,val
+"serva, lock screen",1,direct_command,multi-accent,train
+salva summarize this page,1,direct_command,multi-accent,train
+my sister silva works at the hospital,0,hard_neg_person_mention,global,train
+the saturday today,0,hard_neg_similar_phrase,global,val
+hello sir va,1,prefixed_wake,global,train
+sera play music,1,direct_command,multi-accent,train
+the surfer was fast,0,hard_neg_noun_phrase,global,train
+cira close chrome,1,direct_command,multi-accent,train
+"yo, sarah!",1,prefixed_wake_punct,global,train
+ok several today,0,hard_neg_similar_phrase,global,train
+"yo syrva, close chrome",1,prefixed_command,multi-accent,train
+"zurva, close chrome",1,direct_command,multi-accent,val
+um hey sierra dim the screen,1,filler_prefixed_cmd,global,train
+yo siri va,1,prefixed_wake,global,train
+ok sirvah set brightness to 60%,1,prefixed_command,multi-accent,train
+my friend sera and john are here,0,hard_neg_person_mention,global,train
+calculate 15% of 240,0,neg_bare_command,global,train
+customer single today,0,hard_neg_similar_phrase,global,train
+"sirva, turn on flashlight",1,direct_command,multi-accent,train
+hello syria run diagnostics,1,prefixed_command,multi-accent,train
+hey survival,0,hard_neg_similar_phrase,global,val
+that servo looks nice,0,hard_neg_noun_phrase,global,train
+the silver on the desk,0,hard_neg_noun_phrase,global,train
+hey servah open word,1,prefixed_command,multi-accent,val
+online sorry,0,hard_neg_similar_phrase,global,val
+"excuse me zirva, create a sticky note",1,prefixed_command,multi-accent,train
+our server in the lab,0,hard_neg_noun_phrase,global,train
+"okay zurva, calculate 15% of 240",1,prefixed_command,multi-accent,train
+server set a timer for 10 minutes,1,direct_command,multi-accent,train
+ok servah set a timer for 10 minutes,1,prefixed_command,multi-accent,train
+yo sera open chrome,1,prefixed_command,multi-accent,train
+salva mute audio,1,direct_command,multi-accent,train
+"excuse me, cerva!",1,prefixed_wake_punct,global,val
+meet silva sent the report,0,hard_neg_person_mention,global,val
+excuse me siri va,1,prefixed_wake,global,train
+hello surva look at my screen,1,prefixed_command,multi-accent,train
+syrva lock screen,1,direct_command,multi-accent,val
+sera buksan chrome,1,direct_command,en-PH/taglish,train
+"yo, sirva!",1,prefixed_wake_punct,global,train
+hi guys welcome back,0,neg_everyday_speech,global,val
+sirfa look at my screen,1,direct_command,multi-accent,train
+hello sarah open notepad,1,prefixed_command,multi-accent,val
+my friend sara was late today,0,hard_neg_person_mention,global,train
+yo cerva check system status,1,prefixed_command,multi-accent,train
+"hello sirfa, turn on flashlight",1,prefixed_command,multi-accent,train
+a servo in the lab,0,hard_neg_noun_phrase,global,val
+"excuse me surfer, buksan chrome",1,prefixed_command,en-PH/taglish,train
+sarah convert 100 celsius to fahrenheit,1,direct_command,multi-accent,train
+"yo zirva, set a timer for 10 minutes",1,prefixed_command,multi-accent,train
+excuse me cira please explain quantum computing,1,prefixed_command,multi-accent,train
+hi sirvah activate jarvis mode,1,prefixed_command,multi-accent,train
+summer,0,hard_neg_similar_word,global,train
+my classmate silva said she would join later,0,hard_neg_person_mention,global,train
+the discord server is full,0,hard_neg_homophone_context,global,train
+online system,0,hard_neg_similar_phrase,global,train
+salva close chrome,1,direct_command,multi-accent,train
+our surfer on the desk,0,hard_neg_noun_phrase,global,train
+sirva create a sticky note,1,direct_command,multi-accent,train
+"excuse me, serva!",1,prefixed_wake_punct,global,val
+take a simple,0,hard_neg_similar_phrase,global,val
+"silva, help me with math",1,direct_command,multi-accent,train
+well hey sierra look at my screen,1,filler_prefixed_cmd,global,train
+hi sara set volume to 40%,1,prefixed_command,multi-accent,train
+"yo surfer, kamusta battery",1,prefixed_command,en-PH/taglish,train
+good circle today,0,hard_neg_similar_phrase,global,train
+yo bro what's up,0,neg_everyday_speech,global,train
+"silva, volume down",1,direct_command,multi-accent,train
+simple number please,0,hard_neg_similar_phrase,global,train
+sirvah,1,standalone_close,global,train
+hey servo,1,prefixed_wake,global,train
+good sure today,0,hard_neg_similar_phrase,global,train
+"sara, buksan chrome",1,direct_command,en-PH/taglish,train
+hi serve a,1,prefixed_wake,global,train
+saturday,0,hard_neg_similar_word,global,train
+"hey, sira!",1,prefixed_wake_punct,global,train
+check the sunday today,0,hard_neg_similar_phrase,global,train
+hey sorry today,0,hard_neg_similar_phrase,global,train
+online survey today,0,hard_neg_similar_phrase,global,train
+well hey sara open powerpoint,1,filler_prefixed_cmd,global,train
+"ok syrva, check battery health",1,prefixed_command,multi-accent,train
+hey cerva off study mode,1,prefixed_command,multi-accent,train
+meet silva finished the assignment,0,hard_neg_person_mention,global,val
+check the circle today,0,hard_neg_similar_phrase,global,val
+syrva,1,standalone_close,global,val
+"silva, sync to google drive",1,direct_command,multi-accent,train
+silver look at my screen,1,direct_command,multi-accent,train
+sir ba!,1,standalone_asr_confusion,global,train
+server,1,standalone_asr_confusion,global,train
+serva volume down,1,direct_command,multi-accent,train
+"yo, shiva!",1,prefixed_wake_punct,global,train
+text silva sent the report,0,hard_neg_person_mention,global,train
+meet sera sent the report,0,hard_neg_person_mention,global,train
+"ok sierra, close chrome",1,prefixed_command,multi-accent,val
+silver pause,1,direct_command,multi-accent,train
+our servo worked yesterday,0,hard_neg_noun_phrase,global,train
+"okay sir ba, please explain quantum computing",1,prefixed_command,multi-accent,train
+"zirva, search python tutorials",1,direct_command,multi-accent,train
+excuse me sirva buksan chrome,1,prefixed_command,en-PH/taglish,train
+good support,0,hard_neg_similar_phrase,global,train
+well hey serva anong oras na,1,filler_prefixed_cmd,global,train
+"okay syria, lakasan volume",1,prefixed_command,en-PH/taglish,train
+ok zurva,1,prefixed_wake,global,train
+"sir va, pause",1,direct_command,multi-accent,val
+i saw sierra from accounting,0,hard_neg_person_mention,global,train
+excuse me server,1,prefixed_wake,global,train
+yo sira,1,prefixed_wake,global,train
+serve a summarize this page,1,direct_command,multi-accent,val
+what's the date,0,neg_bare_command,global,train
+good surface today,0,hard_neg_similar_phrase,global,val
+"ok sirba, please explain quantum computing",1,prefixed_command,multi-accent,train
+ok sera hinaan brightness,1,prefixed_command,en-PH/taglish,train
+sir va!,1,standalone_asr_confusion,global,val
+okay sira,1,prefixed_wake,global,train
+yo salva next track,1,prefixed_command,multi-accent,val
+"hello selva, toggle study mode",1,prefixed_command,multi-accent,train
+"hello cerva, close roblox",1,prefixed_command,multi-accent,val
+online search,0,hard_neg_similar_phrase,global,train
+"hi, selva!",1,prefixed_wake_punct,global,train
+sierra asked a question,0,hard_neg_name_subject,global,train
+survival area formula,0,hard_neg_similar_phrase,global,train
+sir ba run diagnostics,1,direct_command,multi-accent,val
+"hello, salva!",1,prefixed_wake_punct,global,train
+online survival today,0,hard_neg_similar_phrase,global,train
+cerva is this correct,1,direct_command,multi-accent,train
+check the search today,0,hard_neg_similar_phrase,global,val
+customer serious today,0,hard_neg_similar_phrase,global,train
+surfer!,1,standalone_asr_confusion,global,train
+my servo was fast,0,hard_neg_noun_phrase,global,val
+sira look at my screen,1,direct_command,multi-accent,train
+hello surva open notepad,1,prefixed_command,multi-accent,train
+ok server anong oras na,1,prefixed_command,en-PH/taglish,train
+okay sirfa mute audio,1,prefixed_command,multi-accent,train
+hello world in python,0,neg_everyday_speech,global,train
+sera sent the report,0,hard_neg_name_subject,global,train
+sera!,1,standalone_asr_confusion,global,train
+ok sera,1,prefixed_wake,global,train
+sarah from accounting,0,hard_neg_name_subject,global,train
+"sirfa, kamusta battery",1,direct_command,en-PH/taglish,train
+hey servo close roblox,1,prefixed_command,multi-accent,train
+silva said she would join later,0,hard_neg_name_subject,global,val
+"okay sara, look at my screen",1,prefixed_command,multi-accent,train
+that servo failed,0,hard_neg_noun_phrase,global,train
+customer support,0,hard_neg_similar_phrase,global,train
+"yo, servo!",1,prefixed_wake_punct,global,val
+a surfer crashed,0,hard_neg_noun_phrase,global,train
+"yo, silver!",1,prefixed_wake_punct,global,train
+"hello sir va, set a timer for 10 minutes",1,prefixed_command,multi-accent,train
+online sure,0,hard_neg_similar_phrase,global,train
+ok sera check battery health,1,prefixed_command,multi-accent,val
+our server needs repair,0,hard_neg_noun_phrase,global,train
+sera off study mode,1,direct_command,multi-accent,val
+"excuse me silva, pause",1,prefixed_command,multi-accent,val
+siri va?,1,standalone_asr_confusion,global,train
+ok sorry,0,hard_neg_similar_phrase,global,train
+hey sirfa hinaan brightness,1,prefixed_command,en-PH/taglish,train
+sera is coming over tonight,0,hard_neg_name_subject,global,val
+yo sera check system status,1,prefixed_command,multi-accent,train
+sera finished the assignment,0,hard_neg_name_subject,global,train
+sierra is coming over tonight,0,hard_neg_name_subject,global,train
+our servo in the lab,0,hard_neg_noun_phrase,global,train
+silva lives in cebu,0,hard_neg_name_subject,global,val
+my surfer needs repair,0,hard_neg_noun_phrase,global,val
+oh hey serva,1,filler_prefixed,global,train
+hey servah what time is it,1,prefixed_command,multi-accent,train
+"excuse me serfa, close chrome",1,prefixed_command,multi-accent,val
+this silver looks nice,0,hard_neg_noun_phrase,global,val
+zurva pause,1,direct_command,multi-accent,train
+that silver worked yesterday,0,hard_neg_noun_phrase,global,train
+my boss sierra works at the hospital,0,hard_neg_person_mention,global,train
+"ok, sir ba!",1,prefixed_wake_punct,global,train
+"excuse me zurva, toggle study mode",1,prefixed_command,multi-accent,train
+meet sara in class today,0,hard_neg_person_mention,global,train
+search number please,0,hard_neg_similar_phrase,global,train
+"okay, cira!",1,prefixed_wake_punct,global,train
+"okay, serfa!",1,prefixed_wake_punct,global,val
+certain number please,0,hard_neg_similar_phrase,global,train
+oh hey sarah,1,filler_prefixed,global,train
+"okay syria, create a sticky note",1,prefixed_command,multi-accent,val
+i saw sera sent the report,0,hard_neg_person_mention,global,train
+ok zirva off study mode,1,prefixed_command,multi-accent,train
+"hey siri va, what's the date",1,prefixed_command,multi-accent,train
+a sierra failed,0,hard_neg_noun_phrase,global,val
+my sierra failed,0,hard_neg_noun_phrase,global,train
+"sarah, take a screenshot",1,direct_command,multi-accent,val
+my classmate sara was late today,0,hard_neg_person_mention,global,train
+ok service today,0,hard_neg_similar_phrase,global,train
+sirva.,1,standalone_close,global,train
+a servo was fast,0,hard_neg_noun_phrase,global,train
+"serfa, set brightness to 60%",1,direct_command,multi-accent,train
+sara lives in cebu,0,hard_neg_name_subject,global,train
+"hi siri va, open powerpoint",1,prefixed_command,multi-accent,val
+serfa?,1,standalone_close,global,train
+that surfer crashed,0,hard_neg_noun_phrase,global,train
+"hi silver, close jarvis hud",1,prefixed_command,multi-accent,train
+sierra and john are here,0,hard_neg_name_subject,global,train
+"ok, selva!",1,prefixed_wake_punct,global,train
+yo servo activate jarvis mode,1,prefixed_command,multi-accent,val
+hey surva,1,prefixed_wake,global,train
+zurva show me top news,1,direct_command,multi-accent,train
+this silver on the desk,0,hard_neg_noun_phrase,global,train
+"excuse me sara, lock screen",1,prefixed_command,multi-accent,train
+sarah lives in cebu,0,hard_neg_name_subject,global,train
+"yo, serva!",1,prefixed_wake_punct,global,train
+"hello, sierra!",1,prefixed_wake_punct,global,train
+sarah went to the store,0,hard_neg_name_subject,global,train
+yo sir va,1,prefixed_wake,global,train
+let's eat lunch,0,neg_everyday_speech,global,train
+sir va,1,standalone_asr_confusion,global,train
+good serious,0,hard_neg_similar_phrase,global,train
+that sierra was fast,0,hard_neg_noun_phrase,global,train
+"yo, silva!",1,prefixed_wake_punct,global,train
+shiva isara spotify,1,direct_command,en-PH/taglish,train
+my sierra needs repair,0,hard_neg_noun_phrase,global,val
+hello serva turn on flashlight,1,prefixed_command,multi-accent,val
+hi surfer sync to google drive,1,prefixed_command,multi-accent,val
+"serfa, open word",1,direct_command,multi-accent,val
+"hello sirfa, anong oras na",1,prefixed_command,en-PH/taglish,val
+my cousin silva was late today,0,hard_neg_person_mention,global,train
+tell shiva gave me the notes,0,hard_neg_person_mention,global,val
+hey simple today,0,hard_neg_similar_phrase,global,train
+"yo sera, open powerpoint",1,prefixed_command,multi-accent,train
+salva pause,1,direct_command,multi-accent,val
+ask sierra finished the assignment,0,hard_neg_person_mention,global,val
+sirba can you check my essay,1,direct_command,multi-accent,train
+customer service today,0,hard_neg_similar_phrase,global,train
+my boss sara from accounting,0,hard_neg_person_mention,global,train
+ok siri va,1,prefixed_wake,global,train
+good morning everyone,0,neg_everyday_speech,global,train
+sera lives in cebu,0,hard_neg_name_subject,global,train
+online summer today,0,hard_neg_similar_phrase,global,val
+"ok, sir va!",1,prefixed_wake_punct,global,train
+ask sarah called me yesterday,0,hard_neg_person_mention,global,train
+serva activate jarvis mode,1,direct_command,multi-accent,train
+"sara, take a screenshot",1,direct_command,multi-accent,train
+the server worked yesterday,0,hard_neg_noun_phrase,global,val
+sir ba?,1,standalone_asr_confusion,global,train
+okay sara,1,prefixed_wake,global,train
+search python tutorials,0,neg_bare_command,global,train
+"zurva, mute audio",1,direct_command,multi-accent,train
+take a screenshot,0,neg_bare_command,global,train
+ok cira,1,prefixed_wake,global,val
+yo silva mute audio,1,prefixed_command,multi-accent,train
+"siri va, lock screen",1,direct_command,multi-accent,train
+okay zurva search python tutorials,1,prefixed_command,multi-accent,val
+"excuse me sirba, is this correct",1,prefixed_command,multi-accent,train
+yo serva activate jarvis mode,1,prefixed_command,multi-accent,train
+"zirva, look at my screen",1,direct_command,multi-accent,train
+uh hey sarah,1,filler_prefixed,global,val
+"cira, toggle study mode",1,direct_command,multi-accent,train
+this surfer needs repair,0,hard_neg_noun_phrase,global,train
+"ok sarah, close jarvis hud",1,prefixed_command,multi-accent,train
+"zurva, pause",1,direct_command,multi-accent,train
+volume down,0,neg_bare_command,global,train
+sarah next track,1,direct_command,multi-accent,train
+yo sara,1,prefixed_wake,global,train
+"sirfa, isara spotify",1,direct_command,en-PH/taglish,val
+sure,0,hard_neg_similar_word,global,val
+online certain today,0,hard_neg_similar_phrase,global,train
+"yo, sirba!",1,prefixed_wake_punct,global,train
+"hello, serve a!",1,prefixed_wake_punct,global,val
+check the certain,0,hard_neg_similar_phrase,global,val
+sir ba.,1,standalone_asr_confusion,global,train
+"hi selva, create a sticky note",1,prefixed_command,multi-accent,val
+that server looks nice,0,hard_neg_noun_phrase,global,train
+check the survive,0,hard_neg_similar_phrase,global,train
+set volume to 40%,0,neg_bare_command,global,train
+okay zurva,1,prefixed_wake,global,train
+"zirva, activate jarvis mode",1,direct_command,multi-accent,train
+the servo on the desk,0,hard_neg_noun_phrase,global,val
+sirfa create a sticky note,1,direct_command,multi-accent,train
+sera close jarvis hud,1,direct_command,multi-accent,train
+"excuse me, syria!",1,prefixed_wake_punct,global,train
+hey sirvah,1,prefixed_wake,global,train
+"okay, serva!",1,prefixed_wake_punct,global,val
+"ok, sara!",1,prefixed_wake_punct,global,val
+"hi sirvah, convert 100 celsius to fahrenheit",1,prefixed_command,multi-accent,train
+hello surfer hinaan brightness,1,prefixed_command,en-PH/taglish,train
+good survive today,0,hard_neg_similar_phrase,global,train
+our surfer is down,0,hard_neg_noun_phrase,global,val
+hello serve a,1,prefixed_wake,global,train
+online support,0,hard_neg_similar_phrase,global,train
+okay zurva set a timer for 10 minutes,1,prefixed_command,multi-accent,val
+salva close roblox,1,direct_command,multi-accent,train
+tell sarah gave me the notes,0,hard_neg_person_mention,global,train
+hi sira,1,prefixed_wake,global,val
+excuse me zirva next track,1,prefixed_command,multi-accent,train
+salva what's the weather,1,direct_command,multi-accent,train
+"okay cira, open spotify",1,prefixed_command,multi-accent,train
+"cerva, close jarvis hud",1,direct_command,multi-accent,train
+close chrome,0,neg_bare_command,global,train
+hey summer today,0,hard_neg_similar_phrase,global,train
+"serfa, is this correct",1,direct_command,multi-accent,train
+customer saturday,0,hard_neg_similar_phrase,global,val
+take a support today,0,hard_neg_similar_phrase,global,train
+our teacher sera works at the hospital,0,hard_neg_person_mention,global,train
+sirba!,1,standalone_close,global,train
+my sister shiva went to the store,0,hard_neg_person_mention,global,train
+hey surfer,1,prefixed_wake,global,val
+"yo, zurva!",1,prefixed_wake_punct,global,train
+a sierra is down,0,hard_neg_noun_phrase,global,train
+"okay, sarah!",1,prefixed_wake_punct,global,train
+good search,0,hard_neg_similar_phrase,global,train
+ask shiva went to the store,0,hard_neg_person_mention,global,val
+sirva what's the weather,1,direct_command,multi-accent,train
+my server failed,0,hard_neg_noun_phrase,global,val
+my boss sierra went to the store,0,hard_neg_person_mention,global,val
+yo sara open spotify,1,prefixed_command,multi-accent,train
+online services,0,hard_neg_similar_phrase,global,train
+sirba take a screenshot,1,direct_command,multi-accent,train
+"hi zurva, activate jarvis mode",1,prefixed_command,multi-accent,val
+my cousin sarah asked a question,0,hard_neg_person_mention,global,train
+i saw sarah gave me the notes,0,hard_neg_person_mention,global,train
+sara has the presentation slides,0,hard_neg_name_subject,global,train
+salva can you check my essay,1,direct_command,multi-accent,train
+my sister sierra gave me the notes,0,hard_neg_person_mention,global,train
+sera likes coffee,0,hard_neg_name_subject,global,train
+check the system today,0,hard_neg_similar_phrase,global,train
+hey serve a,1,prefixed_wake,global,train
+take a service today,0,hard_neg_similar_phrase,global,train
+customer sure today,0,hard_neg_similar_phrase,global,val
+"hello serfa, run diagnostics",1,prefixed_command,multi-accent,val
+hey sunday,0,hard_neg_similar_phrase,global,train
+the sierra crashed,0,hard_neg_noun_phrase,global,train
+the servo needs repair,0,hard_neg_noun_phrase,global,train
+sara and john are here,0,hard_neg_name_subject,global,train
+serva toggle study mode,1,direct_command,multi-accent,train
+i saw shiva was late today,0,hard_neg_person_mention,global,val
+email sierra bought a new laptop,0,hard_neg_person_mention,global,train
+sera from accounting,0,hard_neg_name_subject,global,train
+"cira, what's the weather",1,direct_command,multi-accent,train
+that silver is down,0,hard_neg_noun_phrase,global,train
+"hello zurva, calculate 15% of 240",1,prefixed_command,multi-accent,train
+our silver crashed,0,hard_neg_noun_phrase,global,train
+"hey cerva, create a sticky note",1,prefixed_command,multi-accent,train
+good services,0,hard_neg_similar_phrase,global,train
+my cousin sera lives in cebu,0,hard_neg_person_mention,global,train
+"sirva, help me with math",1,direct_command,multi-accent,val
+my boss shiva went to the store,0,hard_neg_person_mention,global,train
+syrva close jarvis hud,1,direct_command,multi-accent,val
+survive area formula,0,hard_neg_similar_phrase,global,train
+the summer,0,hard_neg_similar_phrase,global,train
+excuse me sierra,1,prefixed_wake,global,train
+the sunday,0,hard_neg_similar_phrase,global,train
+"server, look at my screen",1,direct_command,multi-accent,train
+a sierra was fast,0,hard_neg_noun_phrase,global,val
+"okay sirvah, close chrome",1,prefixed_command,multi-accent,train
+sierra leone geography,0,hard_neg_homophone_context,global,train
+okay syria what's the date,1,prefixed_command,multi-accent,train
+text sera in class today,0,hard_neg_person_mention,global,train
+"sarah, volume up",1,direct_command,multi-accent,train
+my sierra in the lab,0,hard_neg_noun_phrase,global,train
+"shiva, is this correct",1,direct_command,multi-accent,val
+"hey, servo!",1,prefixed_wake_punct,global,train
+sera open spotify,1,direct_command,multi-accent,val
+server!,1,standalone_asr_confusion,global,train
+hello servah,1,prefixed_wake,global,val
+okay sera,1,prefixed_wake,global,val
+"ok servo, open word",1,prefixed_command,multi-accent,train
+um hey sarah play music,1,filler_prefixed_cmd,global,train
+yo silver look at my screen,1,prefixed_command,multi-accent,train
+close jarvis hud,0,neg_bare_command,global,val
+my surfer was fast,0,hard_neg_noun_phrase,global,train
+close roblox,0,neg_bare_command,global,train
+a servo needs repair,0,hard_neg_noun_phrase,global,train
+okay zirva play music,1,prefixed_command,multi-accent,train
+"yo selva, anong oras na",1,prefixed_command,en-PH/taglish,train
+customer summer today,0,hard_neg_similar_phrase,global,train
+"zurva, what time is it",1,direct_command,multi-accent,train
+hey serve a close roblox,1,prefixed_command,multi-accent,train
+syria news update,0,hard_neg_homophone_context,global,train
+zirva volume up,1,direct_command,multi-accent,train
+"serve a, summarize this page",1,direct_command,multi-accent,val
+serva set a timer for 10 minutes,1,direct_command,multi-accent,train
+hello serfa look at my screen,1,prefixed_command,multi-accent,train
+hello zurva check battery health,1,prefixed_command,multi-accent,train
+online serious today,0,hard_neg_similar_phrase,global,train
+open word,0,neg_bare_command,global,train
+surface area formula,0,hard_neg_similar_phrase,global,train
+"ok siri va, what time is it",1,prefixed_command,multi-accent,val
+"sirvah, close roblox",1,direct_command,multi-accent,train
+yo servah play music,1,prefixed_command,multi-accent,train
+ok sara create a sticky note,1,prefixed_command,multi-accent,train
+servah can you check my essay,1,direct_command,multi-accent,train
+sarah bought a new laptop,0,hard_neg_name_subject,global,train
+serva isara spotify,1,direct_command,en-PH/taglish,train
+the sierra failed,0,hard_neg_noun_phrase,global,train
+sierra from accounting,0,hard_neg_name_subject,global,train
+tell sierra will arrive at five,0,hard_neg_person_mention,global,train
+ok survey,0,hard_neg_similar_phrase,global,val
+hi sierra,1,prefixed_wake,global,train
+take a several today,0,hard_neg_similar_phrase,global,val
+ok servah lakasan volume,1,prefixed_command,en-PH/taglish,val
+"serve a, create a sticky note",1,direct_command,multi-accent,train
+sierra nevada mountains,0,hard_neg_homophone_context,global,train
+my sister silva told me about the exam,0,hard_neg_person_mention,global,train
+good service today,0,hard_neg_similar_phrase,global,val
+the service,0,hard_neg_similar_phrase,global,train
+hey service today,0,hard_neg_similar_phrase,global,val
+"hey cira, close chrome",1,prefixed_command,multi-accent,val
+customer sunday today,0,hard_neg_similar_phrase,global,train
+support,0,hard_neg_similar_word,global,train
+take a summer today,0,hard_neg_similar_phrase,global,train
+sara bought a new laptop,0,hard_neg_name_subject,global,train
+hi serfa open chrome,1,prefixed_command,multi-accent,train
+customer super,0,hard_neg_similar_phrase,global,train
+our silver needs repair,0,hard_neg_noun_phrase,global,train
+zirva can you check my essay,1,direct_command,multi-accent,train
+"yo, sierra!",1,prefixed_wake_punct,global,train
+call sarah bought a new laptop,0,hard_neg_person_mention,global,train
+hi syrva,1,prefixed_wake,global,train
+okay cira create a sticky note,1,prefixed_command,multi-accent,val
+services area formula,0,hard_neg_similar_phrase,global,train
+cira,1,standalone_asr_confusion,global,train
+good search today,0,hard_neg_similar_phrase,global,train
+hey survey today,0,hard_neg_similar_phrase,global,val
+"okay, sir va!",1,prefixed_wake_punct,global,train
+ok survive today,0,hard_neg_similar_phrase,global,train
+my friend shiva was late today,0,hard_neg_person_mention,global,val
+"sir ba, activate jarvis mode",1,direct_command,multi-accent,train
+a surfer needs repair,0,hard_neg_noun_phrase,global,val
+our teacher sara said she would join later,0,hard_neg_person_mention,global,train
+"okay, syria!",1,prefixed_wake_punct,global,train
+"yo silver, search python tutorials",1,prefixed_command,multi-accent,train
+"excuse me, syrva!",1,prefixed_wake_punct,global,val
+hi servo create a sticky note,1,prefixed_command,multi-accent,train
+hi serva,1,prefixed_wake,global,train
+excuse me sir va who created you,1,prefixed_command,multi-accent,train
+hi sera mute audio,1,prefixed_command,multi-accent,train
+our surfer needs repair,0,hard_neg_noun_phrase,global,val
+hey sirfa buksan chrome,1,prefixed_command,en-PH/taglish,train
+"cerva, is this correct",1,direct_command,multi-accent,train
+"ok syrva, hinaan brightness",1,prefixed_command,en-PH/taglish,train
+sira toggle study mode,1,direct_command,multi-accent,train
+"sierra, anong oras na",1,direct_command,en-PH/taglish,train
+hi zurva volume up,1,prefixed_command,multi-accent,train
+meet sara will arrive at five,0,hard_neg_person_mention,global,train
+customer service,0,hard_neg_similar_phrase,global,train
+email sierra went to the store,0,hard_neg_person_mention,global,train
+summer area formula,0,hard_neg_similar_phrase,global,train
+"hello, cira!",1,prefixed_wake_punct,global,train
+servo please explain quantum computing,1,direct_command,multi-accent,train
+"okay salva, hinaan brightness",1,prefixed_command,en-PH/taglish,train
+"zurva, set brightness to 60%",1,direct_command,multi-accent,train
+the server is down,0,hard_neg_noun_phrase,global,train
+hey server volume down,1,prefixed_command,multi-accent,train
+ok sira check battery health,1,prefixed_command,multi-accent,train
+hey super today,0,hard_neg_similar_phrase,global,train
+check the sunday,0,hard_neg_similar_phrase,global,train
+okay silver what's the date,1,prefixed_command,multi-accent,train
+my friend silva was late today,0,hard_neg_person_mention,global,val
+my classmate sera told me about the exam,0,hard_neg_person_mention,global,val
+hello surfer look at my screen,1,prefixed_command,multi-accent,train
+hi sarah set brightness to 60%,1,prefixed_command,multi-accent,train
+check the survival,0,hard_neg_similar_phrase,global,val
+zirva take a screenshot,1,direct_command,multi-accent,train
+the survival today,0,hard_neg_similar_phrase,global,train
+okay siri va,1,prefixed_wake,global,train
+sierra likes coffee,0,hard_neg_name_subject,global,train
+ok survival,0,hard_neg_similar_phrase,global,train
+"hi, cira!",1,prefixed_wake_punct,global,train
+ok super,0,hard_neg_similar_phrase,global,train
+my server was fast,0,hard_neg_noun_phrase,global,val
+never mind,0,neg_everyday_speech,global,val
+our teacher sarah was late today,0,hard_neg_person_mention,global,train
+"hey sirva, volume up",1,prefixed_command,multi-accent,train
+servo dim the screen,1,direct_command,multi-accent,val
+our servo failed,0,hard_neg_noun_phrase,global,train
+zirva show me top news,1,direct_command,multi-accent,train
+customer sunday,0,hard_neg_similar_phrase,global,train
+i saw sierra gave me the notes,0,hard_neg_person_mention,global,val
+i saw sarah made dinner,0,hard_neg_person_mention,global,train
+"sirfa, what's the date",1,direct_command,multi-accent,train
+my sister sara is coming over tonight,0,hard_neg_person_mention,global,train
+"ok sierra, next track",1,prefixed_command,multi-accent,train
+ok silver,1,prefixed_wake,global,train
+volume up,0,neg_bare_command,global,train
+"hey, silver!",1,prefixed_wake_punct,global,val
+a silver failed,0,hard_neg_noun_phrase,global,train
+good survive,0,hard_neg_similar_phrase,global,train
+selva what's the weather,1,direct_command,multi-accent,train
+our silver looks nice,0,hard_neg_noun_phrase,global,train
+sir ba kamusta battery,1,direct_command,en-PH/taglish,train
+"sir va, what time is it",1,direct_command,multi-accent,train
+excuse me zirva volume down,1,prefixed_command,multi-accent,train
+"excuse me syria, buksan chrome",1,prefixed_command,en-PH/taglish,val
+"yo serve a, next track",1,prefixed_command,multi-accent,train
+sierra search python tutorials,1,direct_command,multi-accent,train
+ok silver patayin study mode,1,prefixed_command,en-PH/taglish,train
+"hello sera, patayin study mode",1,prefixed_command,en-PH/taglish,val
+hello sera set brightness to 60%,1,prefixed_command,multi-accent,val
+open notepad,0,neg_bare_command,global,train
+sara!,1,standalone_asr_confusion,global,val
+hey survive,0,hard_neg_similar_phrase,global,train
+sir va?,1,standalone_asr_confusion,global,train
+mute audio,0,neg_bare_command,global,train
+our sierra needs repair,0,hard_neg_noun_phrase,global,train
+"ok, sira!",1,prefixed_wake_punct,global,train
+sira,1,standalone_asr_confusion,global,train
+"hello, servo!",1,prefixed_wake_punct,global,train
+siri va open spotify,1,direct_command,multi-accent,train
+yo zirva set volume to 40%,1,prefixed_command,multi-accent,train
+"zurva, anong oras na",1,direct_command,en-PH/taglish,train
+meet sera said she would join later,0,hard_neg_person_mention,global,val
+good super today,0,hard_neg_similar_phrase,global,train
+that surfer on the desk,0,hard_neg_noun_phrase,global,train
+my cousin sierra sent the report,0,hard_neg_person_mention,global,train
+siri va search python tutorials,1,direct_command,multi-accent,train
+excuse me salva search python tutorials,1,prefixed_command,multi-accent,train
+okay cerva,1,prefixed_wake,global,train
+hey siri va next track,1,prefixed_command,multi-accent,train
+a servo looks nice,0,hard_neg_noun_phrase,global,train
+"sera, close chrome",1,direct_command,multi-accent,train
+hi sera open powerpoint,1,prefixed_command,multi-accent,train
+sir va open notepad,1,direct_command,multi-accent,train
+hey server open chrome,1,prefixed_command,multi-accent,train
+our surfer failed,0,hard_neg_noun_phrase,global,train
+"hi, serve a!",1,prefixed_wake_punct,global,val
+my friend shiva and john are here,0,hard_neg_person_mention,global,val
+sirfa volume up,1,direct_command,multi-accent,train
+sara.,1,standalone_asr_confusion,global,val
+"okay surfer, off study mode",1,prefixed_command,multi-accent,train
+excuse me sirva,1,prefixed_wake,global,train
+fix the production server,0,hard_neg_homophone_context,global,train
+check the summer,0,hard_neg_similar_phrase,global,train
+sira sync to google drive,1,direct_command,multi-accent,train
+serva hinaan brightness,1,direct_command,en-PH/taglish,train
+cerva kamusta battery,1,direct_command,en-PH/taglish,train
+email shiva and john are here,0,hard_neg_person_mention,global,train
+sierra made dinner,0,hard_neg_name_subject,global,train
+"hey, serva!",1,prefixed_wake_punct,global,train
+excuse me sirfa,1,prefixed_wake,global,train
+cira set a timer for 10 minutes,1,direct_command,multi-accent,val
+zurva.,1,standalone_close,global,train
+gold and silver prices,0,hard_neg_homophone_context,global,train
+set a timer for 10 minutes,0,neg_bare_command,global,train
+hey serva,1,prefixed_wake,global,train
+"excuse me, sir va!",1,prefixed_wake_punct,global,train
+"hi sir va, toggle study mode",1,prefixed_command,multi-accent,train
+"serve a, is this correct",1,direct_command,multi-accent,train
+our sierra in the lab,0,hard_neg_noun_phrase,global,train
+um hey silva,1,filler_prefixed,global,train
+sira patayin study mode,1,direct_command,en-PH/taglish,train
+sara likes coffee,0,hard_neg_name_subject,global,train
+"hey, serve a!",1,prefixed_wake_punct,global,val
+system number please,0,hard_neg_similar_phrase,global,train
+meet sierra likes coffee,0,hard_neg_person_mention,global,train
+online service,0,hard_neg_similar_phrase,global,train
+excuse me zurva what time is it,1,prefixed_command,multi-accent,train
+text sierra asked a question,0,hard_neg_person_mention,global,val
+syria.,1,standalone_asr_confusion,global,train
+yo sirfa what's the date,1,prefixed_command,multi-accent,train
+"zurva, lock screen",1,direct_command,multi-accent,train
+yo servah,1,prefixed_wake,global,train
+where are my keys,0,neg_everyday_speech,global,train
+"excuse me, salva!",1,prefixed_wake_punct,global,train
+surfer.,1,standalone_asr_confusion,global,train
+my boss silva will arrive at five,0,hard_neg_person_mention,global,train
+"zirva, open spotify",1,direct_command,multi-accent,train
+lock screen,0,neg_bare_command,global,train
+our sierra on the desk,0,hard_neg_noun_phrase,global,train
+"yo serva, anong oras na",1,prefixed_command,en-PH/taglish,train
+my classmate shiva went to the store,0,hard_neg_person_mention,global,train
+"shiva, what's the date",1,direct_command,multi-accent,val
+yo sirvah,1,prefixed_wake,global,train
+"hey, cerva!",1,prefixed_wake_punct,global,train
+"hi zirva, help me with math",1,prefixed_command,multi-accent,val
+"syria, show me top news",1,direct_command,multi-accent,train
+"okay, sirba!",1,prefixed_wake_punct,global,train
+"excuse me, sera!",1,prefixed_wake_punct,global,train
+cira toggle study mode,1,direct_command,multi-accent,train
+meet sara has the presentation slides,0,hard_neg_person_mention,global,train
+ok salva,1,prefixed_wake,global,train
+hello sirvah help me with math,1,prefixed_command,multi-accent,train
+hello serfa,1,prefixed_wake,global,train
+our silver on the desk,0,hard_neg_noun_phrase,global,train
+selva close chrome,1,direct_command,multi-accent,train
+"excuse me, sir ba!",1,prefixed_wake_punct,global,train
+"excuse me cira, create a sticky note",1,prefixed_command,multi-accent,train
+hey several today,0,hard_neg_similar_phrase,global,train
+zurva set a timer for 10 minutes,1,direct_command,multi-accent,val
+my surfer failed,0,hard_neg_noun_phrase,global,train
+hello siri va,1,prefixed_wake,global,val
+"hello, sara!",1,prefixed_wake_punct,global,train
+hello surva open word,1,prefixed_command,multi-accent,train
+"serva, look at my screen",1,direct_command,multi-accent,train
+"salva, is this correct",1,direct_command,multi-accent,train
+a silver worked yesterday,0,hard_neg_noun_phrase,global,val
+hey sira,1,prefixed_wake,global,train
+okay sara open spotify,1,prefixed_command,multi-accent,train
+hello surva next track,1,prefixed_command,multi-accent,train
+a servo on the desk,0,hard_neg_noun_phrase,global,train
+hey sirvah show me top news,1,prefixed_command,multi-accent,train
+uh hey sarah close chrome,1,filler_prefixed_cmd,global,train
+"hey, silva!",1,prefixed_wake_punct,global,train
+"excuse me serve a, next track",1,prefixed_command,multi-accent,val
+ask sera lives in cebu,0,hard_neg_person_mention,global,val
+online certain,0,hard_neg_similar_phrase,global,train
+"sirva, check battery health",1,direct_command,multi-accent,train
+check the search,0,hard_neg_similar_phrase,global,train
+my servo failed,0,hard_neg_noun_phrase,global,train
+hi serve a look at my screen,1,prefixed_command,multi-accent,val
+excuse me selva summarize this page,1,prefixed_command,multi-accent,train
+wait lang saglit,0,neg_everyday_speech,global,train
+hey sirba,1,prefixed_wake,global,train
+sir va check battery health,1,direct_command,multi-accent,train
+our teacher silva lives in cebu,0,hard_neg_person_mention,global,train
+a silver crashed,0,hard_neg_noun_phrase,global,val
+this surfer on the desk,0,hard_neg_noun_phrase,global,train
+hi silva,1,prefixed_wake,global,train
+"hey sierra, please explain quantum computing",1,prefixed_command,multi-accent,train
+open chrome,0,neg_bare_command,global,train
+take a system today,0,hard_neg_similar_phrase,global,train
+tell sarah said she would join later,0,hard_neg_person_mention,global,val
+zirva,1,standalone_close,global,train
+take a survey,0,hard_neg_similar_phrase,global,train
+hi sirba run diagnostics,1,prefixed_command,multi-accent,train
+"excuse me sara, toggle study mode",1,prefixed_command,multi-accent,train
+call sera was late today,0,hard_neg_person_mention,global,val
+a server is down,0,hard_neg_noun_phrase,global,train
+silva is coming over tonight,0,hard_neg_name_subject,global,train
+"hi, sira!",1,prefixed_wake_punct,global,val
+server off study mode,1,direct_command,multi-accent,train
+shiva temple history,0,hard_neg_homophone_context,global,train
+"server, turn on flashlight",1,direct_command,multi-accent,train
+hey serfa lock screen,1,prefixed_command,multi-accent,val
+okay sera check battery health,1,prefixed_command,multi-accent,train
+the silver worked yesterday,0,hard_neg_noun_phrase,global,train
+i saw sarah bought a new laptop,0,hard_neg_person_mention,global,train
+"sirfa, calculate 15% of 240",1,direct_command,multi-accent,train
+our teacher sarah made dinner,0,hard_neg_person_mention,global,train
+"hello, surfer!",1,prefixed_wake_punct,global,train
+silver!,1,standalone_asr_confusion,global,train
+"yo, salva!",1,prefixed_wake_punct,global,train
+sierra in class today,0,hard_neg_name_subject,global,train
+our server was fast,0,hard_neg_noun_phrase,global,train
+online single,0,hard_neg_similar_phrase,global,val
+our teacher shiva has the presentation slides,0,hard_neg_person_mention,global,train
+good survey,0,hard_neg_similar_phrase,global,train
+ok services,0,hard_neg_similar_phrase,global,train
+silva.,1,standalone_close,global,train
+zirva?,1,standalone_close,global,train
+"hello, surva!",1,prefixed_wake_punct,global,train
+a silver on the desk,0,hard_neg_noun_phrase,global,train
+syrva can you check my essay,1,direct_command,multi-accent,train
+"okay syria, what's the date",1,prefixed_command,multi-accent,train
+ok search,0,hard_neg_similar_phrase,global,train
+that sierra failed,0,hard_neg_noun_phrase,global,train
+"okay servo, who created you",1,prefixed_command,multi-accent,train
+surfer toggle study mode,1,direct_command,multi-accent,train
+"serve a, kamusta battery",1,direct_command,en-PH/taglish,train
+"yo, sara!",1,prefixed_wake_punct,global,train
+"hey selva, patayin study mode",1,prefixed_command,en-PH/taglish,train
+"okay silver, off study mode",1,prefixed_command,multi-accent,val
+sunday area formula,0,hard_neg_similar_phrase,global,train
+excuse me sirfa turn on flashlight,1,prefixed_command,multi-accent,train
+finish the code review,0,neg_everyday_speech,global,train
+sirba open powerpoint,1,direct_command,multi-accent,train
+server crashed again,0,hard_neg_homophone_context,global,val
+happy birthday,0,neg_everyday_speech,global,train
+ok serfa set a timer for 10 minutes,1,prefixed_command,multi-accent,train
+"servo, run diagnostics",1,direct_command,multi-accent,train
+this surfer crashed,0,hard_neg_noun_phrase,global,val
+the support,0,hard_neg_similar_phrase,global,train
+"sara, open word",1,direct_command,multi-accent,train
+sync to google drive,0,neg_bare_command,global,train
+yo sirba,1,prefixed_wake,global,train
+excuse me sir va summarize this page,1,prefixed_command,multi-accent,train
+the meeting starts at three,0,neg_everyday_speech,global,train
+hey services,0,hard_neg_similar_phrase,global,train
+excuse me surfer lakasan volume,1,prefixed_command,en-PH/taglish,val
+"salva, create a sticky note",1,direct_command,multi-accent,train
+take a status today,0,hard_neg_similar_phrase,global,train
+our teacher sara lives in cebu,0,hard_neg_person_mention,global,train
+customer certain today,0,hard_neg_similar_phrase,global,train
+who created you,0,neg_bare_command,global,val
+okay salva please explain quantum computing,1,prefixed_command,multi-accent,val
+oh hey sara,1,filler_prefixed,global,train
+"hello, sira!",1,prefixed_wake_punct,global,train
+text sera went to the store,0,hard_neg_person_mention,global,train
+service area formula,0,hard_neg_similar_phrase,global,train
+"hey, sara!",1,prefixed_wake_punct,global,train
+okay sarah,1,prefixed_wake,global,train
+excuse me zirva,1,prefixed_wake,global,train
+hey support,0,hard_neg_similar_phrase,global,train
+"selva, create a sticky note",1,direct_command,multi-accent,val
+"sirvah, open chrome",1,direct_command,multi-accent,train
+hello sira hinaan brightness,1,prefixed_command,en-PH/taglish,train
+"yo, siri va!",1,prefixed_wake_punct,global,train
+"surfer, anong oras na",1,direct_command,en-PH/taglish,train
+"sera, volume up",1,direct_command,multi-accent,train
+a servo crashed,0,hard_neg_noun_phrase,global,val
+"server, play music",1,direct_command,multi-accent,train
+online single today,0,hard_neg_similar_phrase,global,val
+sir ba what time is it,1,direct_command,multi-accent,train
+customer simple,0,hard_neg_similar_phrase,global,val
+"hi zirva, can you check my essay",1,prefixed_command,multi-accent,train
+hi syria,1,prefixed_wake,global,train
+sera will arrive at five,0,hard_neg_name_subject,global,train
+the sure,0,hard_neg_similar_phrase,global,train
+"yo siri va, search python tutorials",1,prefixed_command,multi-accent,train
+"excuse me, servah!",1,prefixed_wake_punct,global,train
+services,0,hard_neg_similar_word,global,train
+sarah!,1,standalone_asr_confusion,global,train
+a surfer failed,0,hard_neg_noun_phrase,global,train
+customer several,0,hard_neg_similar_phrase,global,train
+a server crashed,0,hard_neg_noun_phrase,global,val
+that silver looks nice,0,hard_neg_noun_phrase,global,train
+summer number please,0,hard_neg_similar_phrase,global,train
+the servo is down,0,hard_neg_noun_phrase,global,val
+text sierra in class today,0,hard_neg_person_mention,global,train
+hey cerva is this correct,1,prefixed_command,multi-accent,train
+hey single today,0,hard_neg_similar_phrase,global,train
+hello syria,1,prefixed_wake,global,train
+cerva,1,standalone_close,global,val
+my silver needs repair,0,hard_neg_noun_phrase,global,train
+ok sirba set a timer for 10 minutes,1,prefixed_command,multi-accent,train
+ok surfer,1,prefixed_wake,global,val
+sirvah!,1,standalone_close,global,train
+the silver failed,0,hard_neg_noun_phrase,global,train
+"surva, close roblox",1,direct_command,multi-accent,train
+"hi sera, patayin study mode",1,prefixed_command,en-PH/taglish,train
+email sera from accounting,0,hard_neg_person_mention,global,val
+siri va anong oras na,1,direct_command,en-PH/taglish,val
+syrva set volume to 40%,1,direct_command,multi-accent,train
+how to cook adobo,0,neg_everyday_speech,global,train
+"yo servo, search python tutorials",1,prefixed_command,multi-accent,train
+"sarah, volume down",1,direct_command,multi-accent,train
+surva,1,standalone_close,global,train
+that server was fast,0,hard_neg_noun_phrase,global,train
+sarah.,1,standalone_asr_confusion,global,val
+"salva, what's the weather",1,direct_command,multi-accent,val
+customer sorry today,0,hard_neg_similar_phrase,global,train
+this surfer was fast,0,hard_neg_noun_phrase,global,train
+hey saturday today,0,hard_neg_similar_phrase,global,train
+"yo sirba, hinaan brightness",1,prefixed_command,en-PH/taglish,train
+sarah is coming over tonight,0,hard_neg_name_subject,global,val
+surva what time is it,1,direct_command,multi-accent,train
+a surfer is down,0,hard_neg_noun_phrase,global,train
+the surfer worked yesterday,0,hard_neg_noun_phrase,global,train
+ok simple today,0,hard_neg_similar_phrase,global,val
+the survival,0,hard_neg_similar_phrase,global,train
+minecraft server ip address,0,hard_neg_homophone_context,global,val
+hey sir va,1,prefixed_wake,global,train
+ask sierra called me yesterday,0,hard_neg_person_mention,global,train
+okay sierra set volume to 40%,1,prefixed_command,multi-accent,train
+sierra!,1,standalone_asr_confusion,global,val
+zurva please explain quantum computing,1,direct_command,multi-accent,train
+hey alexa play jazz,0,neg_everyday_speech,global,train
+hello cerva,1,prefixed_wake,global,train
+sirvah open spotify,1,direct_command,multi-accent,val
+hey serious,0,hard_neg_similar_phrase,global,train
+"sira, kamusta battery",1,direct_command,en-PH/taglish,train
+servo create a sticky note,1,direct_command,multi-accent,train
+sera in class today,0,hard_neg_name_subject,global,train
+sara from accounting,0,hard_neg_name_subject,global,val
+i saw sera called me yesterday,0,hard_neg_person_mention,global,train
+"hi, syria!",1,prefixed_wake_punct,global,train
+excuse me sirba show me top news,1,prefixed_command,multi-accent,train
+my classmate sera from accounting,0,hard_neg_person_mention,global,train
+customer sorry,0,hard_neg_similar_phrase,global,train
+sera.,1,standalone_asr_confusion,global,train
+"sierra, activate jarvis mode",1,direct_command,multi-accent,train
+"sarah, open powerpoint",1,direct_command,multi-accent,train
+sirfa,1,standalone_close,global,train
+"hello zirva, is this correct",1,prefixed_command,multi-accent,train
+email sarah made dinner,0,hard_neg_person_mention,global,train
+super number please,0,hard_neg_similar_phrase,global,train
+take a simple today,0,hard_neg_similar_phrase,global,val
+sarah check battery health,1,direct_command,multi-accent,val
+i saw shiva said she would join later,0,hard_neg_person_mention,global,val
+"excuse me, serfa!",1,prefixed_wake_punct,global,train
+"hello siri va, summarize this page",1,prefixed_command,multi-accent,val
+our servo on the desk,0,hard_neg_noun_phrase,global,train
+my boss sierra is coming over tonight,0,hard_neg_person_mention,global,train
+servo,1,standalone_asr_confusion,global,train
+our surfer was fast,0,hard_neg_noun_phrase,global,train
+"excuse me, sirvah!",1,prefixed_wake_punct,global,train
+"sir va, show me top news",1,direct_command,multi-accent,val
+this servo worked yesterday,0,hard_neg_noun_phrase,global,train
+sirva?,1,standalone_close,global,train
+server?,1,standalone_asr_confusion,global,train
+"servah, close chrome",1,direct_command,multi-accent,train
+"sirba, can you check my essay",1,direct_command,multi-accent,val
+my boss silva called me yesterday,0,hard_neg_person_mention,global,val
+servah!,1,standalone_close,global,train
+sera lakasan volume,1,direct_command,en-PH/taglish,train
+surva who created you,1,direct_command,multi-accent,train
+our database server timed out,0,hard_neg_homophone_context,global,train
+"okay cira, take a screenshot",1,prefixed_command,multi-accent,train
+"excuse me, sirfa!",1,prefixed_wake_punct,global,val
+"okay, surva!",1,prefixed_wake_punct,global,val
+"hello sirfa, pause",1,prefixed_command,multi-accent,train
+that sierra is down,0,hard_neg_noun_phrase,global,train
+hi cira can you check my essay,1,prefixed_command,multi-accent,train
+excuse me shiva,1,prefixed_wake,global,train
+hi serfa,1,prefixed_wake,global,train
+my server needs repair,0,hard_neg_noun_phrase,global,train
+saturday area formula,0,hard_neg_similar_phrase,global,train
+zirva mute audio,1,direct_command,multi-accent,train
+this silver crashed,0,hard_neg_noun_phrase,global,train
+my sierra on the desk,0,hard_neg_noun_phrase,global,train
+hi shiva what's the date,1,prefixed_command,multi-accent,val
+hey shiva open notepad,1,prefixed_command,multi-accent,train
+ok sirvah turn on flashlight,1,prefixed_command,multi-accent,train
+take a support,0,hard_neg_similar_phrase,global,train
+okay server,1,prefixed_wake,global,train
+my classmate sarah works at the hospital,0,hard_neg_person_mention,global,val
+sorry,0,hard_neg_similar_word,global,val
+that silver crashed,0,hard_neg_noun_phrase,global,train
+zirva what time is it,1,direct_command,multi-accent,train
+well hey serva,1,filler_prefixed,global,train
+set brightness to 60%,0,neg_bare_command,global,val
+um hey sirva,1,filler_prefixed,global,train
+"excuse me silver, hinaan brightness",1,prefixed_command,en-PH/taglish,train
+"surfer, toggle study mode",1,direct_command,multi-accent,train
+"sierra, calculate 15% of 240",1,direct_command,multi-accent,train
+"hey serva, close roblox",1,prefixed_command,multi-accent,val
+"sir ba, play music",1,direct_command,multi-accent,train
+ok sorry today,0,hard_neg_similar_phrase,global,train
+"siri va, open spotify",1,direct_command,multi-accent,train
+our teacher sera lives in cebu,0,hard_neg_person_mention,global,train
+the servo looks nice,0,hard_neg_noun_phrase,global,train
+surva.,1,standalone_close,global,train
+check the services today,0,hard_neg_similar_phrase,global,train
+surfer,1,standalone_asr_confusion,global,train
+"hey, salva!",1,prefixed_wake_punct,global,train
+"ok, sirfa!",1,prefixed_wake_punct,global,train
+sira?,1,standalone_asr_confusion,global,train
+excuse me sira,1,prefixed_wake,global,train
+my sister sarah bought a new laptop,0,hard_neg_person_mention,global,train
+customer survey today,0,hard_neg_similar_phrase,global,train
+look at my screen,0,neg_bare_command,global,train
+"hey, sirba!",1,prefixed_wake_punct,global,train
+the server crashed,0,hard_neg_noun_phrase,global,train
+sera please explain quantum computing,1,direct_command,multi-accent,train
+ok surva,1,prefixed_wake,global,val
+sierra gave me the notes,0,hard_neg_name_subject,global,train
+surfer hinaan brightness,1,direct_command,en-PH/taglish,train
+"okay sierra, mute audio",1,prefixed_command,multi-accent,train
+"hello, syria!",1,prefixed_wake_punct,global,train
+sirva dim the screen,1,direct_command,multi-accent,train
+serfa set brightness to 60%,1,direct_command,multi-accent,val
+"excuse me sirfa, open notepad",1,prefixed_command,multi-accent,train
+cira dim the screen,1,direct_command,multi-accent,train
+"selva, close chrome",1,direct_command,multi-accent,val
+good survival today,0,hard_neg_similar_phrase,global,val
+my boss sierra likes coffee,0,hard_neg_person_mention,global,train
+"hello silver, open notepad",1,prefixed_command,multi-accent,train
+lakasan volume,0,neg_bare_command,global,train
+"yo servah, help me with math",1,prefixed_command,multi-accent,train
+hey serve a check battery health,1,prefixed_command,multi-accent,train
+hi servah what's the weather,1,prefixed_command,multi-accent,train
+yeah that sounds fine,0,neg_everyday_speech,global,train
+hi silver turn on flashlight,1,prefixed_command,multi-accent,train
+yo syrva search python tutorials,1,prefixed_command,multi-accent,val
+okay sirva,1,prefixed_wake,global,train
+"hey sirba, patayin study mode",1,prefixed_command,en-PH/taglish,train
+um hey sarah,1,filler_prefixed,global,val
+zirva set brightness to 60%,1,direct_command,multi-accent,val
+my cousin sierra finished the assignment,0,hard_neg_person_mention,global,val
+"hey, siri va!",1,prefixed_wake_punct,global,train
+this server needs repair,0,hard_neg_noun_phrase,global,train
+"okay, sara!",1,prefixed_wake_punct,global,train
+"yo, server!",1,prefixed_wake_punct,global,train
+serva.,1,standalone_close,global,val
+yo siri va what time is it,1,prefixed_command,multi-accent,train
+this server worked yesterday,0,hard_neg_noun_phrase,global,train
+syria what time is it,1,direct_command,multi-accent,train
+shiva lock screen,1,direct_command,multi-accent,train
+our teacher silva gave me the notes,0,hard_neg_person_mention,global,train
+"sirvah, lock screen",1,direct_command,multi-accent,val
+online survival,0,hard_neg_similar_phrase,global,train
+meet sera in class today,0,hard_neg_person_mention,global,val
+"sirfa, create a sticky note",1,direct_command,multi-accent,train
+"okay sera, dim the screen",1,prefixed_command,multi-accent,train
+buksan chrome,0,neg_bare_command,global,train
+hi surva,1,prefixed_wake,global,train
+sierra what's the weather,1,direct_command,multi-accent,train
+take a certain,0,hard_neg_similar_phrase,global,train
+"excuse me selva, activate jarvis mode",1,prefixed_command,multi-accent,train
+"okay, selva!",1,prefixed_wake_punct,global,train
+survey number please,0,hard_neg_similar_phrase,global,train
+online saturday,0,hard_neg_similar_phrase,global,val
+serfa what's the weather,1,direct_command,multi-accent,train
+"okay serva, lakasan volume",1,prefixed_command,en-PH/taglish,val
+"hi, siri va!",1,prefixed_wake_punct,global,train
+"yo cerva, sync to google drive",1,prefixed_command,multi-accent,val
+"hey zurva, create a sticky note",1,prefixed_command,multi-accent,train
+"silver, pause",1,direct_command,multi-accent,val
+"cira, dim the screen",1,direct_command,multi-accent,train
+hello serfa pause,1,prefixed_command,multi-accent,train
+surfer look at my screen,1,direct_command,multi-accent,train
+a server worked yesterday,0,hard_neg_noun_phrase,global,train
+selva what's the date,1,direct_command,multi-accent,train
+"sera, set volume to 40%",1,direct_command,multi-accent,train
+"serva, mute audio",1,direct_command,multi-accent,train
+"siri va, is this correct",1,direct_command,multi-accent,train
+silva set brightness to 60%,1,direct_command,multi-accent,train
+hey servo lock screen,1,prefixed_command,multi-accent,val
+"silver, volume down",1,direct_command,multi-accent,train
+sirvah what time is it,1,direct_command,multi-accent,train
+a servo worked yesterday,0,hard_neg_noun_phrase,global,train
+selva.,1,standalone_close,global,train
+yo sera next track,1,prefixed_command,multi-accent,train
+online support today,0,hard_neg_similar_phrase,global,train
+surfer open notepad,1,direct_command,multi-accent,val
+"okay serva, next track",1,prefixed_command,multi-accent,train
+survival,0,hard_neg_similar_word,global,val
+i saw sarah sent the report,0,hard_neg_person_mention,global,train
+"silva, pause",1,direct_command,multi-accent,train
+simple area formula,0,hard_neg_similar_phrase,global,train
+that sierra worked yesterday,0,hard_neg_noun_phrase,global,train
+meet silva likes coffee,0,hard_neg_person_mention,global,val
+cira pause,1,direct_command,multi-accent,val
+servo!,1,standalone_asr_confusion,global,train
+activate jarvis mode,0,neg_bare_command,global,train
+serfa close roblox,1,direct_command,multi-accent,train
+hi sirba,1,prefixed_wake,global,train
+my server worked yesterday,0,hard_neg_noun_phrase,global,train
+well hey sirva open word,1,filler_prefixed_cmd,global,train
+my friend sara finished the assignment,0,hard_neg_person_mention,global,val
+sarah in class today,0,hard_neg_name_subject,global,val
+good service,0,hard_neg_similar_phrase,global,train
+that server is down,0,hard_neg_noun_phrase,global,train
+this silver failed,0,hard_neg_noun_phrase,global,train
+"surfer, please explain quantum computing",1,direct_command,multi-accent,train
+ok syrva what time is it,1,prefixed_command,multi-accent,train
+syria,1,standalone_asr_confusion,global,val
+single,0,hard_neg_similar_word,global,val
+serfa!,1,standalone_close,global,val
+"cerva, what's the weather",1,direct_command,multi-accent,train
+take a system,0,hard_neg_similar_phrase,global,val
+that server on the desk,0,hard_neg_noun_phrase,global,train
+sorry area formula,0,hard_neg_similar_phrase,global,train
+serve a volume down,1,direct_command,multi-accent,train
+hey servah,1,prefixed_wake,global,train
+ok selva,1,prefixed_wake,global,val
+siri va patayin study mode,1,direct_command,en-PH/taglish,val
+sira open spotify,1,direct_command,multi-accent,train
+patayin study mode,0,neg_bare_command,global,train
+my classmate sierra likes coffee,0,hard_neg_person_mention,global,train
+"hello, serva!",1,prefixed_wake_punct,global,train
+servo close roblox,1,direct_command,multi-accent,val
+support area formula,0,hard_neg_similar_phrase,global,train
+my boss silva and john are here,0,hard_neg_person_mention,global,val
+take a survival today,0,hard_neg_similar_phrase,global,val
+servo.,1,standalone_asr_confusion,global,val
+"serfa, convert 100 celsius to fahrenheit",1,direct_command,multi-accent,train
+"ok sara, close jarvis hud",1,prefixed_command,multi-accent,train
+hello sirvah buksan chrome,1,prefixed_command,en-PH/taglish,val
+this server on the desk,0,hard_neg_noun_phrase,global,train
+"silva, calculate 15% of 240",1,direct_command,multi-accent,val
+zurva convert 100 celsius to fahrenheit,1,direct_command,multi-accent,train
+"surfer, turn on flashlight",1,direct_command,multi-accent,train
+hey zurva,1,prefixed_wake,global,train
+our teacher sara from accounting,0,hard_neg_person_mention,global,train
+this surfer failed,0,hard_neg_noun_phrase,global,train
+yo silver,1,prefixed_wake,global,train
+sirva!,1,standalone_close,global,val
+"silva, create a sticky note",1,direct_command,multi-accent,train
+hello sirva search python tutorials,1,prefixed_command,multi-accent,train
+excuse me serva,1,prefixed_wake,global,train
+sierra sent the report,0,hard_neg_name_subject,global,train
+the server in the lab,0,hard_neg_noun_phrase,global,val
+oh hey silva close roblox,1,filler_prefixed_cmd,global,train
+my cousin sarah lives in cebu,0,hard_neg_person_mention,global,train
+sir va lakasan volume,1,direct_command,en-PH/taglish,train
+"sir va, check system status",1,direct_command,multi-accent,train
+the certain,0,hard_neg_similar_phrase,global,train
+good super,0,hard_neg_similar_phrase,global,val
+"hey sirva, sync to google drive",1,prefixed_command,multi-accent,train
+cira?,1,standalone_asr_confusion,global,train
+"okay, servo!",1,prefixed_wake_punct,global,train
+surface,0,hard_neg_similar_word,global,train
+the summer today,0,hard_neg_similar_phrase,global,train
+"hey servo, lakasan volume",1,prefixed_command,en-PH/taglish,train
+customer survival today,0,hard_neg_similar_phrase,global,train
+meet sara is coming over tonight,0,hard_neg_person_mention,global,train
+my sister sara sent the report,0,hard_neg_person_mention,global,train
+hey serfa,1,prefixed_wake,global,val
+sunday,0,hard_neg_similar_word,global,train
+silva?,1,standalone_close,global,train
+"servah, set volume to 40%",1,direct_command,multi-accent,train
+hey siri call mom,0,neg_everyday_speech,global,train
+meet shiva sent the report,0,hard_neg_person_mention,global,train
+syria set volume to 40%,1,direct_command,multi-accent,train
+sirfa.,1,standalone_close,global,train
+our server failed,0,hard_neg_noun_phrase,global,train
+hi sierra check battery health,1,prefixed_command,multi-accent,train
+tell sarah called me yesterday,0,hard_neg_person_mention,global,train
+ok server,1,prefixed_wake,global,train
+"hello, sirfa!",1,prefixed_wake_punct,global,val
+"ok, sera!",1,prefixed_wake_punct,global,val
+excuse me surva,1,prefixed_wake,global,train
+syrva!,1,standalone_close,global,train
+"sarah, close jarvis hud",1,direct_command,multi-accent,train
+excuse me serve a,1,prefixed_wake,global,train
+my friend sierra called me yesterday,0,hard_neg_person_mention,global,val
+good sunday today,0,hard_neg_similar_phrase,global,train
+"hi sir ba, hinaan brightness",1,prefixed_command,en-PH/taglish,train
+check the sorry,0,hard_neg_similar_phrase,global,train
+"excuse me, sirva!",1,prefixed_wake_punct,global,train
+well hey sierra,1,filler_prefixed,global,train
+shiva,1,standalone_asr_confusion,global,train
+my friend sierra works at the hospital,0,hard_neg_person_mention,global,train
+serva,1,standalone_close,global,train
+my classmate sierra asked a question,0,hard_neg_person_mention,global,train
+hello surfer open spotify,1,prefixed_command,multi-accent,train
+my classmate sarah from accounting,0,hard_neg_person_mention,global,train
+"ok, syrva!",1,prefixed_wake_punct,global,train
+online surface,0,hard_neg_similar_phrase,global,train
+meet sierra made dinner,0,hard_neg_person_mention,global,train
+yo serfa buksan chrome,1,prefixed_command,en-PH/taglish,train
+"servah, activate jarvis mode",1,direct_command,multi-accent,val
+okay sara dim the screen,1,prefixed_command,multi-accent,train
+"ok syria, lakasan volume",1,prefixed_command,en-PH/taglish,val
+selva help me with math,1,direct_command,multi-accent,train
+"yo, surfer!",1,prefixed_wake_punct,global,train
+sierra is this correct,1,direct_command,multi-accent,train
+surface number please,0,hard_neg_similar_phrase,global,val
+my friend sierra sent the report,0,hard_neg_person_mention,global,train
+okay sir va,1,prefixed_wake,global,train
+tell sarah will arrive at five,0,hard_neg_person_mention,global,val
+take a certain today,0,hard_neg_similar_phrase,global,train
+"hey zurva, play music",1,prefixed_command,multi-accent,val
+the certain today,0,hard_neg_similar_phrase,global,train
+the status today,0,hard_neg_similar_phrase,global,train
+serfa.,1,standalone_close,global,train
+"hi, zurva!",1,prefixed_wake_punct,global,val
+check the sure,0,hard_neg_similar_phrase,global,train
+excuse me cira,1,prefixed_wake,global,train
+email sara was late today,0,hard_neg_person_mention,global,train
+shiva?,1,standalone_asr_confusion,global,train
+hey sir ba dim the screen,1,prefixed_command,multi-accent,val
+the server responded slowly,0,hard_neg_homophone_context,global,val
+um hey serva,1,filler_prefixed,global,train
+local server port 8080,0,hard_neg_homophone_context,global,train
+my friend silva made dinner,0,hard_neg_person_mention,global,train
+my sister sierra has the presentation slides,0,hard_neg_person_mention,global,train
+"sara, is this correct",1,direct_command,multi-accent,val
+sara sync to google drive,1,direct_command,multi-accent,train
+"hello surva, mute audio",1,prefixed_command,multi-accent,train
+ok status today,0,hard_neg_similar_phrase,global,val
+"selva, turn on flashlight",1,direct_command,multi-accent,train
+"surfer, can you check my essay",1,direct_command,multi-accent,train
+excuse me sarah is this correct,1,prefixed_command,multi-accent,train
+single number please,0,hard_neg_similar_phrase,global,train
+tell sera sent the report,0,hard_neg_person_mention,global,val
+my classmate silva made dinner,0,hard_neg_person_mention,global,val
+hey siri va,1,prefixed_wake,global,train
+well hey silva,1,filler_prefixed,global,val
+server.,1,standalone_asr_confusion,global,train
+servo?,1,standalone_asr_confusion,global,train
+okay sierra who created you,1,prefixed_command,multi-accent,train
+this silver is down,0,hard_neg_noun_phrase,global,train
+sira!,1,standalone_asr_confusion,global,train
+zurva toggle study mode,1,direct_command,multi-accent,train
+hello friend how are you,0,neg_everyday_speech,global,train
+the super today,0,hard_neg_similar_phrase,global,val
+take a surface today,0,hard_neg_similar_phrase,global,train
+hello sierra,1,prefixed_wake,global,train
+syrva calculate 15% of 240,1,direct_command,multi-accent,val
+"hey, syria!",1,prefixed_wake_punct,global,val
+ok super today,0,hard_neg_similar_phrase,global,val
+our teacher silva has the presentation slides,0,hard_neg_person_mention,global,train
+call sierra sent the report,0,hard_neg_person_mention,global,train
+"okay sarah, toggle study mode",1,prefixed_command,multi-accent,train
+"sierra, lakasan volume",1,direct_command,en-PH/taglish,train
+hey salva,1,prefixed_wake,global,val
+"zurva, is this correct",1,direct_command,multi-accent,train
+"serva, please explain quantum computing",1,direct_command,multi-accent,train
+"sira, close jarvis hud",1,direct_command,multi-accent,train
+"sierra, off study mode",1,direct_command,multi-accent,train
+"excuse me serfa, take a screenshot",1,prefixed_command,multi-accent,train
+good sure,0,hard_neg_similar_phrase,global,train
+okay sirfa pause,1,prefixed_command,multi-accent,train
+"silva, toggle study mode",1,direct_command,multi-accent,train
+uh hey sirva,1,filler_prefixed,global,train
+hey shiva anong oras na,1,prefixed_command,en-PH/taglish,train
+"okay sirva, open spotify",1,prefixed_command,multi-accent,train
+hey shiva,1,prefixed_wake,global,train
+sirvah mute audio,1,direct_command,multi-accent,train
+"excuse me, surfer!",1,prefixed_wake_punct,global,train
+yo syrva,1,prefixed_wake,global,val
+"hey silva, check system status",1,prefixed_command,multi-accent,train
+"surfer, who created you",1,direct_command,multi-accent,train
+hey surface today,0,hard_neg_similar_phrase,global,train
+hello sierra what time is it,1,prefixed_command,multi-accent,val
+good saturday,0,hard_neg_similar_phrase,global,train
+ask sarah went to the store,0,hard_neg_person_mention,global,train
+"excuse me, cira!",1,prefixed_wake_punct,global,train
+"hi, surfer!",1,prefixed_wake_punct,global,train
+serve a!,1,standalone_asr_confusion,global,train
+salva.,1,standalone_close,global,train
+siri va!,1,standalone_asr_confusion,global,train
+check the saturday today,0,hard_neg_similar_phrase,global,train
+hello sir ba,1,prefixed_wake,global,train
+"cerva, close chrome",1,direct_command,multi-accent,val
+hey search today,0,hard_neg_similar_phrase,global,val
+"ok, sirba!",1,prefixed_wake_punct,global,val
+"syrva, buksan chrome",1,direct_command,en-PH/taglish,val
+take a sunday today,0,hard_neg_similar_phrase,global,train
+sarah look at my screen,1,direct_command,multi-accent,val
+sir ba,1,standalone_asr_confusion,global,train
+sera told me about the exam,0,hard_neg_name_subject,global,train
+ok certain,0,hard_neg_similar_phrase,global,train
+a silver needs repair,0,hard_neg_noun_phrase,global,train
+the support today,0,hard_neg_similar_phrase,global,train
+"ok, syria!",1,prefixed_wake_punct,global,train
+can you check my essay,0,neg_bare_command,global,train
+"sirba, hinaan brightness",1,direct_command,en-PH/taglish,val
+this server was fast,0,hard_neg_noun_phrase,global,val
+um hey sara is this correct,1,filler_prefixed_cmd,global,train
+yo syrva sync to google drive,1,prefixed_command,multi-accent,train
+this sierra looks nice,0,hard_neg_noun_phrase,global,train
+"servah, summarize this page",1,direct_command,multi-accent,train
+yo syrva kamusta battery,1,prefixed_command,en-PH/taglish,val
+tell sera in class today,0,hard_neg_person_mention,global,train
+um hey sirva kamusta battery,1,filler_prefixed_cmd,global,train
+oh hey sierra,1,filler_prefixed,global,train
+silver what's the weather,1,direct_command,multi-accent,train
+our server looks nice,0,hard_neg_noun_phrase,global,train
+hi sierra take a screenshot,1,prefixed_command,multi-accent,val
+yo cira,1,prefixed_wake,global,train
+well hey silva summarize this page,1,filler_prefixed_cmd,global,val
+syrva turn on flashlight,1,direct_command,multi-accent,val
+servo set brightness to 60%,1,direct_command,multi-accent,train
+call sara bought a new laptop,0,hard_neg_person_mention,global,train
+take a search today,0,hard_neg_similar_phrase,global,val
+the servo was fast,0,hard_neg_noun_phrase,global,train
+hey status,0,hard_neg_similar_phrase,global,train
+my friend shiva made dinner,0,hard_neg_person_mention,global,train
+the serious,0,hard_neg_similar_phrase,global,train
+my servo looks nice,0,hard_neg_noun_phrase,global,val
+uh hey serva,1,filler_prefixed,global,val
+"hi salva, close chrome",1,prefixed_command,multi-accent,train
+"shiva, can you check my essay",1,direct_command,multi-accent,train
+the sierra on the desk,0,hard_neg_noun_phrase,global,train
+servah,1,standalone_close,global,train
+yo cira off study mode,1,prefixed_command,multi-accent,train
+silva bought a new laptop,0,hard_neg_name_subject,global,train
+my sister shiva bought a new laptop,0,hard_neg_person_mention,global,val
+serve a?,1,standalone_asr_confusion,global,val
+ok sierra volume down,1,prefixed_command,multi-accent,train
+yo sir ba,1,prefixed_wake,global,train
+my sierra crashed,0,hard_neg_noun_phrase,global,train
+"sierra, kamusta battery",1,direct_command,en-PH/taglish,val
+um hey sirba,1,filler_prefixed,global,train
+okay shiva,1,prefixed_wake,global,train
+a servo failed,0,hard_neg_noun_phrase,global,train
+silva told me about the exam,0,hard_neg_name_subject,global,train
+"hi surva, take a screenshot",1,prefixed_command,multi-accent,train
+customer several today,0,hard_neg_similar_phrase,global,train
+ok salva convert 100 celsius to fahrenheit,1,prefixed_command,multi-accent,train
+online simple today,0,hard_neg_similar_phrase,global,train
+this server is down,0,hard_neg_noun_phrase,global,train
+a server needs repair,0,hard_neg_noun_phrase,global,train
+"hi, serfa!",1,prefixed_wake_punct,global,train
+online services today,0,hard_neg_similar_phrase,global,train
+"yo, serve a!",1,prefixed_wake_punct,global,train
+off study mode,0,neg_bare_command,global,train
+that servo worked yesterday,0,hard_neg_noun_phrase,global,train
+hey sunday today,0,hard_neg_similar_phrase,global,train
+that sierra crashed,0,hard_neg_noun_phrase,global,train
+"yo sirba, pause",1,prefixed_command,multi-accent,train
+"hello, serfa!",1,prefixed_wake_punct,global,train
+online sure today,0,hard_neg_similar_phrase,global,train
+hi sara play music,1,prefixed_command,multi-accent,train
+ok surfer open powerpoint,1,prefixed_command,multi-accent,train
+ok sirvah isara spotify,1,prefixed_command,en-PH/taglish,train
+"hey sierra, open word",1,prefixed_command,multi-accent,train
+hey zurva close chrome,1,prefixed_command,multi-accent,val
+"excuse me, silver!",1,prefixed_wake_punct,global,train
+ok cerva,1,prefixed_wake,global,val
+"ok, serva!",1,prefixed_wake_punct,global,train
+hey jarvis power up,0,neg_everyday_speech,global,train
+"ok zurva, please explain quantum computing",1,prefixed_command,multi-accent,train
+oh hey sirva open chrome,1,filler_prefixed_cmd,global,train
+serve a what's the weather,1,direct_command,multi-accent,train
+circle number please,0,hard_neg_similar_phrase,global,train
+ok serious,0,hard_neg_similar_phrase,global,train
+ok service,0,hard_neg_similar_phrase,global,train
+salva,1,standalone_close,global,train
+silva volume up,1,direct_command,multi-accent,val
+my classmate shiva called me yesterday,0,hard_neg_person_mention,global,train
+servo turn on flashlight,1,direct_command,multi-accent,train
+survive number please,0,hard_neg_similar_phrase,global,train
+the service today,0,hard_neg_similar_phrase,global,train
+this servo crashed,0,hard_neg_noun_phrase,global,val
+syria show me top news,1,direct_command,multi-accent,val
+online system today,0,hard_neg_similar_phrase,global,val
+"ok syrva, volume down",1,prefixed_command,multi-accent,train
+oh hey sierra what's the date,1,filler_prefixed_cmd,global,train
+a server failed,0,hard_neg_noun_phrase,global,train
+excuse me syria isara spotify,1,prefixed_command,en-PH/taglish,train
+customer survive,0,hard_neg_similar_phrase,global,train
+this sierra crashed,0,hard_neg_noun_phrase,global,train
+"sierra, convert 100 celsius to fahrenheit",1,direct_command,multi-accent,train
+"hello surva, activate jarvis mode",1,prefixed_command,multi-accent,train
+"hello, sarah!",1,prefixed_wake_punct,global,train
+"cira, volume up",1,direct_command,multi-accent,train
+ok search today,0,hard_neg_similar_phrase,global,train
+this silver needs repair,0,hard_neg_noun_phrase,global,train
+"hello, sirva!",1,prefixed_wake_punct,global,train
+my cousin sarah bought a new laptop,0,hard_neg_person_mention,global,train
+syria check system status,1,direct_command,multi-accent,train
+hi shiva isara spotify,1,prefixed_command,en-PH/taglish,train
+"hi, zirva!",1,prefixed_wake_punct,global,val
+okay sirvah,1,prefixed_wake,global,val
+circle,0,hard_neg_similar_word,global,train
+"hi, syrva!",1,prefixed_wake_punct,global,train
+"hey zurva, close roblox",1,prefixed_command,multi-accent,train
+ok sunday,0,hard_neg_similar_phrase,global,train
+shiva!,1,standalone_asr_confusion,global,train
+online circle,0,hard_neg_similar_phrase,global,train
+my classmate sierra called me yesterday,0,hard_neg_person_mention,global,val
+online survive,0,hard_neg_similar_phrase,global,train
+customer search,0,hard_neg_similar_phrase,global,train
+check the surface,0,hard_neg_similar_phrase,global,val
+"okay, shiva!",1,prefixed_wake_punct,global,train
+my servo on the desk,0,hard_neg_noun_phrase,global,train
+hey single,0,hard_neg_similar_phrase,global,train
+sirba,1,standalone_close,global,train
+"ok, silver!",1,prefixed_wake_punct,global,train
+excuse me sirvah,1,prefixed_wake,global,val
+"yo sirvah, dim the screen",1,prefixed_command,multi-accent,train
+okay salva set a timer for 10 minutes,1,prefixed_command,multi-accent,train
+my sister silva asked a question,0,hard_neg_person_mention,global,train
+sure area formula,0,hard_neg_similar_phrase,global,train
+the sierra looks nice,0,hard_neg_noun_phrase,global,train
+check the survive today,0,hard_neg_similar_phrase,global,train
+my classmate sarah gave me the notes,0,hard_neg_person_mention,global,train
+"hey, cira!",1,prefixed_wake_punct,global,train
+"sarah, what's the weather",1,direct_command,multi-accent,train
+"yo sira, off study mode",1,prefixed_command,multi-accent,val
+surfer caught a huge wave,0,hard_neg_homophone_context,global,train
+that surfer in the lab,0,hard_neg_noun_phrase,global,train
+check the survey today,0,hard_neg_similar_phrase,global,val
+silva will arrive at five,0,hard_neg_name_subject,global,train
+the sierra worked yesterday,0,hard_neg_noun_phrase,global,train
+take a service,0,hard_neg_similar_phrase,global,train
+my sister shiva has the presentation slides,0,hard_neg_person_mention,global,train
+okay salva open word,1,prefixed_command,multi-accent,val
+the silver needs repair,0,hard_neg_noun_phrase,global,train
+ok sira,1,prefixed_wake,global,train
+well hey sarah show me top news,1,filler_prefixed_cmd,global,val
+hello sirva,1,prefixed_wake,global,train
+"selva, lock screen",1,direct_command,multi-accent,train
+ok serva,1,prefixed_wake,global,train
+okay sarah search python tutorials,1,prefixed_command,multi-accent,val
+"surva, activate jarvis mode",1,direct_command,multi-accent,train
+check the circle,0,hard_neg_similar_phrase,global,train
+uh hey silva search python tutorials,1,filler_prefixed_cmd,global,train
+"sira, open powerpoint",1,direct_command,multi-accent,train
+"surva, calculate 15% of 240",1,direct_command,multi-accent,train
+sarah works at the hospital,0,hard_neg_name_subject,global,train
+hey sera,1,prefixed_wake,global,train
+"zirva, close roblox",1,direct_command,multi-accent,train
+"yo sirfa, help me with math",1,prefixed_command,multi-accent,train
+the surfer is down,0,hard_neg_noun_phrase,global,train
+"hi selva, what's the weather",1,prefixed_command,multi-accent,train
+hello surfer toggle study mode,1,prefixed_command,multi-accent,train
+cerva next track,1,direct_command,multi-accent,train
+"excuse me serfa, open word",1,prefixed_command,multi-accent,train
+"ok sirva, off study mode",1,prefixed_command,multi-accent,train
+turn on flashlight,0,neg_bare_command,global,val
+good system today,0,hard_neg_similar_phrase,global,train
+check the serious,0,hard_neg_similar_phrase,global,train
+"excuse me selva, pause",1,prefixed_command,multi-accent,train
+hello sierra create a sticky note,1,prefixed_command,multi-accent,val
+"excuse me, sarah!",1,prefixed_wake_punct,global,train
+servo convert 100 celsius to fahrenheit,1,direct_command,multi-accent,train
+"zurva, show me top news",1,direct_command,multi-accent,train
+"hi, sierra!",1,prefixed_wake_punct,global,val
+silver spoon on the table,0,hard_neg_homophone_context,global,train
+my silver failed,0,hard_neg_noun_phrase,global,val
+"yo serva, create a sticky note",1,prefixed_command,multi-accent,val
+my friend sara bought a new laptop,0,hard_neg_person_mention,global,val
+"hey zurva, activate jarvis mode",1,prefixed_command,multi-accent,train
+syrva check battery health,1,direct_command,multi-accent,train
+cloud server cost per month,0,hard_neg_homophone_context,global,train
+"yo sierra, look at my screen",1,prefixed_command,multi-accent,train
+hi sirba patayin study mode,1,prefixed_command,en-PH/taglish,train
+"ok servah, toggle study mode",1,prefixed_command,multi-accent,train
+take a single today,0,hard_neg_similar_phrase,global,val
+hey zirva activate jarvis mode,1,prefixed_command,multi-accent,val
+"yo serve a, turn on flashlight",1,prefixed_command,multi-accent,train
+sara gave me the notes,0,hard_neg_name_subject,global,train
+"yo silver, help me with math",1,prefixed_command,multi-accent,train
+the circle today,0,hard_neg_similar_phrase,global,train
+"excuse me sierra, lakasan volume",1,prefixed_command,en-PH/taglish,train
+"ok cerva, isara spotify",1,prefixed_command,en-PH/taglish,train
+"okay servo, create a sticky note",1,prefixed_command,multi-accent,val
+"yo, zirva!",1,prefixed_wake_punct,global,val
+sara will arrive at five,0,hard_neg_name_subject,global,train
+check battery health,0,neg_bare_command,global,train
+okay selva close chrome,1,prefixed_command,multi-accent,train
+"syria, what's the weather",1,direct_command,multi-accent,train
+ok saturday,0,hard_neg_similar_phrase,global,val
+"okay surfer, anong oras na",1,prefixed_command,en-PH/taglish,val
+silva from accounting,0,hard_neg_name_subject,global,val
+"serve a, who created you",1,direct_command,multi-accent,val
+sunday number please,0,hard_neg_similar_phrase,global,train
+"hi, sir va!",1,prefixed_wake_punct,global,train
+"ok, surva!",1,prefixed_wake_punct,global,train
+"servo, lakasan volume",1,direct_command,en-PH/taglish,train
+"ok, sirvah!",1,prefixed_wake_punct,global,train
+online service today,0,hard_neg_similar_phrase,global,train
+silva check battery health,1,direct_command,multi-accent,train
+yo zirva,1,prefixed_wake,global,train
+"ok silva, check battery health",1,prefixed_command,multi-accent,train
+this surfer in the lab,0,hard_neg_noun_phrase,global,train
+"sarah, open notepad",1,direct_command,multi-accent,train
+"yo, sera!",1,prefixed_wake_punct,global,train
+"syria, who created you",1,direct_command,multi-accent,train
+take a surface,0,hard_neg_similar_phrase,global,train
+sierra bought a new laptop,0,hard_neg_name_subject,global,train
+sarah?,1,standalone_asr_confusion,global,train
+email shiva was late today,0,hard_neg_person_mention,global,train
+ok cira open notepad,1,prefixed_command,multi-accent,train
+call shiva made dinner,0,hard_neg_person_mention,global,train
+good summer today,0,hard_neg_similar_phrase,global,train
+zirva summarize this page,1,direct_command,multi-accent,train
+my cousin shiva went to the store,0,hard_neg_person_mention,global,train
+hey selva set volume to 40%,1,prefixed_command,multi-accent,train
+ok servo,1,prefixed_wake,global,train
+zirva create a sticky note,1,direct_command,multi-accent,train
+check system status,0,neg_bare_command,global,train
+email sara gave me the notes,0,hard_neg_person_mention,global,train
+"okay, surfer!",1,prefixed_wake_punct,global,train
+ok sirfa,1,prefixed_wake,global,train
+customer circle,0,hard_neg_similar_phrase,global,val
+okay servah patayin study mode,1,prefixed_command,en-PH/taglish,val
+my surfer in the lab,0,hard_neg_noun_phrase,global,train
+serva mute audio,1,direct_command,multi-accent,train
+silver next track,1,direct_command,multi-accent,val
+take a sure,0,hard_neg_similar_phrase,global,train
+the simple today,0,hard_neg_similar_phrase,global,train
+text sarah in class today,0,hard_neg_person_mention,global,train
+"hi servah, hinaan brightness",1,prefixed_command,en-PH/taglish,train
+ok sarah set a timer for 10 minutes,1,prefixed_command,multi-accent,train
+search area formula,0,hard_neg_similar_phrase,global,train
+ok servah,1,prefixed_wake,global,val
+my cousin sarah went to the store,0,hard_neg_person_mention,global,train
+that server crashed,0,hard_neg_noun_phrase,global,train
+silver toggle study mode,1,direct_command,multi-accent,train
+"ok, cira!",1,prefixed_wake_punct,global,train
+this servo needs repair,0,hard_neg_noun_phrase,global,train
+i saw sarah asked a question,0,hard_neg_person_mention,global,train
+ingat ka palagi,0,neg_everyday_speech,global,train
+my boss sara called me yesterday,0,hard_neg_person_mention,global,train
+excuse me serve a create a sticky note,1,prefixed_command,multi-accent,train
+hey cerva,1,prefixed_wake,global,train
+"okay, sirva!",1,prefixed_wake_punct,global,train
+cira lakasan volume,1,direct_command,en-PH/taglish,train
+sarah said she would join later,0,hard_neg_name_subject,global,train
+excuse me sirva volume down,1,prefixed_command,multi-accent,val
+my surfer worked yesterday,0,hard_neg_noun_phrase,global,train
+"shiva, patayin study mode",1,direct_command,en-PH/taglish,train
+the system,0,hard_neg_similar_phrase,global,train
+sera made dinner,0,hard_neg_name_subject,global,val
+"hello, cerva!",1,prefixed_wake_punct,global,train
+"hey, sir ba!",1,prefixed_wake_punct,global,train
+email sierra will arrive at five,0,hard_neg_person_mention,global,val
+sirva what time is it,1,direct_command,multi-accent,train
+"yo, sirvah!",1,prefixed_wake_punct,global,train
+"okay sirba, calculate 15% of 240",1,prefixed_command,multi-accent,train
+excuse me zirva patayin study mode,1,prefixed_command,en-PH/taglish,train
+check the super,0,hard_neg_similar_phrase,global,val
+"yo, cerva!",1,prefixed_wake_punct,global,train
+this sierra failed,0,hard_neg_noun_phrase,global,train
+our teacher sara sent the report,0,hard_neg_person_mention,global,train
+"servo, off study mode",1,direct_command,multi-accent,train
+"okay, syrva!",1,prefixed_wake_punct,global,train
+"sirfa, hinaan brightness",1,direct_command,en-PH/taglish,train
+hey surface,0,hard_neg_similar_phrase,global,train
+"sirva, run diagnostics",1,direct_command,multi-accent,train
+"hey, zurva!",1,prefixed_wake_punct,global,train
+excuse me syria,1,prefixed_wake,global,train
+"hey, server!",1,prefixed_wake_punct,global,val
+that servo on the desk,0,hard_neg_noun_phrase,global,train
+"sarah, kamusta battery",1,direct_command,en-PH/taglish,train
+"ok selva, lakasan volume",1,prefixed_command,en-PH/taglish,train
+"sirfa, volume up",1,direct_command,multi-accent,train
+"syrva, check battery health",1,direct_command,multi-accent,train
+"sera, open chrome",1,direct_command,multi-accent,train
+kamusta battery,0,neg_bare_command,global,val
+my cousin sarah finished the assignment,0,hard_neg_person_mention,global,train
+call shiva said she would join later,0,hard_neg_person_mention,global,train
+"hi, silver!",1,prefixed_wake_punct,global,train
+sierra told me about the exam,0,hard_neg_name_subject,global,train
+sarah told me about the exam,0,hard_neg_name_subject,global,train
+ok zirva toggle study mode,1,prefixed_command,multi-accent,train
+customer super today,0,hard_neg_similar_phrase,global,train
+hi silver,1,prefixed_wake,global,val
+my friend sarah was late today,0,hard_neg_person_mention,global,train
+"hi, silva!",1,prefixed_wake_punct,global,train
+hey search,0,hard_neg_similar_phrase,global,train
+oh hey sara check system status,1,filler_prefixed_cmd,global,train
+servo motor voltage rating,0,hard_neg_homophone_context,global,val
+uh hey sirva search python tutorials,1,filler_prefixed_cmd,global,train
+"surva, next track",1,direct_command,multi-accent,train
+a surfer looks nice,0,hard_neg_noun_phrase,global,train
+serfa patayin study mode,1,direct_command,en-PH/taglish,val
+hi salva,1,prefixed_wake,global,train
+"sirfa, open spotify",1,direct_command,multi-accent,train
+oh hey sirva,1,filler_prefixed,global,train
+my friend sera was late today,0,hard_neg_person_mention,global,train
+sera asked a question,0,hard_neg_name_subject,global,val
+the surface today,0,hard_neg_similar_phrase,global,train
+excuse me silver,1,prefixed_wake,global,train
+excuse me zurva,1,prefixed_wake,global,train
+"ok, cerva!",1,prefixed_wake_punct,global,train
+ok sira anong oras na,1,prefixed_command,en-PH/taglish,train
+our sierra looks nice,0,hard_neg_noun_phrase,global,train
+i saw sara sent the report,0,hard_neg_person_mention,global,train
+"servo, turn on flashlight",1,direct_command,multi-accent,train
+cira.,1,standalone_asr_confusion,global,train
+hey super,0,hard_neg_similar_phrase,global,train
+silva went to the store,0,hard_neg_name_subject,global,val
+the surface,0,hard_neg_similar_phrase,global,train
+"excuse me, siri va!",1,prefixed_wake_punct,global,train
+the simple,0,hard_neg_similar_phrase,global,train
+"hello, silver!",1,prefixed_wake_punct,global,train
+meet sara and john are here,0,hard_neg_person_mention,global,val
+sirba?,1,standalone_close,global,train
+"sir va, lock screen",1,direct_command,multi-accent,train
+"server, what's the weather",1,direct_command,multi-accent,train
+good several,0,hard_neg_similar_phrase,global,train
+hello silva,1,prefixed_wake,global,val
+tell sera lives in cebu,0,hard_neg_person_mention,global,train
+my sister shiva will arrive at five,0,hard_neg_person_mention,global,train
+our teacher sera asked a question,0,hard_neg_person_mention,global,train
+take a services,0,hard_neg_similar_phrase,global,train
+online sorry today,0,hard_neg_similar_phrase,global,train
+my surfer on the desk,0,hard_neg_noun_phrase,global,train
+"okay, silva!",1,prefixed_wake_punct,global,train
+"shiva, pause",1,direct_command,multi-accent,train
+ask shiva was late today,0,hard_neg_person_mention,global,train
+circle area formula,0,hard_neg_similar_phrase,global,train
+zurva,1,standalone_close,global,train
+okay zurva sync to google drive,1,prefixed_command,multi-accent,train
+good certain,0,hard_neg_similar_phrase,global,train
+sarah sent the report,0,hard_neg_name_subject,global,val
+our surfer looks nice,0,hard_neg_noun_phrase,global,train
+"sirba, what's the date",1,direct_command,multi-accent,train
+online super,0,hard_neg_similar_phrase,global,train
+good status,0,hard_neg_similar_phrase,global,train
+customer support today,0,hard_neg_similar_phrase,global,val
+server failed to respond,0,hard_neg_homophone_context,global,train
+next track,0,neg_bare_command,global,train
+excuse me cerva volume down,1,prefixed_command,multi-accent,train
+our teacher sierra told me about the exam,0,hard_neg_person_mention,global,train
+hello sirfa,1,prefixed_wake,global,train
+"excuse me sirba, buksan chrome",1,prefixed_command,en-PH/taglish,train
+"okay sirvah, volume up",1,prefixed_command,multi-accent,train
+ok syrva,1,prefixed_wake,global,val
+good sunday,0,hard_neg_similar_phrase,global,train
+"hey serfa, isara spotify",1,prefixed_command,en-PH/taglish,val
+"syrva, open word",1,direct_command,multi-accent,train
+shiva turn on flashlight,1,direct_command,multi-accent,train
+sarah asked a question,0,hard_neg_name_subject,global,train
+silva,1,standalone_close,global,train
+oh hey sirba check system status,1,filler_prefixed_cmd,global,train
+email sierra gave me the notes,0,hard_neg_person_mention,global,train
+sirva,1,standalone_close,global,train
+"hi, server!",1,prefixed_wake_punct,global,train
+"excuse me silva, lock screen",1,prefixed_command,multi-accent,train
+uh hey sirba,1,filler_prefixed,global,val
+sorry number please,0,hard_neg_similar_phrase,global,train
+the surfer failed,0,hard_neg_noun_phrase,global,val
+hi sierra convert 100 celsius to fahrenheit,1,prefixed_command,multi-accent,train
+hi sirfa,1,prefixed_wake,global,val
+"cira, who created you",1,direct_command,multi-accent,train
+"hi syrva, look at my screen",1,prefixed_command,multi-accent,train
+"cerva, next track",1,direct_command,multi-accent,train
+ok single today,0,hard_neg_similar_phrase,global,train
+buy a silver necklace,0,hard_neg_homophone_context,global,train
+syria?,1,standalone_asr_confusion,global,train
+"syrva, what time is it",1,direct_command,multi-accent,val
+status number please,0,hard_neg_similar_phrase,global,train
+"hello sir va, close jarvis hud",1,prefixed_command,multi-accent,train
+sarah will arrive at five,0,hard_neg_name_subject,global,train
+our silver is down,0,hard_neg_noun_phrase,global,train
+yo syria toggle study mode,1,prefixed_command,multi-accent,train
+zirva!,1,standalone_close,global,val
+"servo, what's the date",1,direct_command,multi-accent,train
+this servo on the desk,0,hard_neg_noun_phrase,global,train
+my sister sera sent the report,0,hard_neg_person_mention,global,train
+that servo needs repair,0,hard_neg_noun_phrase,global,train
+summarize this page,0,neg_bare_command,global,train
+syrva.,1,standalone_close,global,train
+sirba volume down,1,direct_command,multi-accent,train
+ok sunday today,0,hard_neg_similar_phrase,global,train
+hi cerva,1,prefixed_wake,global,val
+the servo in the lab,0,hard_neg_noun_phrase,global,train
+ok circle,0,hard_neg_similar_phrase,global,train
+sirvah off study mode,1,direct_command,multi-accent,val
+siri va.,1,standalone_asr_confusion,global,train
+take a summer,0,hard_neg_similar_phrase,global,train
+hey sir va pause,1,prefixed_command,multi-accent,train
+"hi surva, kamusta battery",1,prefixed_command,en-PH/taglish,train
+hey survey,0,hard_neg_similar_phrase,global,train
+good sorry today,0,hard_neg_similar_phrase,global,train
+okay selva,1,prefixed_wake,global,train
+sir va.,1,standalone_asr_confusion,global,train
+customer single,0,hard_neg_similar_phrase,global,val
+ok sirvah,1,prefixed_wake,global,train
+um hey serva summarize this page,1,filler_prefixed_cmd,global,train
+hello surva pause,1,prefixed_command,multi-accent,train
+okay shiva what time is it,1,prefixed_command,multi-accent,val
+"cira, activate jarvis mode",1,direct_command,multi-accent,train
+take a saturday today,0,hard_neg_similar_phrase,global,val
+sierra went to the store,0,hard_neg_name_subject,global,train
+our servo crashed,0,hard_neg_noun_phrase,global,train
+excuse me silva set a timer for 10 minutes,1,prefixed_command,multi-accent,train
+good serious today,0,hard_neg_similar_phrase,global,train
+"syria, mute audio",1,direct_command,multi-accent,train
+"excuse me surfer, volume down",1,prefixed_command,multi-accent,val
+ok system,0,hard_neg_similar_phrase,global,train
+yo sir ba kamusta battery,1,prefixed_command,en-PH/taglish,train
+is this correct,0,neg_bare_command,global,train
+okay serfa look at my screen,1,prefixed_command,multi-accent,train
+"hi, sara!",1,prefixed_wake_punct,global,train
+that silver in the lab,0,hard_neg_noun_phrase,global,train
+ok serve a kamusta battery,1,prefixed_command,en-PH/taglish,train
+yo syrva summarize this page,1,prefixed_command,multi-accent,train
+"hi, salva!",1,prefixed_wake_punct,global,val
+hi sir va,1,prefixed_wake,global,val
+hi sera,1,prefixed_wake,global,train
+"sirfa, open word",1,direct_command,multi-accent,val
+check the sure today,0,hard_neg_similar_phrase,global,val
+sarah,1,standalone_asr_confusion,global,train
+yo shiva check system status,1,prefixed_command,multi-accent,train
+the system today,0,hard_neg_similar_phrase,global,train
+"ok sir va, open powerpoint",1,prefixed_command,multi-accent,train
+good single,0,hard_neg_similar_phrase,global,train
+"hey serva, set a timer for 10 minutes",1,prefixed_command,multi-accent,val
+"hey server, help me with math",1,prefixed_command,multi-accent,train
+survey,0,hard_neg_similar_word,global,train
+services number please,0,hard_neg_similar_phrase,global,train
+"hi silva, next track",1,prefixed_command,multi-accent,train
+okay silva,1,prefixed_wake,global,train
+sarah gave me the notes,0,hard_neg_name_subject,global,val
+"okay servah, open chrome",1,prefixed_command,multi-accent,val
+hey server anong oras na,1,prefixed_command,en-PH/taglish,train
+hey serve a open spotify,1,prefixed_command,multi-accent,train
+hey shiva activate jarvis mode,1,prefixed_command,multi-accent,val
+"okay, sir ba!",1,prefixed_wake_punct,global,train
+sira calculate 15% of 240,1,direct_command,multi-accent,val
+call sierra from accounting,0,hard_neg_person_mention,global,val
+run diagnostics,0,neg_bare_command,global,train
+ok serva lock screen,1,prefixed_command,multi-accent,train
+hey server,1,prefixed_wake,global,train
+excuse me servah,1,prefixed_wake,global,train
+excuse me servo,1,prefixed_wake,global,train
+open powerpoint,0,neg_bare_command,global,train
+okay sera open powerpoint,1,prefixed_command,multi-accent,train
+my cousin sera in class today,0,hard_neg_person_mention,global,train
+this servo failed,0,hard_neg_noun_phrase,global,train
+"hi selva, what time is it",1,prefixed_command,multi-accent,train
+okay zirva,1,prefixed_wake,global,train
+customer survey,0,hard_neg_similar_phrase,global,train
+sara in class today,0,hard_neg_name_subject,global,train
+"sera, open notepad",1,direct_command,multi-accent,train
+the survive today,0,hard_neg_similar_phrase,global,train
+this silver in the lab,0,hard_neg_noun_phrase,global,train
+"selva, close roblox",1,direct_command,multi-accent,train
+"hi sirva, toggle study mode",1,prefixed_command,multi-accent,train
+ok servo kamusta battery,1,prefixed_command,en-PH/taglish,train
+hi zirva,1,prefixed_wake,global,train
+serve a,1,standalone_asr_confusion,global,train
+okay syria,1,prefixed_wake,global,train
+my classmate silva was late today,0,hard_neg_person_mention,global,train
+cerva buksan chrome,1,direct_command,en-PH/taglish,train
+okay sir ba create a sticky note,1,prefixed_command,multi-accent,val
+silver set brightness to 60%,1,direct_command,multi-accent,train
+the surfer in the lab,0,hard_neg_noun_phrase,global,train
+serious area formula,0,hard_neg_similar_phrase,global,train
+the status,0,hard_neg_similar_phrase,global,val
+"hi cira, toggle study mode",1,prefixed_command,multi-accent,train
+toggle study mode,0,neg_bare_command,global,val
+a sierra needs repair,0,hard_neg_noun_phrase,global,train
+"hey, servah!",1,prefixed_wake_punct,global,val
+"serva, check battery health",1,direct_command,multi-accent,train
+sara run diagnostics,1,direct_command,multi-accent,train
+salva patayin study mode,1,direct_command,en-PH/taglish,train
+"cira, set volume to 40%",1,direct_command,multi-accent,train
+"hey cerva, lakasan volume",1,prefixed_command,en-PH/taglish,val
+yo sirvah open chrome,1,prefixed_command,multi-accent,val
+text sierra will arrive at five,0,hard_neg_person_mention,global,train
+surva open notepad,1,direct_command,multi-accent,train
+the several today,0,hard_neg_similar_phrase,global,val
+the silver looks nice,0,hard_neg_noun_phrase,global,val
+"cerva, show me top news",1,direct_command,multi-accent,train
+serfa what time is it,1,direct_command,multi-accent,train
+ok summer today,0,hard_neg_similar_phrase,global,val
+hey serfa set volume to 40%,1,prefixed_command,multi-accent,train
+excuse me sera,1,prefixed_wake,global,train
+a surfer worked yesterday,0,hard_neg_noun_phrase,global,train
+"hi, sirfa!",1,prefixed_wake_punct,global,train
+this servo in the lab,0,hard_neg_noun_phrase,global,train
+our sierra worked yesterday,0,hard_neg_noun_phrase,global,train
+"excuse me zirva, close roblox",1,prefixed_command,multi-accent,val
+hey sirva what time is it,1,prefixed_command,multi-accent,train
+"sirva, close chrome",1,direct_command,multi-accent,train
+certain area formula,0,hard_neg_similar_phrase,global,train
+take a sure today,0,hard_neg_similar_phrase,global,train
+hey zirva check battery health,1,prefixed_command,multi-accent,train
+ok silver create a sticky note,1,prefixed_command,multi-accent,train
+"ok, server!",1,prefixed_wake_punct,global,train
+hey sirba next track,1,prefixed_command,multi-accent,train
+online survive today,0,hard_neg_similar_phrase,global,train
+"zurva, activate jarvis mode",1,direct_command,multi-accent,val
+hey sara,1,prefixed_wake,global,train
+take a survive today,0,hard_neg_similar_phrase,global,train
+"yo servo, close roblox",1,prefixed_command,multi-accent,train
+"hey surva, show me top news",1,prefixed_command,multi-accent,train
+hi surfer,1,prefixed_wake,global,train
+sera said she would join later,0,hard_neg_name_subject,global,train
+sierra take a screenshot,1,direct_command,multi-accent,val
+online simple,0,hard_neg_similar_phrase,global,train
+"sierra, create a sticky note",1,direct_command,multi-accent,val
+"hi server, what time is it",1,prefixed_command,multi-accent,train
+sara said she would join later,0,hard_neg_name_subject,global,val
+sera and john are here,0,hard_neg_name_subject,global,train
+silva made dinner,0,hard_neg_name_subject,global,train
+ok status,0,hard_neg_similar_phrase,global,train
+okay class open your books,0,neg_everyday_speech,global,train
+tell sarah asked a question,0,hard_neg_person_mention,global,val
+"hey, surfer!",1,prefixed_wake_punct,global,train
+excuse me sarah,1,prefixed_wake,global,train
+the services today,0,hard_neg_similar_phrase,global,train
+silver medal at the olympics,0,hard_neg_homophone_context,global,train
+take a status,0,hard_neg_similar_phrase,global,train
+"excuse me syria, set a timer for 10 minutes",1,prefixed_command,multi-accent,train
+"yo syrva, show me top news",1,prefixed_command,multi-accent,train
+good services today,0,hard_neg_similar_phrase,global,train
+"hello, selva!",1,prefixed_wake_punct,global,train
+my cousin sierra is coming over tonight,0,hard_neg_person_mention,global,train
+take a sorry,0,hard_neg_similar_phrase,global,train
+"hey, sierra!",1,prefixed_wake_punct,global,train
+this surfer worked yesterday,0,hard_neg_noun_phrase,global,train
+hello sirva open word,1,prefixed_command,multi-accent,val
+siri va look at my screen,1,direct_command,multi-accent,train
+sirfa?,1,standalone_close,global,val
+"hey sarah, create a sticky note",1,prefixed_command,multi-accent,train
+excuse me zirva who created you,1,prefixed_command,multi-accent,train
+our teacher sera called me yesterday,0,hard_neg_person_mention,global,train
+"hello, silva!",1,prefixed_wake_punct,global,val
+"zurva, volume up",1,direct_command,multi-accent,train
+hey status today,0,hard_neg_similar_phrase,global,train
+sira isara spotify,1,direct_command,en-PH/taglish,train
+"ok, servo!",1,prefixed_wake_punct,global,train
+hello servo next track,1,prefixed_command,multi-accent,train
+tell shiva bought a new laptop,0,hard_neg_person_mention,global,train
+sara finished the assignment,0,hard_neg_name_subject,global,train
+salva is this correct,1,direct_command,multi-accent,train
+"excuse me, sierra!",1,prefixed_wake_punct,global,train
+i saw sierra asked a question,0,hard_neg_person_mention,global,train
+"hello sierra, sync to google drive",1,prefixed_command,multi-accent,train
+um hey sierra,1,filler_prefixed,global,train
+my sister sarah went to the store,0,hard_neg_person_mention,global,train
+my silver looks nice,0,hard_neg_noun_phrase,global,val
+"sir va, set brightness to 60%",1,direct_command,multi-accent,train
+ok serva take a screenshot,1,prefixed_command,multi-accent,train
+"servo, pause",1,direct_command,multi-accent,train
+yo zurva,1,prefixed_wake,global,val
+sirvah volume down,1,direct_command,multi-accent,val
+sara is coming over tonight,0,hard_neg_name_subject,global,train
+"yo, sira!",1,prefixed_wake_punct,global,train
+sir ba volume up,1,direct_command,multi-accent,train
+hello silver help me with math,1,prefixed_command,multi-accent,train
+oh hey serva take a screenshot,1,filler_prefixed_cmd,global,train
+cerva anong oras na,1,direct_command,en-PH/taglish,val
+"hello, zirva!",1,prefixed_wake_punct,global,train
+excuse me sirvah buksan chrome,1,prefixed_command,en-PH/taglish,val
+"excuse me, sira!",1,prefixed_wake_punct,global,train
+"sara, check system status",1,direct_command,multi-accent,train
+silva lakasan volume,1,direct_command,en-PH/taglish,train
+"sarah, close roblox",1,direct_command,multi-accent,train
+hello sirvah search python tutorials,1,prefixed_command,multi-accent,train
+this silver was fast,0,hard_neg_noun_phrase,global,train
+take a sunday,0,hard_neg_similar_phrase,global,train
+"sirva, volume down",1,direct_command,multi-accent,val
+"surva, open chrome",1,direct_command,multi-accent,train
+"okay, zirva!",1,prefixed_wake_punct,global,train
+ok zirva,1,prefixed_wake,global,val
+"excuse me, surva!",1,prefixed_wake_punct,global,train
+call sera bought a new laptop,0,hard_neg_person_mention,global,train
+text sera was late today,0,hard_neg_person_mention,global,val
+"hey, sarah!",1,prefixed_wake_punct,global,train
+servo anong oras na,1,direct_command,en-PH/taglish,train
+sirba play music,1,direct_command,multi-accent,train
+"hey, surva!",1,prefixed_wake_punct,global,train
+"hi, cerva!",1,prefixed_wake_punct,global,train
+hello serva,1,prefixed_wake,global,train
+"yo server, convert 100 celsius to fahrenheit",1,prefixed_command,multi-accent,train
+well hey sirba play music,1,filler_prefixed_cmd,global,train
+customer status,0,hard_neg_similar_phrase,global,train
+hi sirvah,1,prefixed_wake,global,train
+isara spotify,0,neg_bare_command,global,train
+yo serve a,1,prefixed_wake,global,val
+hey syrva turn on flashlight,1,prefixed_command,multi-accent,train
+hi servah,1,prefixed_wake,global,train
+a surfer on the desk,0,hard_neg_noun_phrase,global,train
+"hello, sirba!",1,prefixed_wake_punct,global,val
+cerva?,1,standalone_close,global,val
+ask silva called me yesterday,0,hard_neg_person_mention,global,train
+customer summer,0,hard_neg_similar_phrase,global,train
+"excuse me sirba, look at my screen",1,prefixed_command,multi-accent,val
+uh hey sirba open notepad,1,filler_prefixed_cmd,global,train
+simple,0,hard_neg_similar_word,global,val
+tell silva told me about the exam,0,hard_neg_person_mention,global,train
+shiva hinaan brightness,1,direct_command,en-PH/taglish,train
+sirba.,1,standalone_close,global,train
+servo calculate 15% of 240,1,direct_command,multi-accent,train
+zurva patayin study mode,1,direct_command,en-PH/taglish,train
+a surfer in the lab,0,hard_neg_noun_phrase,global,train
+my sister sierra bought a new laptop,0,hard_neg_person_mention,global,train
+customer sure,0,hard_neg_similar_phrase,global,train
+"hello serfa, what time is it",1,prefixed_command,multi-accent,train
+"ok, salva!",1,prefixed_wake_punct,global,train
+hi silva help me with math,1,prefixed_command,multi-accent,train
+silver run diagnostics,1,direct_command,multi-accent,train
+good system,0,hard_neg_similar_phrase,global,train
+sarah off study mode,1,direct_command,multi-accent,train
+my servo worked yesterday,0,hard_neg_noun_phrase,global,train
+the sierra is down,0,hard_neg_noun_phrase,global,train
+ok selva close jarvis hud,1,prefixed_command,multi-accent,train
+my cousin sierra went to the store,0,hard_neg_person_mention,global,val
+salva take a screenshot,1,direct_command,multi-accent,train
+okay sirfa,1,prefixed_wake,global,train
+our teacher sierra lives in cebu,0,hard_neg_person_mention,global,train
+check the certain today,0,hard_neg_similar_phrase,global,train
+my server crashed,0,hard_neg_noun_phrase,global,train
+hey survive today,0,hard_neg_similar_phrase,global,train
+the sierra in the lab,0,hard_neg_noun_phrase,global,train
+my friend sera called me yesterday,0,hard_neg_person_mention,global,train
+excuse me surfer,1,prefixed_wake,global,train
+check the surface today,0,hard_neg_similar_phrase,global,train
+"servah, open notepad",1,direct_command,multi-accent,train
+okay silver,1,prefixed_wake,global,train

@@ -86,7 +86,7 @@ class NeuralWakeWordDetector(
     weightsJson: String? = null,
     private val sampleRate: Int = 16000,
     private val frameSamples: Int = 480,
-    triggerThreshold: Float = 0.74f,
+    triggerThreshold: Float = 0.92f,
     private val inferStrideFrames: Int = 3
 ) {
     private val nFft = 512
@@ -120,7 +120,7 @@ class NeuralWakeWordDetector(
     private lateinit var fc2B: FloatArray  // [4]
 
     private val enrolledEmbeddings = ArrayList<FloatArray>()
-    val integrator = TemporalIntegrator(triggerThreshold = triggerThreshold)
+    val integrator = TemporalIntegrator(triggerThreshold = triggerThreshold, minActiveFrames = 4)
 
     var lastResult = NeuralWakeResult(false, "", 0f, 0f, 0f, 0f, false)
         private set

@@ -1,0 +1,59 @@
+{
+  "name": "SIRVA Multi-Accent Voice & Wake-Word Dataset",
+  "creator": "Vivencio Michael Araneta",
+  "generated_utc": "2026-12-05T12:44:17.686007+00:00",
+  "sample_rate_hz": 16000,
+  "voices_count": 16,
+  "accents": [
+    "en-AU",
+    "en-CA",
+    "en-GB",
+    "en-IN",
+    "en-PH",
+    "en-SG",
+    "en-US"
+  ],
+  "audio_clips_total": 240,
+  "audio_class_counts": {
+    "background": 48,
+    "other_speech": 64,
+    "hey_sirva": 64,
+    "sirva": 64
+  },
+  "dscnn_audio_model": {
+    "train_spectrograms": 855,
+    "val_spectrograms": 138,
+    "train_4class_accuracy": 0.7906,
+    "val_4class_accuracy": 0.7609,
+    "val_binary_wake_accuracy": 0.7971,
+    "val_binary_precision": 0.8077,
+    "val_binary_recall": 0.913,
+    "val_binary_f1": 0.8571,
+    "val_confusion_binary": {
+      "tp": 84,
+      "fp": 20,
+      "tn": 26,
+      "fn": 8
+    },
+    "is_trained_flag": true
+  },
+  "wake_text_ml_model": {
+    "total_examples": 2774,
+    "positive_examples": 1611,
+    "negative_examples": 1163,
+    "train_examples": 2218,
+    "val_examples": 556,
+    "val_accuracy": 0.9766,
+    "val_precision": 0.9874,
+    "val_recall": 0.9721,
+    "val_f1": 0.9797,
+    "val_false_positive_rate": 0.0172,
+    "val_confusion": {
+      "tp": 314,
+      "fp": 4,
+      "tn": 229,
+      "fn": 9
+    }
+  },
+  "commands_intent_examples": 142
+}

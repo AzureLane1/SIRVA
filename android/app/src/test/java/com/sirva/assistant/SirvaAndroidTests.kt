@@ -75,6 +75,19 @@ class SirvaAndroidTests {
         val (wake, trailing) = AccentNormalizer.isWakePhrase("hey toffee check battery health")
         assertTrue(wake)
         assertEquals("check battery health", trailing)
+
+        // Common ASR misrecognitions when calling SIRVA
+        val (wakeSarah, trailSarah) = AccentNormalizer.isWakePhrase("sarah")
+        assertTrue(wakeSarah)
+        assertEquals("", trailSarah)
+
+        val (wakeCmd, trailCmd) = AccentNormalizer.isWakePhrase("sara check weather")
+        assertTrue(wakeCmd)
+        assertEquals("check weather", trailCmd)
+
+        // Conversational hard negatives must NOT trigger
+        val (negWake, _) = AccentNormalizer.isWakePhrase("my friend sarah went to school")
+        assertFalse(negWake)
     }
 
     @Test

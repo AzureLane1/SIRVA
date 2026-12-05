@@ -1,0 +1,241 @@
+file,label,text,voice,accent,rate,pitch,split,duration_sec
+audio/hey_sirva/hey_sirva_000_en_ph.wav,hey_sirva,Hey Sirva,en-PH-RosaNeural,en-PH,-16%,-6Hz,val,1.000
+audio/hey_sirva/hey_sirva_001_en_ph.wav,hey_sirva,Hi Sirva,en-PH-RosaNeural,en-PH,-8%,+0Hz,train,1.000
+audio/hey_sirva/hey_sirva_002_en_ph.wav,hey_sirva,OK Sirva,en-PH-RosaNeural,en-PH,+0%,+6Hz,train,1.000
+audio/hey_sirva/hey_sirva_003_en_ph.wav,hey_sirva,Hello Sirva,en-PH-RosaNeural,en-PH,+8%,-3Hz,train,1.000
+audio/hey_sirva/hey_sirva_004_en_ph.wav,hey_sirva,Hi Sirva,en-PH-JamesNeural,en-PH,-16%,+6Hz,train,1.000
+audio/hey_sirva/hey_sirva_005_en_ph.wav,hey_sirva,OK Sirva,en-PH-JamesNeural,en-PH,-8%,-3Hz,val,1.000
+audio/hey_sirva/hey_sirva_006_en_ph.wav,hey_sirva,Hello Sirva,en-PH-JamesNeural,en-PH,+0%,+3Hz,train,1.000
+audio/hey_sirva/hey_sirva_007_en_ph.wav,hey_sirva,Hey Serva,en-PH-JamesNeural,en-PH,+8%,-6Hz,train,1.000
+audio/hey_sirva/hey_sirva_008_en_us.wav,hey_sirva,OK Sirva,en-US-AriaNeural,en-US,-16%,+3Hz,train,1.000
+audio/hey_sirva/hey_sirva_009_en_us.wav,hey_sirva,Hello Sirva,en-US-AriaNeural,en-US,-8%,-6Hz,train,1.000
+audio/hey_sirva/hey_sirva_010_en_us.wav,hey_sirva,Hey Serva,en-US-AriaNeural,en-US,+0%,+0Hz,val,1.000
+audio/hey_sirva/hey_sirva_011_en_us.wav,hey_sirva,Hey Sirvah,en-US-AriaNeural,en-US,+8%,+6Hz,train,1.000
+audio/hey_sirva/hey_sirva_012_en_us.wav,hey_sirva,Hello Sirva,en-US-GuyNeural,en-US,-16%,+0Hz,val,1.000
+audio/hey_sirva/hey_sirva_013_en_us.wav,hey_sirva,Hey Serva,en-US-GuyNeural,en-US,-8%,+6Hz,val,1.000
+audio/hey_sirva/hey_sirva_014_en_us.wav,hey_sirva,Hey Sirvah,en-US-GuyNeural,en-US,+0%,-3Hz,val,1.000
+audio/hey_sirva/hey_sirva_015_en_us.wav,hey_sirva,Hey Sirva,en-US-GuyNeural,en-US,+8%,+3Hz,val,1.000
+audio/hey_sirva/hey_sirva_016_en_us.wav,hey_sirva,Hey Serva,en-US-JennyNeural,en-US,-16%,-3Hz,train,1.000
+audio/hey_sirva/hey_sirva_017_en_us.wav,hey_sirva,Hey Sirvah,en-US-JennyNeural,en-US,-8%,+3Hz,train,1.000
+audio/hey_sirva/hey_sirva_018_en_us.wav,hey_sirva,Hey Sirva,en-US-JennyNeural,en-US,+0%,-6Hz,train,1.000
+audio/hey_sirva/hey_sirva_019_en_us.wav,hey_sirva,Hi Sirva,en-US-JennyNeural,en-US,+8%,+0Hz,train,1.000
+audio/hey_sirva/hey_sirva_020_en_us.wav,hey_sirva,Hey Sirvah,en-US-ChristopherNeural,en-US,-16%,-6Hz,val,1.000
+audio/hey_sirva/hey_sirva_021_en_us.wav,hey_sirva,Hey Sirva,en-US-ChristopherNeural,en-US,-8%,+0Hz,train,1.000
+audio/hey_sirva/hey_sirva_022_en_us.wav,hey_sirva,Hi Sirva,en-US-ChristopherNeural,en-US,+0%,+6Hz,train,1.000
+audio/hey_sirva/hey_sirva_023_en_us.wav,hey_sirva,OK Sirva,en-US-ChristopherNeural,en-US,+8%,-3Hz,train,1.000
+audio/hey_sirva/hey_sirva_024_en_us.wav,hey_sirva,Hey Sirva,en-US-AvaNeural,en-US,-16%,+6Hz,train,1.000
+audio/hey_sirva/hey_sirva_025_en_us.wav,hey_sirva,Hi Sirva,en-US-AvaNeural,en-US,-8%,-3Hz,val,1.000
+audio/hey_sirva/hey_sirva_026_en_us.wav,hey_sirva,OK Sirva,en-US-AvaNeural,en-US,+0%,+3Hz,train,1.000
+audio/hey_sirva/hey_sirva_027_en_us.wav,hey_sirva,Hello Sirva,en-US-AvaNeural,en-US,+8%,-6Hz,train,1.000
+audio/hey_sirva/hey_sirva_028_en_us.wav,hey_sirva,Hi Sirva,en-US-AndrewNeural,en-US,-16%,+3Hz,train,1.000
+audio/hey_sirva/hey_sirva_029_en_us.wav,hey_sirva,OK Sirva,en-US-AndrewNeural,en-US,-8%,-6Hz,train,1.000
+audio/hey_sirva/hey_sirva_030_en_us.wav,hey_sirva,Hello Sirva,en-US-AndrewNeural,en-US,+0%,+0Hz,val,1.000
+audio/hey_sirva/hey_sirva_031_en_us.wav,hey_sirva,Hey Serva,en-US-AndrewNeural,en-US,+8%,+6Hz,train,1.000
+audio/hey_sirva/hey_sirva_032_en_gb.wav,hey_sirva,OK Sirva,en-GB-SoniaNeural,en-GB,-16%,+0Hz,train,1.000
+audio/hey_sirva/hey_sirva_033_en_gb.wav,hey_sirva,Hello Sirva,en-GB-SoniaNeural,en-GB,-8%,+6Hz,train,1.000
+audio/hey_sirva/hey_sirva_034_en_gb.wav,hey_sirva,Hey Serva,en-GB-SoniaNeural,en-GB,+0%,-3Hz,train,1.000
+audio/hey_sirva/hey_sirva_035_en_gb.wav,hey_sirva,Hey Sirvah,en-GB-SoniaNeural,en-GB,+8%,+3Hz,val,1.000
+audio/hey_sirva/hey_sirva_036_en_gb.wav,hey_sirva,Hello Sirva,en-GB-RyanNeural,en-GB,-16%,-3Hz,val,1.000
+audio/hey_sirva/hey_sirva_037_en_gb.wav,hey_sirva,Hey Serva,en-GB-RyanNeural,en-GB,-8%,+3Hz,val,1.000
+audio/hey_sirva/hey_sirva_038_en_gb.wav,hey_sirva,Hey Sirvah,en-GB-RyanNeural,en-GB,+0%,-6Hz,val,1.000
+audio/hey_sirva/hey_sirva_039_en_gb.wav,hey_sirva,Hey Sirva,en-GB-RyanNeural,en-GB,+8%,+0Hz,val,1.000
+audio/hey_sirva/hey_sirva_040_en_au.wav,hey_sirva,Hey Serva,en-AU-NatashaNeural,en-AU,-16%,-6Hz,val,1.000
+audio/hey_sirva/hey_sirva_041_en_au.wav,hey_sirva,Hey Sirvah,en-AU-NatashaNeural,en-AU,-8%,+0Hz,train,1.000
+audio/hey_sirva/hey_sirva_042_en_au.wav,hey_sirva,Hey Sirva,en-AU-NatashaNeural,en-AU,+0%,+6Hz,train,1.000
+audio/hey_sirva/hey_sirva_043_en_au.wav,hey_sirva,Hi Sirva,en-AU-NatashaNeural,en-AU,+8%,-3Hz,train,1.000
+audio/hey_sirva/hey_sirva_044_en_au.wav,hey_sirva,Hey Sirvah,en-AU-WilliamNeural,en-AU,-16%,+6Hz,train,1.000
+audio/hey_sirva/hey_sirva_045_en_au.wav,hey_sirva,Hey Sirva,en-AU-WilliamNeural,en-AU,-8%,-3Hz,val,1.000
+audio/hey_sirva/hey_sirva_046_en_au.wav,hey_sirva,Hi Sirva,en-AU-WilliamNeural,en-AU,+0%,+3Hz,train,1.000
+audio/hey_sirva/hey_sirva_047_en_au.wav,hey_sirva,OK Sirva,en-AU-WilliamNeural,en-AU,+8%,-6Hz,train,1.000
+audio/hey_sirva/hey_sirva_048_en_in.wav,hey_sirva,Hey Sirva,en-IN-NeerjaNeural,en-IN,-16%,+3Hz,train,1.000
+audio/hey_sirva/hey_sirva_049_en_in.wav,hey_sirva,Hi Sirva,en-IN-NeerjaNeural,en-IN,-8%,-6Hz,train,1.000
+audio/hey_sirva/hey_sirva_050_en_in.wav,hey_sirva,OK Sirva,en-IN-NeerjaNeural,en-IN,+0%,+0Hz,val,1.000
+audio/hey_sirva/hey_sirva_051_en_in.wav,hey_sirva,Hello Sirva,en-IN-NeerjaNeural,en-IN,+8%,+6Hz,train,1.000
+audio/hey_sirva/hey_sirva_052_en_in.wav,hey_sirva,Hi Sirva,en-IN-PrabhatNeural,en-IN,-16%,+0Hz,val,1.000
+audio/hey_sirva/hey_sirva_053_en_in.wav,hey_sirva,OK Sirva,en-IN-PrabhatNeural,en-IN,-8%,+6Hz,val,1.000
+audio/hey_sirva/hey_sirva_054_en_in.wav,hey_sirva,Hello Sirva,en-IN-PrabhatNeural,en-IN,+0%,-3Hz,val,1.000
+audio/hey_sirva/hey_sirva_055_en_in.wav,hey_sirva,Hey Serva,en-IN-PrabhatNeural,en-IN,+8%,+3Hz,val,1.000
+audio/hey_sirva/hey_sirva_056_en_ca.wav,hey_sirva,OK Sirva,en-CA-ClaraNeural,en-CA,-16%,-3Hz,train,1.000
+audio/hey_sirva/hey_sirva_057_en_ca.wav,hey_sirva,Hello Sirva,en-CA-ClaraNeural,en-CA,-8%,+3Hz,train,1.000
+audio/hey_sirva/hey_sirva_058_en_ca.wav,hey_sirva,Hey Serva,en-CA-ClaraNeural,en-CA,+0%,-6Hz,train,1.000
+audio/hey_sirva/hey_sirva_059_en_ca.wav,hey_sirva,Hey Sirvah,en-CA-ClaraNeural,en-CA,+8%,+0Hz,train,1.000
+audio/hey_sirva/hey_sirva_060_en_sg.wav,hey_sirva,Hello Sirva,en-SG-LunaNeural,en-SG,-16%,-6Hz,val,1.000
+audio/hey_sirva/hey_sirva_061_en_sg.wav,hey_sirva,Hey Serva,en-SG-LunaNeural,en-SG,-8%,+0Hz,train,1.000
+audio/hey_sirva/hey_sirva_062_en_sg.wav,hey_sirva,Hey Sirvah,en-SG-LunaNeural,en-SG,+0%,+6Hz,train,1.000
+audio/hey_sirva/hey_sirva_063_en_sg.wav,hey_sirva,Hey Sirva,en-SG-LunaNeural,en-SG,+8%,-3Hz,train,1.000
+audio/sirva/sirva_000_en_ph.wav,sirva,Sirva,en-PH-RosaNeural,en-PH,-16%,-6Hz,val,1.000
+audio/sirva/sirva_001_en_ph.wav,sirva,Sirva!,en-PH-RosaNeural,en-PH,+0%,-3Hz,train,1.000
+audio/sirva/sirva_002_en_ph.wav,sirva,Sirva?,en-PH-RosaNeural,en-PH,+16%,+0Hz,train,1.000
+audio/sirva/sirva_003_en_ph.wav,sirva,Serva,en-PH-RosaNeural,en-PH,-8%,+3Hz,train,1.000
+audio/sirva/sirva_004_en_ph.wav,sirva,Sirva!,en-PH-JamesNeural,en-PH,+16%,-6Hz,train,1.000
+audio/sirva/sirva_005_en_ph.wav,sirva,Sirva?,en-PH-JamesNeural,en-PH,-8%,-3Hz,val,1.000
+audio/sirva/sirva_006_en_ph.wav,sirva,Serva,en-PH-JamesNeural,en-PH,+8%,+0Hz,train,1.000
+audio/sirva/sirva_007_en_ph.wav,sirva,Sirvah,en-PH-JamesNeural,en-PH,-16%,+3Hz,train,1.000
+audio/sirva/sirva_008_en_us.wav,sirva,Sirva?,en-US-AriaNeural,en-US,+8%,-6Hz,train,1.000
+audio/sirva/sirva_009_en_us.wav,sirva,Serva,en-US-AriaNeural,en-US,-16%,-3Hz,train,1.000
+audio/sirva/sirva_010_en_us.wav,sirva,Sirvah,en-US-AriaNeural,en-US,+0%,+0Hz,val,1.000
+audio/sirva/sirva_011_en_us.wav,sirva,Sir-va,en-US-AriaNeural,en-US,+16%,+3Hz,train,1.000
+audio/sirva/sirva_012_en_us.wav,sirva,Serva,en-US-GuyNeural,en-US,+0%,-6Hz,val,1.000
+audio/sirva/sirva_013_en_us.wav,sirva,Sirvah,en-US-GuyNeural,en-US,+16%,-3Hz,val,1.000
+audio/sirva/sirva_014_en_us.wav,sirva,Sir-va,en-US-GuyNeural,en-US,-8%,+0Hz,val,1.000
+audio/sirva/sirva_015_en_us.wav,sirva,Sirva,en-US-GuyNeural,en-US,+8%,+3Hz,val,1.000
+audio/sirva/sirva_016_en_us.wav,sirva,Sirvah,en-US-JennyNeural,en-US,-8%,-6Hz,train,1.000
+audio/sirva/sirva_017_en_us.wav,sirva,Sir-va,en-US-JennyNeural,en-US,+8%,-3Hz,train,1.000
+audio/sirva/sirva_018_en_us.wav,sirva,Sirva,en-US-JennyNeural,en-US,-16%,+0Hz,train,1.000
+audio/sirva/sirva_019_en_us.wav,sirva,Sirva!,en-US-JennyNeural,en-US,+0%,+3Hz,train,1.000
+audio/sirva/sirva_020_en_us.wav,sirva,Sir-va,en-US-ChristopherNeural,en-US,-16%,-6Hz,val,1.000
+audio/sirva/sirva_021_en_us.wav,sirva,Sirva,en-US-ChristopherNeural,en-US,+0%,-3Hz,train,1.000
+audio/sirva/sirva_022_en_us.wav,sirva,Sirva!,en-US-ChristopherNeural,en-US,+16%,+0Hz,train,1.000
+audio/sirva/sirva_023_en_us.wav,sirva,Sirva?,en-US-ChristopherNeural,en-US,-8%,+3Hz,train,1.000
+audio/sirva/sirva_024_en_us.wav,sirva,Sirva,en-US-AvaNeural,en-US,+16%,-6Hz,train,1.000
+audio/sirva/sirva_025_en_us.wav,sirva,Sirva!,en-US-AvaNeural,en-US,-8%,-3Hz,val,1.000
+audio/sirva/sirva_026_en_us.wav,sirva,Sirva?,en-US-AvaNeural,en-US,+8%,+0Hz,train,1.000
+audio/sirva/sirva_027_en_us.wav,sirva,Serva,en-US-AvaNeural,en-US,-16%,+3Hz,train,1.000
+audio/sirva/sirva_028_en_us.wav,sirva,Sirva!,en-US-AndrewNeural,en-US,+8%,-6Hz,train,1.000
+audio/sirva/sirva_029_en_us.wav,sirva,Sirva?,en-US-AndrewNeural,en-US,-16%,-3Hz,train,1.000
+audio/sirva/sirva_030_en_us.wav,sirva,Serva,en-US-AndrewNeural,en-US,+0%,+0Hz,val,1.000
+audio/sirva/sirva_031_en_us.wav,sirva,Sirvah,en-US-AndrewNeural,en-US,+16%,+3Hz,train,1.000
+audio/sirva/sirva_032_en_gb.wav,sirva,Sirva?,en-GB-SoniaNeural,en-GB,+0%,-6Hz,train,1.000
+audio/sirva/sirva_033_en_gb.wav,sirva,Serva,en-GB-SoniaNeural,en-GB,+16%,-3Hz,train,1.000
+audio/sirva/sirva_034_en_gb.wav,sirva,Sirvah,en-GB-SoniaNeural,en-GB,-8%,+0Hz,train,1.000
+audio/sirva/sirva_035_en_gb.wav,sirva,Sir-va,en-GB-SoniaNeural,en-GB,+8%,+3Hz,val,1.000
+audio/sirva/sirva_036_en_gb.wav,sirva,Serva,en-GB-RyanNeural,en-GB,-8%,-6Hz,val,1.000
+audio/sirva/sirva_037_en_gb.wav,sirva,Sirvah,en-GB-RyanNeural,en-GB,+8%,-3Hz,val,1.000
+audio/sirva/sirva_038_en_gb.wav,sirva,Sir-va,en-GB-RyanNeural,en-GB,-16%,+0Hz,val,1.000
+audio/sirva/sirva_039_en_gb.wav,sirva,Sirva,en-GB-RyanNeural,en-GB,+0%,+3Hz,val,1.000
+audio/sirva/sirva_040_en_au.wav,sirva,Sirvah,en-AU-NatashaNeural,en-AU,-16%,-6Hz,val,1.000
+audio/sirva/sirva_041_en_au.wav,sirva,Sir-va,en-AU-NatashaNeural,en-AU,+0%,-3Hz,train,1.000
+audio/sirva/sirva_042_en_au.wav,sirva,Sirva,en-AU-NatashaNeural,en-AU,+16%,+0Hz,train,1.000
+audio/sirva/sirva_043_en_au.wav,sirva,Sirva!,en-AU-NatashaNeural,en-AU,-8%,+3Hz,train,1.000
+audio/sirva/sirva_044_en_au.wav,sirva,Sir-va,en-AU-WilliamNeural,en-AU,+16%,-6Hz,train,1.000
+audio/sirva/sirva_045_en_au.wav,sirva,Sirva,en-AU-WilliamNeural,en-AU,-8%,-3Hz,val,1.000
+audio/sirva/sirva_046_en_au.wav,sirva,Sirva!,en-AU-WilliamNeural,en-AU,+8%,+0Hz,train,1.000
+audio/sirva/sirva_047_en_au.wav,sirva,Sirva?,en-AU-WilliamNeural,en-AU,-16%,+3Hz,train,1.000
+audio/sirva/sirva_048_en_in.wav,sirva,Sirva,en-IN-NeerjaNeural,en-IN,+8%,-6Hz,train,1.000
+audio/sirva/sirva_049_en_in.wav,sirva,Sirva!,en-IN-NeerjaNeural,en-IN,-16%,-3Hz,train,1.000
+audio/sirva/sirva_050_en_in.wav,sirva,Sirva?,en-IN-NeerjaNeural,en-IN,+0%,+0Hz,val,1.000
+audio/sirva/sirva_051_en_in.wav,sirva,Serva,en-IN-NeerjaNeural,en-IN,+16%,+3Hz,train,1.000
+audio/sirva/sirva_052_en_in.wav,sirva,Sirva!,en-IN-PrabhatNeural,en-IN,+0%,-6Hz,val,1.000
+audio/sirva/sirva_053_en_in.wav,sirva,Sirva?,en-IN-PrabhatNeural,en-IN,+16%,-3Hz,val,1.000
+audio/sirva/sirva_054_en_in.wav,sirva,Serva,en-IN-PrabhatNeural,en-IN,-8%,+0Hz,val,1.000
+audio/sirva/sirva_055_en_in.wav,sirva,Sirvah,en-IN-PrabhatNeural,en-IN,+8%,+3Hz,val,1.000
+audio/sirva/sirva_056_en_ca.wav,sirva,Sirva?,en-CA-ClaraNeural,en-CA,-8%,-6Hz,train,1.000
+audio/sirva/sirva_057_en_ca.wav,sirva,Serva,en-CA-ClaraNeural,en-CA,+8%,-3Hz,train,1.000
+audio/sirva/sirva_058_en_ca.wav,sirva,Sirvah,en-CA-ClaraNeural,en-CA,-16%,+0Hz,train,1.000
+audio/sirva/sirva_059_en_ca.wav,sirva,Sir-va,en-CA-ClaraNeural,en-CA,+0%,+3Hz,train,1.000
+audio/sirva/sirva_060_en_sg.wav,sirva,Serva,en-SG-LunaNeural,en-SG,-16%,-6Hz,val,1.000
+audio/sirva/sirva_061_en_sg.wav,sirva,Sirvah,en-SG-LunaNeural,en-SG,+0%,-3Hz,train,1.000
+audio/sirva/sirva_062_en_sg.wav,sirva,Sir-va,en-SG-LunaNeural,en-SG,+16%,+0Hz,train,1.000
+audio/sirva/sirva_063_en_sg.wav,sirva,Sirva,en-SG-LunaNeural,en-SG,-8%,+3Hz,train,1.000
+audio/other_speech/other_000_en_ph.wav,other_speech,Sarah,en-PH-RosaNeural,en-PH,-16%,+0Hz,val,1.000
+audio/other_speech/other_001_en_ph.wav,other_speech,Hey Sarah,en-PH-JamesNeural,en-PH,+16%,+6Hz,train,1.000
+audio/other_speech/other_002_en_us.wav,other_speech,Server,en-US-AriaNeural,en-US,-16%,-3Hz,train,1.000
+audio/other_speech/other_003_en_us.wav,other_speech,The server is down,en-US-GuyNeural,en-US,+16%,+6Hz,train,1.000
+audio/other_speech/other_004_en_us.wav,other_speech,Customer service,en-US-JennyNeural,en-US,+16%,+3Hz,train,1.000
+audio/other_speech/other_005_en_us.wav,other_speech,Take a survey,en-US-ChristopherNeural,en-US,+16%,+6Hz,val,1.000
+audio/other_speech/other_006_en_us.wav,other_speech,Silver medal,en-US-AvaNeural,en-US,+8%,+6Hz,train,1.000
+audio/other_speech/other_007_en_us.wav,other_speech,Sierra Nevada,en-US-AndrewNeural,en-US,+8%,-3Hz,train,1.000
+audio/other_speech/other_008_en_gb.wav,other_speech,Circle back,en-GB-SoniaNeural,en-GB,-16%,+6Hz,train,1.000
+audio/other_speech/other_009_en_gb.wav,other_speech,Surface area,en-GB-RyanNeural,en-GB,-16%,-6Hz,train,1.000
+audio/other_speech/other_010_en_au.wav,other_speech,Search the web,en-AU-NatashaNeural,en-AU,+0%,-6Hz,val,1.000
+audio/other_speech/other_011_en_au.wav,other_speech,Several people,en-AU-WilliamNeural,en-AU,+8%,-6Hz,train,1.000
+audio/other_speech/other_012_en_in.wav,other_speech,Certain things,en-IN-NeerjaNeural,en-IN,+8%,+0Hz,train,1.000
+audio/other_speech/other_013_en_in.wav,other_speech,Survival guide,en-IN-PrabhatNeural,en-IN,-8%,+3Hz,train,1.000
+audio/other_speech/other_014_en_ca.wav,other_speech,Surfer,en-CA-ClaraNeural,en-CA,+0%,+0Hz,train,1.000
+audio/other_speech/other_015_en_sg.wav,other_speech,Open Chrome,en-SG-LunaNeural,en-SG,+0%,+3Hz,val,1.000
+audio/other_speech/other_016_en_ph.wav,other_speech,Check battery,en-PH-RosaNeural,en-PH,+16%,-6Hz,train,1.000
+audio/other_speech/other_017_en_ph.wav,other_speech,Good morning,en-PH-JamesNeural,en-PH,+0%,-6Hz,train,1.000
+audio/other_speech/other_018_en_us.wav,other_speech,Good night,en-US-AriaNeural,en-US,+16%,+6Hz,train,1.000
+audio/other_speech/other_019_en_us.wav,other_speech,Thank you,en-US-GuyNeural,en-US,+0%,+0Hz,train,1.000
+audio/other_speech/other_020_en_us.wav,other_speech,What time is it,en-US-JennyNeural,en-US,+8%,-3Hz,val,1.000
+audio/other_speech/other_021_en_us.wav,other_speech,Weather today,en-US-ChristopherNeural,en-US,+16%,+0Hz,train,1.000
+audio/other_speech/other_022_en_us.wav,other_speech,Play music,en-US-AvaNeural,en-US,-16%,+0Hz,train,1.000
+audio/other_speech/other_023_en_us.wav,other_speech,Pause the video,en-US-AndrewNeural,en-US,+0%,+3Hz,train,1.000
+audio/other_speech/other_024_en_gb.wav,other_speech,Hello there,en-GB-SoniaNeural,en-GB,+8%,-6Hz,train,1.000
+audio/other_speech/other_025_en_gb.wav,other_speech,Hey everyone,en-GB-RyanNeural,en-GB,+8%,+6Hz,val,1.000
+audio/other_speech/other_026_en_au.wav,other_speech,How are you,en-AU-NatashaNeural,en-AU,+16%,+3Hz,train,1.000
+audio/other_speech/other_027_en_au.wav,other_speech,My friend Sarah,en-AU-WilliamNeural,en-AU,-16%,+3Hz,train,1.000
+audio/other_speech/other_028_en_in.wav,other_speech,Tell Sarah later,en-IN-NeerjaNeural,en-IN,+16%,+6Hz,train,1.000
+audio/other_speech/other_029_en_in.wav,other_speech,Turn off lights,en-IN-PrabhatNeural,en-IN,+8%,+3Hz,train,1.000
+audio/other_speech/other_030_en_ca.wav,other_speech,Set a timer,en-CA-ClaraNeural,en-CA,+16%,+0Hz,val,1.000
+audio/other_speech/other_031_en_sg.wav,other_speech,Show me news,en-SG-LunaNeural,en-SG,+8%,+6Hz,train,1.000
+audio/other_speech/other_032_en_ph.wav,other_speech,Close window,en-PH-RosaNeural,en-PH,+8%,+6Hz,train,1.000
+audio/other_speech/other_033_en_ph.wav,other_speech,Save the file,en-PH-JamesNeural,en-PH,+16%,-6Hz,train,1.000
+audio/other_speech/other_034_en_us.wav,other_speech,Read document,en-US-AriaNeural,en-US,+16%,-3Hz,train,1.000
+audio/other_speech/other_035_en_us.wav,other_speech,Volume up,en-US-GuyNeural,en-US,-8%,-6Hz,val,1.000
+audio/other_speech/other_036_en_us.wav,other_speech,Volume down,en-US-JennyNeural,en-US,+16%,-6Hz,train,1.000
+audio/other_speech/other_037_en_us.wav,other_speech,Brightness low,en-US-ChristopherNeural,en-US,+16%,+3Hz,train,1.000
+audio/other_speech/other_038_en_us.wav,other_speech,System status,en-US-AvaNeural,en-US,+8%,-3Hz,train,1.000
+audio/other_speech/other_039_en_us.wav,other_speech,Battery health,en-US-AndrewNeural,en-US,+8%,-3Hz,train,1.000
+audio/other_speech/other_040_en_gb.wav,other_speech,Okay thanks,en-GB-SoniaNeural,en-GB,-16%,+3Hz,val,1.000
+audio/other_speech/other_041_en_gb.wav,other_speech,Never mind,en-GB-RyanNeural,en-GB,+8%,+6Hz,train,1.000
+audio/other_speech/other_042_en_au.wav,other_speech,Stop listening,en-AU-NatashaNeural,en-AU,+0%,+6Hz,train,1.000
+audio/other_speech/other_043_en_au.wav,other_speech,Wait a second,en-AU-WilliamNeural,en-AU,+8%,+0Hz,train,1.000
+audio/other_speech/other_044_en_in.wav,other_speech,Right now,en-IN-NeerjaNeural,en-IN,+16%,+6Hz,train,1.000
+audio/other_speech/other_045_en_in.wav,other_speech,In the morning,en-IN-PrabhatNeural,en-IN,+8%,+3Hz,val,1.000
+audio/other_speech/other_046_en_ca.wav,other_speech,See you tomorrow,en-CA-ClaraNeural,en-CA,+8%,-3Hz,train,1.000
+audio/other_speech/other_047_en_sg.wav,other_speech,Nice work,en-SG-LunaNeural,en-SG,+0%,+0Hz,train,1.000
+audio/other_speech/other_048_en_ph.wav,other_speech,Sounds great,en-PH-RosaNeural,en-PH,-16%,-6Hz,train,1.000
+audio/other_speech/other_049_en_ph.wav,other_speech,Let me think,en-PH-JamesNeural,en-PH,-8%,+6Hz,train,1.000
+audio/other_speech/other_050_en_us.wav,other_speech,Check email,en-US-AriaNeural,en-US,+8%,+6Hz,val,1.000
+audio/other_speech/other_051_en_us.wav,other_speech,Restart computer,en-US-GuyNeural,en-US,+8%,+0Hz,train,1.000
+audio/other_speech/other_052_en_us.wav,other_speech,Shiva,en-US-JennyNeural,en-US,-8%,+0Hz,train,1.000
+audio/other_speech/other_053_en_us.wav,other_speech,Syria,en-US-ChristopherNeural,en-US,+8%,+3Hz,train,1.000
+audio/other_speech/other_054_en_us.wav,other_speech,Siri,en-US-AvaNeural,en-US,+16%,+3Hz,train,1.000
+audio/other_speech/other_055_en_us.wav,other_speech,Alexa,en-US-AndrewNeural,en-US,+8%,+6Hz,val,1.000
+audio/other_speech/other_056_en_gb.wav,other_speech,Hey Google,en-GB-SoniaNeural,en-GB,-16%,+0Hz,train,1.000
+audio/other_speech/other_057_en_gb.wav,other_speech,Computer,en-GB-RyanNeural,en-GB,+0%,+3Hz,train,1.000
+audio/other_speech/other_058_en_au.wav,other_speech,Jarvis,en-AU-NatashaNeural,en-AU,-16%,+3Hz,train,1.000
+audio/other_speech/other_059_en_au.wav,other_speech,Sorry about that,en-AU-WilliamNeural,en-AU,+16%,+0Hz,train,1.000
+audio/other_speech/other_060_en_in.wav,other_speech,Sure thing,en-IN-NeerjaNeural,en-IN,+8%,-3Hz,val,1.000
+audio/other_speech/other_061_en_in.wav,other_speech,Start over,en-IN-PrabhatNeural,en-IN,+8%,+3Hz,train,1.000
+audio/other_speech/other_062_en_ca.wav,other_speech,Database server,en-CA-ClaraNeural,en-CA,-16%,+0Hz,train,1.000
+audio/other_speech/other_063_en_sg.wav,other_speech,Silver ring,en-SG-LunaNeural,en-SG,+8%,+0Hz,train,1.000
+audio/background/bg_000_quiet_room.wav,background,quiet_room,synthetic_acoustic,ambient,0%,0Hz,val,1.000
+audio/background/bg_001_fan_hum_50hz.wav,background,fan_hum_50hz,synthetic_acoustic,ambient,0%,0Hz,train,1.000
+audio/background/bg_002_pink_hvac_noise.wav,background,pink_hvac_noise,synthetic_acoustic,ambient,0%,0Hz,train,1.000
+audio/background/bg_003_keyboard_clicks.wav,background,keyboard_clicks,synthetic_acoustic,ambient,0%,0Hz,train,1.000
+audio/background/bg_004_mic_hiss.wav,background,mic_hiss,synthetic_acoustic,ambient,0%,0Hz,train,1.000
+audio/background/bg_005_desk_thump.wav,background,desk_thump,synthetic_acoustic,ambient,0%,0Hz,val,1.000
+audio/background/bg_006_quiet_room.wav,background,quiet_room,synthetic_acoustic,ambient,0%,0Hz,train,1.000
+audio/background/bg_007_fan_hum_50hz.wav,background,fan_hum_50hz,synthetic_acoustic,ambient,0%,0Hz,train,1.000
+audio/background/bg_008_pink_hvac_noise.wav,background,pink_hvac_noise,synthetic_acoustic,ambient,0%,0Hz,train,1.000
+audio/background/bg_009_keyboard_clicks.wav,background,keyboard_clicks,synthetic_acoustic,ambient,0%,0Hz,train,1.000
+audio/background/bg_010_mic_hiss.wav,background,mic_hiss,synthetic_acoustic,ambient,0%,0Hz,val,1.000
+audio/background/bg_011_desk_thump.wav,background,desk_thump,synthetic_acoustic,ambient,0%,0Hz,train,1.000
+audio/background/bg_012_quiet_room.wav,background,quiet_room,synthetic_acoustic,ambient,0%,0Hz,train,1.000
+audio/background/bg_013_fan_hum_50hz.wav,background,fan_hum_50hz,synthetic_acoustic,ambient,0%,0Hz,train,1.000
+audio/background/bg_014_pink_hvac_noise.wav,background,pink_hvac_noise,synthetic_acoustic,ambient,0%,0Hz,train,1.000
+audio/background/bg_015_keyboard_clicks.wav,background,keyboard_clicks,synthetic_acoustic,ambient,0%,0Hz,val,1.000
+audio/background/bg_016_mic_hiss.wav,background,mic_hiss,synthetic_acoustic,ambient,0%,0Hz,train,1.000
+audio/background/bg_017_desk_thump.wav,background,desk_thump,synthetic_acoustic,ambient,0%,0Hz,train,1.000
+audio/background/bg_018_quiet_room.wav,background,quiet_room,synthetic_acoustic,ambient,0%,0Hz,train,1.000
+audio/background/bg_019_fan_hum_50hz.wav,background,fan_hum_50hz,synthetic_acoustic,ambient,0%,0Hz,train,1.000
+audio/background/bg_020_pink_hvac_noise.wav,background,pink_hvac_noise,synthetic_acoustic,ambient,0%,0Hz,val,1.000
+audio/background/bg_021_keyboard_clicks.wav,background,keyboard_clicks,synthetic_acoustic,ambient,0%,0Hz,train,1.000
+audio/background/bg_022_mic_hiss.wav,background,mic_hiss,synthetic_acoustic,ambient,0%,0Hz,train,1.000
+audio/background/bg_023_desk_thump.wav,background,desk_thump,synthetic_acoustic,ambient,0%,0Hz,train,1.000
+audio/background/bg_024_quiet_room.wav,background,quiet_room,synthetic_acoustic,ambient,0%,0Hz,train,1.000
+audio/background/bg_025_fan_hum_50hz.wav,background,fan_hum_50hz,synthetic_acoustic,ambient,0%,0Hz,val,1.000
+audio/background/bg_026_pink_hvac_noise.wav,background,pink_hvac_noise,synthetic_acoustic,ambient,0%,0Hz,train,1.000
+audio/background/bg_027_keyboard_clicks.wav,background,keyboard_clicks,synthetic_acoustic,ambient,0%,0Hz,train,1.000
+audio/background/bg_028_mic_hiss.wav,background,mic_hiss,synthetic_acoustic,ambient,0%,0Hz,train,1.000
+audio/background/bg_029_desk_thump.wav,background,desk_thump,synthetic_acoustic,ambient,0%,0Hz,train,1.000
+audio/background/bg_030_quiet_room.wav,background,quiet_room,synthetic_acoustic,ambient,0%,0Hz,val,1.000
+audio/background/bg_031_fan_hum_50hz.wav,background,fan_hum_50hz,synthetic_acoustic,ambient,0%,0Hz,train,1.000
+audio/background/bg_032_pink_hvac_noise.wav,background,pink_hvac_noise,synthetic_acoustic,ambient,0%,0Hz,train,1.000
+audio/background/bg_033_keyboard_clicks.wav,background,keyboard_clicks,synthetic_acoustic,ambient,0%,0Hz,train,1.000
+audio/background/bg_034_mic_hiss.wav,background,mic_hiss,synthetic_acoustic,ambient,0%,0Hz,train,1.000
+audio/background/bg_035_desk_thump.wav,background,desk_thump,synthetic_acoustic,ambient,0%,0Hz,val,1.000
+audio/background/bg_036_quiet_room.wav,background,quiet_room,synthetic_acoustic,ambient,0%,0Hz,train,1.000
+audio/background/bg_037_fan_hum_50hz.wav,background,fan_hum_50hz,synthetic_acoustic,ambient,0%,0Hz,train,1.000
+audio/background/bg_038_pink_hvac_noise.wav,background,pink_hvac_noise,synthetic_acoustic,ambient,0%,0Hz,train,1.000
+audio/background/bg_039_keyboard_clicks.wav,background,keyboard_clicks,synthetic_acoustic,ambient,0%,0Hz,train,1.000
+audio/background/bg_040_mic_hiss.wav,background,mic_hiss,synthetic_acoustic,ambient,0%,0Hz,val,1.000
+audio/background/bg_041_desk_thump.wav,background,desk_thump,synthetic_acoustic,ambient,0%,0Hz,train,1.000
+audio/background/bg_042_quiet_room.wav,background,quiet_room,synthetic_acoustic,ambient,0%,0Hz,train,1.000
+audio/background/bg_043_fan_hum_50hz.wav,background,fan_hum_50hz,synthetic_acoustic,ambient,0%,0Hz,train,1.000
+audio/background/bg_044_pink_hvac_noise.wav,background,pink_hvac_noise,synthetic_acoustic,ambient,0%,0Hz,train,1.000
+audio/background/bg_045_keyboard_clicks.wav,background,keyboard_clicks,synthetic_acoustic,ambient,0%,0Hz,val,1.000
+audio/background/bg_046_mic_hiss.wav,background,mic_hiss,synthetic_acoustic,ambient,0%,0Hz,train,1.000
+audio/background/bg_047_desk_thump.wav,background,desk_thump,synthetic_acoustic,ambient,0%,0Hz,train,1.000

@@ -1,0 +1,142 @@
+{"text": "check battery health", "intent": "check_battery_health", "source": "sirva_core"}
+{"text": "how healthy is my battery", "intent": "check_battery_health", "source": "sirva_core"}
+{"text": "run battery report", "intent": "check_battery_health", "source": "sirva_core"}
+{"text": "battery wear level", "intent": "check_battery_health", "source": "sirva_core"}
+{"text": "battery cycle count", "intent": "check_battery_health", "source": "sirva_core"}
+{"text": "battery capacity report", "intent": "check_battery_health", "source": "sirva_core"}
+{"text": "powercfg batteryreport", "intent": "check_battery_health", "source": "sirva_core"}
+{"text": "is my laptop battery degraded", "intent": "check_battery_health", "source": "sirva_core"}
+{"text": "check system status", "intent": "get_system_status", "source": "sirva_core"}
+{"text": "how is my laptop doing", "intent": "get_system_status", "source": "sirva_core"}
+{"text": "check cpu and ram", "intent": "get_system_status", "source": "sirva_core"}
+{"text": "how much disk space do i have", "intent": "get_system_status", "source": "sirva_core"}
+{"text": "pc performance stats", "intent": "get_system_status", "source": "sirva_core"}
+{"text": "check memory usage", "intent": "get_system_status", "source": "sirva_core"}
+{"text": "computer health check", "intent": "get_system_status", "source": "sirva_core"}
+{"text": "check my ip address", "intent": "get_network_info", "source": "sirva_core"}
+{"text": "what is my ip", "intent": "get_network_info", "source": "sirva_core"}
+{"text": "check wifi signal", "intent": "get_network_info", "source": "sirva_core"}
+{"text": "network info", "intent": "get_network_info", "source": "sirva_core"}
+{"text": "am i connected to wifi", "intent": "get_network_info", "source": "sirva_core"}
+{"text": "wifi status", "intent": "get_network_info", "source": "sirva_core"}
+{"text": "run ipconfig", "intent": "get_network_info", "source": "sirva_core"}
+{"text": "what is eating my ram", "intent": "list_top_processes", "source": "sirva_core"}
+{"text": "what apps are slowing down my laptop", "intent": "list_top_processes", "source": "sirva_core"}
+{"text": "show running processes", "intent": "list_top_processes", "source": "sirva_core"}
+{"text": "top memory processes", "intent": "list_top_processes", "source": "sirva_core"}
+{"text": "why is my laptop lagging", "intent": "list_top_processes", "source": "sirva_core"}
+{"text": "run tasklist", "intent": "list_top_processes", "source": "sirva_core"}
+{"text": "start study mode", "intent": "preset:study mode", "source": "sirva_core"}
+{"text": "i need to study now", "intent": "preset:study mode", "source": "sirva_core"}
+{"text": "activate study preset", "intent": "preset:study mode", "source": "sirva_core"}
+{"text": "turn on focus mode", "intent": "preset:focus mode", "source": "sirva_core"}
+{"text": "i need to focus", "intent": "preset:focus mode", "source": "sirva_core"}
+{"text": "activate deep work mode", "intent": "preset:focus mode", "source": "sirva_core"}
+{"text": "turn on night mode", "intent": "preset:night mode", "source": "sirva_core"}
+{"text": "my screen is too bright at night", "intent": "preset:night mode", "source": "sirva_core"}
+{"text": "eyes hurt dim screen", "intent": "preset:night mode", "source": "sirva_core"}
+{"text": "start presentation mode", "intent": "preset:presentation mode", "source": "sirva_core"}
+{"text": "ready to present my slides", "intent": "preset:presentation mode", "source": "sirva_core"}
+{"text": "turn on battery saver", "intent": "preset:battery saver", "source": "sirva_core"}
+{"text": "save my battery power", "intent": "preset:battery saver", "source": "sirva_core"}
+{"text": "run morning routine", "intent": "preset:morning routine", "source": "sirva_core"}
+{"text": "good morning setup", "intent": "preset:morning routine", "source": "sirva_core"}
+{"text": "off study mode", "intent": "preset_off:study mode", "source": "sirva_core"}
+{"text": "turn off study mode", "intent": "preset_off:study mode", "source": "sirva_core"}
+{"text": "stop study mode", "intent": "preset_off:study mode", "source": "sirva_core"}
+{"text": "exit study mode", "intent": "preset_off:study mode", "source": "sirva_core"}
+{"text": "disable study mode", "intent": "preset_off:study mode", "source": "sirva_core"}
+{"text": "study mode off", "intent": "preset_off:study mode", "source": "sirva_core"}
+{"text": "done studying", "intent": "preset_off:study mode", "source": "sirva_core"}
+{"text": "off focus mode", "intent": "preset_off:focus mode", "source": "sirva_core"}
+{"text": "turn off focus mode", "intent": "preset_off:focus mode", "source": "sirva_core"}
+{"text": "stop focus mode", "intent": "preset_off:focus mode", "source": "sirva_core"}
+{"text": "exit focus mode", "intent": "preset_off:focus mode", "source": "sirva_core"}
+{"text": "off night mode", "intent": "preset_off:night mode", "source": "sirva_core"}
+{"text": "turn off night mode", "intent": "preset_off:night mode", "source": "sirva_core"}
+{"text": "disable night mode", "intent": "preset_off:night mode", "source": "sirva_core"}
+{"text": "off presentation mode", "intent": "preset_off:presentation mode", "source": "sirva_core"}
+{"text": "turn off presentation mode", "intent": "preset_off:presentation mode", "source": "sirva_core"}
+{"text": "off battery saver", "intent": "preset_off:battery saver", "source": "sirva_core"}
+{"text": "turn off battery saver", "intent": "preset_off:battery saver", "source": "sirva_core"}
+{"text": "disable battery saver", "intent": "preset_off:battery saver", "source": "sirva_core"}
+{"text": "back to normal mode", "intent": "preset_off:", "source": "sirva_core"}
+{"text": "turn off mode", "intent": "preset_off:", "source": "sirva_core"}
+{"text": "screen is too bright", "intent": "dim_screen", "source": "sirva_core"}
+{"text": "make it darker", "intent": "dim_screen", "source": "sirva_core"}
+{"text": "my eyes hurt from the brightness", "intent": "dim_screen", "source": "sirva_core"}
+{"text": "screen is too dark", "intent": "brighten_screen", "source": "sirva_core"}
+{"text": "i cant see the screen clearly", "intent": "brighten_screen", "source": "sirva_core"}
+{"text": "make display brighter", "intent": "brighten_screen", "source": "sirva_core"}
+{"text": "lock my laptop", "intent": "lock_screen", "source": "sirva_core"}
+{"text": "lock the screen", "intent": "lock_screen", "source": "sirva_core"}
+{"text": "secure my pc", "intent": "lock_screen", "source": "sirva_core"}
+{"text": "put my laptop to sleep", "intent": "sleep_computer", "source": "sirva_core"}
+{"text": "suspend computer", "intent": "sleep_computer", "source": "sirva_core"}
+{"text": "hide all windows", "intent": "show_desktop", "source": "sirva_core"}
+{"text": "minimize everything", "intent": "show_desktop", "source": "sirva_core"}
+{"text": "go to desktop", "intent": "show_desktop", "source": "sirva_core"}
+{"text": "pause the song", "intent": "media_pause", "source": "sirva_core"}
+{"text": "stop playing music", "intent": "media_pause", "source": "sirva_core"}
+{"text": "resume my playlist", "intent": "media_play", "source": "sirva_core"}
+{"text": "skip to next track", "intent": "media_next", "source": "sirva_core"}
+{"text": "play previous song", "intent": "media_prev", "source": "sirva_core"}
+{"text": "show me latest headlines", "intent": "get_news", "source": "sirva_core"}
+{"text": "whats happening in the world", "intent": "get_news", "source": "sirva_core"}
+{"text": "whats the weather outside", "intent": "get_weather", "source": "sirva_core"}
+{"text": "is it going to rain", "intent": "get_weather", "source": "sirva_core"}
+{"text": "flip a coin for me", "intent": "coin_flip", "source": "sirva_core"}
+{"text": "roll a six sided dice", "intent": "roll_dice", "source": "sirva_core"}
+{"text": "tell me something funny", "intent": "tell_joke", "source": "sirva_core"}
+{"text": "what time is it right now", "intent": "get_time", "source": "sirva_core"}
+{"text": "how much battery is left", "intent": "get_battery", "source": "sirva_core"}
+{"text": "capture a screenshot", "intent": "save_screenshot", "source": "sirva_core"}
+{"text": "check my laptop battery condition", "intent": "check_battery_health", "source": "sirva_core"}
+{"text": "is my battery still good", "intent": "check_battery_health", "source": "sirva_core"}
+{"text": "kamusta battery health", "intent": "check_battery_health", "source": "sirva_core"}
+{"text": "tell me cpu ram and storage", "intent": "get_system_status", "source": "sirva_core"}
+{"text": "check pc resources", "intent": "get_system_status", "source": "sirva_core"}
+{"text": "how fast is my computer running", "intent": "get_system_status", "source": "sirva_core"}
+{"text": "what wifi am i on", "intent": "get_network_info", "source": "sirva_core"}
+{"text": "check internet ip details", "intent": "get_network_info", "source": "sirva_core"}
+{"text": "which program uses the most memory", "intent": "list_top_processes", "source": "sirva_core"}
+{"text": "show heaviest apps", "intent": "list_top_processes", "source": "sirva_core"}
+{"text": "lower display brightness a bit", "intent": "dim_screen", "source": "sirva_core"}
+{"text": "too glaring dim it please", "intent": "dim_screen", "source": "sirva_core"}
+{"text": "boost screen brightness", "intent": "brighten_screen", "source": "sirva_core"}
+{"text": "increase screen light", "intent": "brighten_screen", "source": "sirva_core"}
+{"text": "time to study activate preset", "intent": "preset:study mode", "source": "sirva_core"}
+{"text": "lets study now", "intent": "preset:study mode", "source": "sirva_core"}
+{"text": "finished studying turn it off", "intent": "preset_off:study mode", "source": "sirva_core"}
+{"text": "enter deep focus session", "intent": "preset:focus mode", "source": "sirva_core"}
+{"text": "done focusing exit focus", "intent": "preset_off:focus mode", "source": "sirva_core"}
+{"text": "its bedtime dim everything", "intent": "preset:night mode", "source": "sirva_core"}
+{"text": "morning brightness normal please", "intent": "preset_off:night mode", "source": "sirva_core"}
+{"text": "extend battery life now", "intent": "preset:battery saver", "source": "sirva_core"}
+{"text": "normal power mode please", "intent": "preset_off:battery saver", "source": "sirva_core"}
+{"text": "pause my music right now", "intent": "media_pause", "source": "sirva_core"}
+{"text": "continue playing song", "intent": "media_play", "source": "sirva_core"}
+{"text": "next tune please", "intent": "media_next", "source": "sirva_core"}
+{"text": "go back a song", "intent": "media_prev", "source": "sirva_core"}
+{"text": "give me todays top news stories", "intent": "get_news", "source": "sirva_core"}
+{"text": "how is the weather looking today", "intent": "get_weather", "source": "sirva_core"}
+{"text": "toss me a coin", "intent": "coin_flip", "source": "sirva_core"}
+{"text": "roll the dice", "intent": "roll_dice", "source": "sirva_core"}
+{"text": "cheer me up with a joke", "intent": "tell_joke", "source": "sirva_core"}
+{"text": "anong oras na", "intent": "get_time", "source": "sirva_core"}
+{"text": "screenshot my desktop", "intent": "save_screenshot", "source": "sirva_core"}
+{"text": "sirva activate 3d hud", "intent": "jarvis_hud_on", "source": "sirva_multiaccent"}
+{"text": "hey sirva open hud", "intent": "jarvis_hud_on", "source": "sirva_multiaccent"}
+{"text": "sirva close hud", "intent": "jarvis_hud_off", "source": "sirva_multiaccent"}
+{"text": "sirva run full diagnostics", "intent": "diagnostics", "source": "sirva_multiaccent"}
+{"text": "hey sirva check my computer health", "intent": "diagnostics", "source": "sirva_multiaccent"}
+{"text": "buksan ang chrome", "intent": "open_app", "source": "sirva_multiaccent"}
+{"text": "isara ang spotify", "intent": "close_app", "source": "sirva_multiaccent"}
+{"text": "anong oras na", "intent": "time", "source": "sirva_multiaccent"}
+{"text": "kamusta yung battery", "intent": "battery", "source": "sirva_multiaccent"}
+{"text": "lakasan ang volume", "intent": "volume_up", "source": "sirva_multiaccent"}
+{"text": "hinaan ang brightness", "intent": "brightness_down", "source": "sirva_multiaccent"}
+{"text": "patayin ang study mode", "intent": "mode_off", "source": "sirva_multiaccent"}
+{"text": "sarah check weather", "intent": "weather", "source": "sirva_multiaccent"}
+{"text": "hey serva show news", "intent": "news", "source": "sirva_multiaccent"}
+{"text": "silva set timer 5 minutes", "intent": "timer", "source": "sirva_multiaccent"}

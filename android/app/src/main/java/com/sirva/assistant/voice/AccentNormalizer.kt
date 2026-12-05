@@ -11,10 +11,22 @@ data class AccentResult(
 
 object AccentNormalizer {
     private val wakePatterns = listOf(
-        Regex("\\b(?:hey|hay|hi|ok|okay)\\s+(?:serva|silva|sirba|cerva|surva|sirvah|sir\\s+va)\\b", RegexOption.IGNORE_CASE) to "hey sirva",
-        Regex("\\b(?:serva|silva|sirba|cerva|surva|sirvah)\\b", RegexOption.IGNORE_CASE) to "sirva",
+        Regex("\\b(?:hey|hay|hi|ok|okay)\\s+(?:serva|silva|sirba|cerva|surva|sirvah|servah|zirva|zurva|selva|salva|sirfa|serfa|sir\\s+va|sir\\s+ba|siri\\s+va)\\b", RegexOption.IGNORE_CASE) to "hey sirva",
+        Regex("\\b(?:serva|silva|sirba|cerva|surva|sirvah|servah|zirva|zurva|selva|salva|sirfa|serfa|sir\\s+va|sir\\s+ba|siri\\s+va)\\b", RegexOption.IGNORE_CASE) to "sirva",
         Regex("\\b(?:hey|hay|hi|ok|okay)\\s+(?:taffy|toffee|toughie|teffy|taffi|tufi|tofi|tophi|daffy|duffy|puffy)\\b", RegexOption.IGNORE_CASE) to "hey sirva",
         Regex("\\b(?:taffy|toffee|toughie|teffy|taffi|tufi|tofi|tophi)\\b", RegexOption.IGNORE_CASE) to "sirva"
+    )
+
+    private val confusedWakeTokens = setOf(
+        "sarah", "sara", "sera", "sira", "sierra", "servo", "server", "silver",
+        "shiva", "surfer", "syria", "cira"
+    )
+    private val commandStarters = setOf(
+        "open", "close", "check", "run", "show", "tell", "what", "what's", "who",
+        "when", "where", "how", "set", "turn", "dim", "mute", "volume", "brightness",
+        "battery", "weather", "news", "time", "date", "system", "diagnostics", "play",
+        "pause", "search", "find", "scan", "sync", "help", "toggle", "activate", "off",
+        "buksan", "isara", "patayin", "anong", "kamusta", "lakasan", "hinaan"
     )
 
     private val commandPatterns = listOf(
@@ -71,11 +83,23 @@ object AccentNormalizer {
 
     fun isWakePhrase(text: String): Pair<Boolean, String> {
         val norm = normalize(text, includeWake = true).normalized
-        val m = Regex("^(?:hey|hi|hello|ok|okay)?\\s*(?:sirva|sirva)\\b[,\\s]*(.*)$", RegexOption.IGNORE_CASE).find(norm)
-        return if (m != null) {
-            Pair(true, m.groupValues[1].trim())
-        } else {
-            Pair(false, "")
+        val m = Regex("^(?:hey|hi|hello|ok|okay|yo)?\\s*(?:sirva)\\b[,\\s]*(.*)$", RegexOption.IGNORE_CASE).find(norm)
+        if (m != null) {
+            return Pair(true, m.groupValues[1].trim())
         }
+        // Context-aware check for common ASR misrecognitions when calling SIRVA (e.g. "sarah", "hey sara", "sierra open chrome")
+        val cm = Regex("^(hey|hi|hello|ok|okay|yo)?[,\\s]*([a-z]+)\\b[,\\s]*(.*)$", RegexOption.IGNORE_CASE).find(norm.trim())
+        if (cm != null) {
+            val hasPrefix = cm.groupValues[1].isNotBlank()
+            val tok = cm.groupValues[2].lowercase()
+            val rest = cm.groupValues[3].trim()
+            if (tok in confusedWakeTokens) {
+                val nextWord = rest.split(Regex("\\s+")).firstOrNull()?.lowercase()?.trim(',', '.', '!', '?').orEmpty()
+                if (rest.isEmpty() || hasPrefix || nextWord in commandStarters) {
+                    return Pair(true, rest)
+                }
+            }
+        }
+        return Pair(false, "")
     }
 }

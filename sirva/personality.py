@@ -7,7 +7,8 @@ import re
 from dataclasses import dataclass
 
 
-# Common ASR phonetic variants of "SIRVA" (primary) and legacy "Sirva".
+# Unambiguous ASR phonetic variants of "SIRVA" (context-sensitive confusions like
+# "sarah", "sara", "server", "silver", "sierra", "servo" are scored by SirvaWakeMLClassifier).
 SIRVA_WAKE_ALIASES: tuple[str, ...] = (
     "sirva",
     "serva",
@@ -16,23 +17,27 @@ SIRVA_WAKE_ALIASES: tuple[str, ...] = (
     "cerva",
     "surva",
     "sirvah",
+    "servah",
+    "zirva",
+    "zurva",
+    "syrva",
+    "selva",
+    "salva",
+    "sirfa",
+    "serfa",
     "sir va",
-    "server",
+    "sir ba",
     "siri va",
 )
 
 DEFAULT_WAKE_ALIASES: tuple[str, ...] = (
     "sirva",
-    "tuffi",
-    "tuffie",
-    "tuffee",
-    "taffy",
-    "toffee",
-    "toffy",
-    "toughy",
-    "toughie",
-    "tuff y",
-    "duffy",
+    "serva",
+    "silva",
+    "sirba",
+    "cerva",
+    "surva",
+    "sirvah",
 )
 
 WAKE_PREFIXES: tuple[str, ...] = (
@@ -72,18 +77,17 @@ class WakeMatch:
     triggered: bool
     matched_alias: str = ""
     trailing_command: str = ""
+    ml_confidence: float = 1.0
 
 
 class WakePhraseDetector:
-    """Detects 'SIRVA' (and natural variations like 'Hey SIRVA, ...') in text."""
+    """Detects 'SIRVA' via deterministic aliases + trained SirvaWakeMLClassifier."""
 
     def __init__(self, wake_word: str = "sirva", extra_aliases: list[str] | None = None) -> None:
         self.wake_word = wake_word.strip().lower() or "sirva"
         aliases: list[str] = [self.wake_word]
         if self.wake_word == "sirva":
             aliases.extend(SIRVA_WAKE_ALIASES)
-        elif self.wake_word == "sirva":
-            aliases.extend(DEFAULT_WAKE_ALIASES)
         if extra_aliases:
             aliases.extend(a.strip().lower() for a in extra_aliases if a.strip())
 
@@ -97,21 +101,39 @@ class WakePhraseDetector:
         )
 
     def match(self, transcript: str) -> WakeMatch:
-        """Check whether *transcript* invokes Sirva and extract any chained command."""
+        """Check whether *transcript* invokes SIRVA and extract any chained command."""
         if not transcript or not transcript.strip():
             return WakeMatch(triggered=False)
 
         cleaned = transcript.strip()
         m = self._pattern.search(cleaned)
-        if not m:
-            return WakeMatch(triggered=False)
+        if m:
+            rest = m.group("rest").strip(" \t\r\n,.:;!?-")
+            return WakeMatch(
+                triggered=True,
+                matched_alias=m.group("alias").lower(),
+                trailing_command=rest,
+                ml_confidence=1.0,
+            )
 
-        rest = m.group("rest").strip(" \t\r\n,.:;!?-")
-        return WakeMatch(
-            triggered=True,
-            matched_alias=m.group("alias").lower(),
-            trailing_command=rest,
-        )
+        # Stage 2: Context-aware ML classifier for ASR confusions ("sarah", "sara", "sierra",
+        # "servo", "silver", "server", etc.) while rejecting conversational sentences!
+        if self.wake_word == "sirva":
+            try:
+                from sirva.voice.wake_ml import get_wake_ml_classifier
+
+                pred = get_wake_ml_classifier().predict(cleaned)
+                if pred.is_wake:
+                    return WakeMatch(
+                        triggered=True,
+                        matched_alias=pred.candidate or "sirva",
+                        trailing_command=pred.trailing_command,
+                        ml_confidence=pred.probability,
+                    )
+            except Exception:
+                pass
+
+        return WakeMatch(triggered=False)
 
 
 class Personality:
