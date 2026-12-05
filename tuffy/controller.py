@@ -18,6 +18,7 @@ from tuffy.tools.com_utils import windows_com_context
 from tuffy.tools.sticky_notes_store import StickyNoteStore
 from tuffy.tools.timers import TimerManager
 from tuffy.ui.edge_glow import SiriEdgeGlowOverlay
+from tuffy.ui.jarvis_hud import JarvisHudWindow
 from tuffy.ui.memory_dialog import MemoryDialog
 from tuffy.ui.overlay import TuffyOverlay
 from tuffy.ui.settings_dialog import SettingsDialog
@@ -71,6 +72,7 @@ class TuffyController(QObject):
     sig_summon_voice = pyqtSignal(str)  # optional chained command
     sig_timer_done = pyqtSignal(str)  # timer label
     sig_capture_visibility = pyqtSignal(bool, object)  # visible, threading.Event
+    sig_jarvis_hud = pyqtSignal(bool)  # True = open JARVIS HUD, False = close
 
     def __init__(
         self,
@@ -107,6 +109,7 @@ class TuffyController(QObject):
 
         self.edge_glow = SiriEdgeGlowOverlay()
         self.overlay = TuffyOverlay(auto_hide_seconds=self.config.auto_hide_seconds)
+        self.jarvis_hud = JarvisHudWindow()
         self.tray = TuffyTray(
             wake_enabled=self.config.wake_word_enabled,
             startup_enabled=self.config.run_on_startup,
@@ -141,6 +144,7 @@ class TuffyController(QObject):
         self._active_cancel: threading.Event | None = None
         self._hotkey_listener: Any = None
         self._overlay_was_visible_before_capture = False
+        self._jarvis_hud_was_visible_before_capture = False
 
         self._connect_signals()
 
@@ -149,6 +153,7 @@ class TuffyController(QObject):
         self.sig_hide_overlay.connect(self._hide_all_siri_ui)
         self.sig_state.connect(self._apply_state)
         self.sig_audio_level.connect(self.overlay.set_audio_level)
+        self.sig_audio_level.connect(self.jarvis_hud.set_audio_level)
         self.sig_user_msg.connect(self._apply_user_msg)
         self.sig_stream_text.connect(self._apply_stream_text)
         self.sig_tuffy_msg.connect(self._apply_tuffy_msg)
@@ -158,18 +163,26 @@ class TuffyController(QObject):
         self.sig_summon_voice.connect(self._handle_summon_on_main)
         self.sig_timer_done.connect(self._announce_timer_done)
         self.sig_capture_visibility.connect(self._handle_capture_visibility)
+        self.sig_jarvis_hud.connect(self._apply_jarvis_hud)
 
         # Overlay user actions
         self.overlay.mic_clicked.connect(lambda: self.summon_interactive(speak_greeting=False))
         self.overlay.vision_clicked.connect(self.trigger_screen_review)
+        self.overlay.hud_clicked.connect(self.toggle_jarvis_hud)
         self.overlay.memory_clicked.connect(self.open_memory_dialog)
         self.overlay.new_chat_clicked.connect(self.start_new_conversation)
         self.overlay.text_submitted.connect(self.handle_text_command)
         self.overlay.settings_clicked.connect(self.open_settings)
         self.overlay.dismissed.connect(self._on_overlay_dismissed)
 
+        # JARVIS Holographic HUD actions
+        self.jarvis_hud.mic_clicked.connect(lambda: self.summon_interactive(speak_greeting=False))
+        self.jarvis_hud.vision_clicked.connect(self.trigger_screen_review)
+        self.jarvis_hud.command_submitted.connect(self.handle_text_command)
+
         # System tray actions
         self.tray.summon_requested.connect(lambda: self.summon_interactive(speak_greeting=True))
+        self.tray.hud_requested.connect(self.toggle_jarvis_hud)
         self.tray.vision_requested.connect(self.trigger_screen_review)
         self.tray.new_chat_requested.connect(self.start_new_conversation)
         self.tray.memory_requested.connect(self.open_memory_dialog)
@@ -201,6 +214,18 @@ class TuffyController(QObject):
             return turn_id == self._turn_id
 
     # --- GUI Signal Handlers (guarded by turn_id to prevent stale race glitches) ---
+    def toggle_jarvis_hud(self) -> None:
+        if self.jarvis_hud.isVisible():
+            self.jarvis_hud.hide_hud()
+        else:
+            self.jarvis_hud.show_hud()
+
+    def _apply_jarvis_hud(self, enabled: bool) -> None:
+        if enabled:
+            self.jarvis_hud.show_hud()
+        else:
+            self.jarvis_hud.hide_hud()
+
     def _emit_audio_level(self, level: float) -> None:
         self.sig_audio_level.emit(level)
 
@@ -208,17 +233,20 @@ class TuffyController(QObject):
         if turn_id != 0 and not self._is_current_turn(turn_id):
             return
         self.overlay.set_state(state, status_text)
+        self.jarvis_hud.set_state(state, status_text)
         self.edge_glow.set_active_state(state, enabled=self.config.edge_glow_enabled)
 
     def _apply_user_msg(self, turn_id: int, text: str) -> None:
         if not self._is_current_turn(turn_id):
             return
         self.overlay.append_user_message(text)
+        self.jarvis_hud.set_feed_text(f"You: “{text}”")
 
     def _apply_stream_text(self, turn_id: int, text: str) -> None:
         if not self._is_current_turn(turn_id):
             return
         self.overlay.update_streaming_assistant_message(text)
+        self.jarvis_hud.set_feed_text(text)
 
     def _apply_tuffy_msg(self, turn_id: int, text: str, badges: list[str]) -> None:
         if turn_id != 0 and not self._is_current_turn(turn_id):
@@ -226,6 +254,7 @@ class TuffyController(QObject):
         if badges:
             self.overlay.set_badges(badges)
         self.overlay.append_assistant_message(text)
+        self.jarvis_hud.set_feed_text(text)
 
     def _apply_rich_card(self, turn_id: int, card: object) -> None:
         if turn_id != 0 and not self._is_current_turn(turn_id):
@@ -256,14 +285,20 @@ class TuffyController(QObject):
         try:
             if not visible:
                 self._overlay_was_visible_before_capture = self.overlay.isVisible()
+                self._jarvis_hud_was_visible_before_capture = self.jarvis_hud.isVisible()
                 self.edge_glow.force_hide()
                 if self._overlay_was_visible_before_capture:
                     self.overlay.hide()
+                if self._jarvis_hud_was_visible_before_capture:
+                    self.jarvis_hud.hide()
                 self.app.processEvents()
             else:
                 if self._overlay_was_visible_before_capture:
                     self.overlay.show()
                     self.overlay.raise_()
+                if self._jarvis_hud_was_visible_before_capture:
+                    self.jarvis_hud.show()
+                    self.jarvis_hud.raise_()
                 self.edge_glow.set_active_state(self.overlay.waveform.state, enabled=self.config.edge_glow_enabled)
                 self.app.processEvents()
         finally:
@@ -360,6 +395,7 @@ class TuffyController(QObject):
         self.voice_listener.stop()
         self._stop_hotkey_listener()
         self.edge_glow.force_hide()
+        self.jarvis_hud.hide_hud()
         if self.cloud_sync.enabled and self.cloud_sync.target_dir() is not None:
             try:
                 self.cloud_sync.sync_now()
@@ -528,6 +564,8 @@ class TuffyController(QObject):
                 before_capture=self._before_screen_capture,
                 after_capture=self._after_screen_capture,
                 before_type=self._before_typing_into_app,
+                on_jarvis_hud=lambda en: self.sig_jarvis_hud.emit(bool(en)),
+                jarvis_mode=self.jarvis_hud.isVisible(),
                 on_status=_on_status,
                 on_stream_text=_on_stream_text,
                 on_stream_sentence=_on_stream_sentence,

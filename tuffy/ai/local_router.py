@@ -240,6 +240,18 @@ class LocalIntentRouter:
                 badges=["📴 Offline Mode"],
             )
 
+        # 1a-ii. J.A.R.V.I.S. Holographic HUD Mode & Full Diagnostics (<20ms!)
+        if re.search(r"\b(jarvis|stark\s+hud|arc\s+reactor|holographic\s+hud|open\s+hud|show\s+hud|close\s+hud|hide\s+hud|hud\s+mode)\b", cleaned):
+            from tuffy.memory.presets import is_mode_deactivation_phrase
+
+            enable_hud = not is_mode_deactivation_phrase(cleaned) and not re.search(r"\b(hide)\b", cleaned)
+            res, log = self._run("toggle_jarvis_hud", enabled=enable_hud)
+            return self._ok(res, log)
+
+        if re.search(r"\b(run\s+(?:full\s+)?diagnostics?|system\s+diagnostics?|full\s+diagnostic|jarvis\s+scan)\b", cleaned):
+            res, log = self._run("run_jarvis_diagnostics")
+            return self._ok(res, log)
+
         # 1b. Windows Auto-Startup toggle
         if re.search(r"\b(auto[\s-]?start|start\s+with\s+windows|run\s+on\s+startup|start\s+on\s+boot)\b", cleaned):
             disable = bool(re.search(r"\b(disable|turn\s+off|stop|don'?t|do\s+not|remove)\b", cleaned))

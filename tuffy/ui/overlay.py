@@ -43,6 +43,7 @@ class TuffyOverlay(QWidget):
 
     mic_clicked = pyqtSignal()
     vision_clicked = pyqtSignal()
+    hud_clicked = pyqtSignal()
     memory_clicked = pyqtSignal()
     new_chat_clicked = pyqtSignal()
     text_submitted = pyqtSignal(str)
@@ -233,6 +234,12 @@ class TuffyOverlay(QWidget):
         self._vision_btn.setStyleSheet(btn_style)
         self._vision_btn.clicked.connect(self.vision_clicked.emit)
         footer.addWidget(self._vision_btn)
+
+        self._hud_btn = QPushButton("HUD")
+        self._hud_btn.setToolTip("Open / Close JARVIS Holographic HUD")
+        self._hud_btn.setStyleSheet(btn_style)
+        self._hud_btn.clicked.connect(self.hud_clicked.emit)
+        footer.addWidget(self._hud_btn)
 
         self._type_btn = QPushButton("Type")
         self._type_btn.setToolTip("Type to Tuffy")

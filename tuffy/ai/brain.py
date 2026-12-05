@@ -362,6 +362,8 @@ class TuffyBrain:
         before_capture: Callable[[], None] | None = None,
         after_capture: Callable[[], None] | None = None,
         before_type: Callable[[], None] | None = None,
+        on_jarvis_hud: Callable[[bool], None] | None = None,
+        jarvis_mode: bool = False,
         on_status: Callable[[str], None] | None = None,
         on_stream_text: Callable[[str], None] | None = None,
         on_stream_sentence: Callable[[str], None] | None = None,
@@ -391,6 +393,7 @@ class TuffyBrain:
             before_capture=before_capture,
             after_capture=after_capture,
             before_type=before_type,
+            on_jarvis_hud=on_jarvis_hud,
         )
         toolset = TuffyToolset(ctx)
         tool_map = toolset.by_name()
@@ -467,6 +470,10 @@ class TuffyBrain:
                 voice_context_parts.append(f"Detected Voice Tone: {tone_name} ({tone_hint})")
         if accent_hint:
             voice_context_parts.append(f"Detected Dialect/Accent: {accent_hint} (understand natural phrasing seamlessly)")
+        if jarvis_mode:
+            voice_context_parts.append(
+                "J.A.R.V.I.S. HUD Mode: ACTIVE — speak with sleek, calm, razor-sharp Iron Man J.A.R.V.I.S.-style poise and efficiency (concise, witty when appropriate, always helpful)."
+            )
         vc_block = "[LIVE CONTEXT & VOICE PROSODY]\n" + "\n".join(voice_context_parts)
         adaptive_block = f"{adaptive_block}\n\n{vc_block}" if adaptive_block else vc_block
 

@@ -33,6 +33,7 @@ class ToolExecutionContext:
     before_capture: Callable[[], None] | None = None
     after_capture: Callable[[], None] | None = None
     before_type: Callable[[], None] | None = None
+    on_jarvis_hud: Callable[[bool], None] | None = None
     badges: list[str] = field(default_factory=list)
     executed_tools: list[dict[str, Any]] = field(default_factory=list)
     captured_screen: ScreenCapture | None = None
@@ -1035,6 +1036,54 @@ class TuffyToolset:
         self.ctx.record_badge(res)
         return res
 
+    def toggle_jarvis_hud(self, enabled: bool = True) -> dict[str, Any]:
+        """Open or close Tuffy's holographic J.A.R.V.I.S. OS Arc-Reactor HUD desktop interface.
+
+        Args:
+            enabled: True to activate JARVIS Mode & open the holographic HUD, False to close it.
+        """
+        if self.ctx.on_jarvis_hud is not None:
+            try:
+                self.ctx.on_jarvis_hud(bool(enabled))
+            except Exception:
+                pass
+        if enabled:
+            res = {
+                "ok": True,
+                "jarvis_hud": True,
+                "badge": "⚡ JARVIS HUD Online",
+                "message": "JARVIS HUD online. All systems are nominal — at your service!",
+            }
+        else:
+            res = {
+                "ok": True,
+                "jarvis_hud": False,
+                "badge": "✅ JARVIS HUD Closed",
+                "message": "Disengaging JARVIS HUD and returning to compact overlay.",
+            }
+        self.ctx.record_badge(res)
+        return res
+
+    def run_jarvis_diagnostics(self) -> dict[str, Any]:
+        """Launch the JARVIS HUD and run a live full-system diagnostic readout (CPU, RAM, Storage, Battery, Online status)."""
+        if self.ctx.on_jarvis_hud is not None:
+            try:
+                self.ctx.on_jarvis_hud(True)
+            except Exception:
+                pass
+        status = system_info.get_system_status()
+        self.ctx.record_card(status)
+        msg = status.get("message") or "All core systems are nominal."
+        res = {
+            "ok": True,
+            "jarvis_hud": True,
+            "badge": "⚡ Diagnostics Complete",
+            "message": f"Full diagnostic complete — all systems nominal. {msg}",
+            "rich_card": status.get("rich_card"),
+        }
+        self.ctx.record_badge(res)
+        return res
+
     def all_tools(self) -> list[Callable[..., dict[str, Any]]]:
         """Return the full list of bound tool callables for Gemini."""
         return [
@@ -1045,6 +1094,8 @@ class TuffyToolset:
             self.mute_system_audio,
             self.open_application,
             self.close_application,
+            self.toggle_jarvis_hud,
+            self.run_jarvis_diagnostics,
             self.list_installed_applications,
             self.check_app_updates,
             self.update_application,

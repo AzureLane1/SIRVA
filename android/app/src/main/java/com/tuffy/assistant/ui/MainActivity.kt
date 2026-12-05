@@ -66,9 +66,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private lateinit var chatScroll: ScrollView
     private lateinit var chatColumn: LinearLayout
     private lateinit var cardSlot: LinearLayout
+    private lateinit var jarvisCore: JarvisCoreView
     private lateinit var soundWave: SoundWaveView
     private lateinit var statusLabel: TextView
     private lateinit var inputBox: EditText
+    private var jarvisModeActive: Boolean = false
 
     private val driveFolderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
@@ -91,6 +93,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     val lvl = intent.getFloatExtra(TuffyVoiceService.EXTRA_LEVEL, 0f)
                     if (soundWave.waveState == WaveState.IDLE) {
                         soundWave.audioLevel = lvl
+                        jarvisCore.audioLevel = lvl
                     }
                 }
                 TuffyVoiceService.ACTION_WAKE_TRIGGERED -> {
@@ -179,10 +182,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             setTypeface(null, Typeface.BOLD)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
+        val hudBtn = makeSmallButton("⚡ HUD") { toggleJarvisHud() }
         val memBtn = makeSmallButton("Memory") { openMemoryDialog() }
         val newBtn = makeSmallButton("New") { resetConversation() }
         val setBtn = makeSmallButton("⚙") { openSettingsDialog() }
         header.addView(title)
+        header.addView(hudBtn)
         header.addView(memBtn)
         header.addView(newBtn)
         header.addView(setBtn)
@@ -253,6 +258,18 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             addView(chipsRow)
         }
         root.addView(chipsScroll)
+
+        // Holographic J.A.R.V.I.S. Arc-Reactor Core (shown when ⚡ HUD is active — tap core to speak!)
+        jarvisCore = JarvisCoreView(this).apply {
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(dp(180), dp(180)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                topMargin = dp(4)
+                bottomMargin = dp(4)
+            }
+            setOnClickListener { startVoiceCapture() }
+        }
+        root.addView(jarvisCore)
 
         // 60 FPS Neon Animated Sound Wave
         soundWave = SoundWaveView(this).apply {
@@ -398,15 +415,32 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun setWaveState(state: WaveState) {
+        soundWave.waveState = state
+        jarvisCore.waveState = state
+    }
+
     private fun speakText(text: String) {
         if (!config.ttsEnabled || text.isBlank()) return
-        soundWave.waveState = WaveState.SPEAKING
+        setWaveState(WaveState.SPEAKING)
         tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "tuffy_utt")
         statusLabel.postDelayed({
             if (soundWave.waveState == WaveState.SPEAKING) {
-                soundWave.waveState = WaveState.IDLE
+                setWaveState(WaveState.IDLE)
             }
         }, (text.length * 48L).coerceIn(1200L, 6500L))
+    }
+
+    private fun toggleJarvisHud(forceState: Boolean? = null) {
+        jarvisModeActive = forceState ?: !jarvisModeActive
+        jarvisCore.visibility = if (jarvisModeActive) View.VISIBLE else View.GONE
+        soundWave.visibility = if (jarvisModeActive) View.GONE else View.VISIBLE
+        if (jarvisModeActive) {
+            setBadges(listOf("⚡ JARVIS HUD Online"))
+            statusLabel.text = "J.A.R.V.I.S. OS ONLINE — TAP ARC-REACTOR TO SPEAK"
+        } else {
+            statusLabel.text = "Ready • Say \"Hey Tuffy\" anytime"
+        }
     }
 
     private fun submitCommand(rawText: String) {
@@ -414,7 +448,14 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         if (text.isEmpty()) return
         tts?.stop()
         appendMessage("You", text, isUser = true)
-        soundWave.waveState = WaveState.THINKING
+        if (Regex("\\b(jarvis|stark\\s+hud|arc\\s+reactor|hud\\s+mode)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)) {
+            val enable = !AdaptiveMemory.isModeDeactivation(text)
+            toggleJarvisHud(enable)
+            val msg = if (enable) "JARVIS HUD online. All systems nominal — at your service!" else "Disengaging JARVIS HUD."
+            applyReply(msg, listOf(if (enable) "⚡ JARVIS HUD Online" else "✅ HUD Closed"), null)
+            return
+        }
+        setWaveState(WaveState.THINKING)
         statusLabel.text = "Thinking..."
 
         scope.launch {
@@ -459,7 +500,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                                 val mode = if (!spokeStreaming) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
                                 spokeStreaming = true
                                 runOnUiThread {
-                                    soundWave.waveState = WaveState.SPEAKING
+                                    setWaveState(WaveState.SPEAKING)
                                     statusLabel.text = "Speaking..."
                                     tts?.speak(sentence, mode, null, "tuffy_s_${System.nanoTime()}")
                                 }
@@ -480,13 +521,13 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             } else {
                 appendMessage("Tuffy", aiOutcome.first, isUser = false)
             }
-            statusLabel.text = "Ready • Say \"Hey Tuffy\" anytime"
+            statusLabel.text = if (jarvisModeActive) "J.A.R.V.I.S. OS ONLINE — TAP ARC-REACTOR TO SPEAK" else "Ready • Say \"Hey Tuffy\" anytime"
             if (!spokeStreaming) {
-                soundWave.waveState = WaveState.IDLE
+                setWaveState(WaveState.IDLE)
                 speakText(aiOutcome.first)
             } else {
                 statusLabel.postDelayed({
-                    if (soundWave.waveState == WaveState.SPEAKING) soundWave.waveState = WaveState.IDLE
+                    if (soundWave.waveState == WaveState.SPEAKING) setWaveState(WaveState.IDLE)
                 }, 2500L)
             }
         }
@@ -496,8 +537,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         if (badges.isNotEmpty()) setBadges(badges)
         showRichCard(card)
         appendMessage("Tuffy", text, isUser = false)
-        statusLabel.text = "Ready • Say \"Hey Tuffy\" anytime"
-        soundWave.waveState = WaveState.IDLE
+        statusLabel.text = if (jarvisModeActive) "J.A.R.V.I.S. OS ONLINE — TAP ARC-REACTOR TO SPEAK" else "Ready • Say \"Hey Tuffy\" anytime"
+        setWaveState(WaveState.IDLE)
         speakText(text)
     }
 
@@ -507,7 +548,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             return
         }
         tts?.stop()
-        soundWave.waveState = WaveState.LISTENING
+        setWaveState(WaveState.LISTENING)
         statusLabel.text = "Listening..."
 
         if (speechRecognizer == null) {
@@ -517,22 +558,24 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             override fun onReadyForSpeech(params: Bundle?) { statusLabel.text = "Listening..." }
             override fun onBeginningOfSpeech() {}
             override fun onRmsChanged(rmsdB: Float) {
-                soundWave.audioLevel = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
+                val lvl = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
+                soundWave.audioLevel = lvl
+                jarvisCore.audioLevel = lvl
             }
             override fun onBufferReceived(buffer: ByteArray?) {}
             override fun onEndOfSpeech() { statusLabel.text = "Processing..." }
             override fun onError(error: Int) {
-                soundWave.waveState = WaveState.IDLE
+                setWaveState(WaveState.IDLE)
                 statusLabel.text = "Didn't catch that — tap Mic or type below"
             }
             override fun onResults(results: Bundle?) {
                 val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-                soundWave.waveState = WaveState.IDLE
+                setWaveState(WaveState.IDLE)
                 if (heard.isNotBlank()) {
                     val (_, trailing) = AccentNormalizer.isWakePhrase(heard)
                     submitCommand(trailing.ifBlank { heard })
                 } else {
-                    statusLabel.text = "Ready"
+                    statusLabel.text = if (jarvisModeActive) "J.A.R.V.I.S. OS ONLINE" else "Ready"
                 }
             }
             override fun onPartialResults(partialResults: Bundle?) {

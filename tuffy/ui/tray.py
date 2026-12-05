@@ -51,6 +51,7 @@ class TuffyTray(QObject):
 
     summon_requested = pyqtSignal()
     vision_requested = pyqtSignal()
+    hud_requested = pyqtSignal()
     new_chat_requested = pyqtSignal()
     memory_requested = pyqtSignal()
     new_sticky_requested = pyqtSignal()
@@ -71,6 +72,10 @@ class TuffyTray(QObject):
         act_summon = QAction("Summon Tuffy (Listen)", menu)
         act_summon.triggered.connect(self.summon_requested.emit)
         menu.addAction(act_summon)
+
+        act_hud = QAction("⚡ Open JARVIS OS HUD", menu)
+        act_hud.triggered.connect(self.hud_requested.emit)
+        menu.addAction(act_hud)
 
         act_vision = QAction("Check My Screen", menu)
         act_vision.triggered.connect(self.vision_requested.emit)
