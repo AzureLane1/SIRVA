@@ -608,16 +608,29 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 statusLabel.text = "Didn't catch that — tap Mic or type below"
             }
             override fun onResults(results: Bundle?) {
-                val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                val hyps = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
+                val heard = hyps.firstOrNull().orEmpty()
                 setWaveState(WaveState.IDLE)
                 if (heard.isNotBlank()) {
                     val (isWake, trailing) = AccentNormalizer.isWakePhrase(heard)
-                    val targetText = when {
-                        trailing.isNotBlank() -> AccentNormalizer.normalize(trailing, includeWake = false).normalized
-                        isWake -> "SIRVA"
-                        else -> AccentNormalizer.normalize(heard, includeWake = false).normalized
+                    if (isWake && trailing.isBlank()) {
+                        submitCommand("SIRVA")
+                        return
                     }
-                    submitCommand(targetText.ifBlank { heard })
+                    val baseText = if (trailing.isNotBlank()) trailing else heard
+                    val normBase = AccentNormalizer.normalize(baseText, includeWake = false).normalized
+                    if (normBase.split(Regex("\\s+")).size >= 4) {
+                        statusLabel.text = "Refining transcript..."
+                        scope.launch {
+                            val refined = withContext(Dispatchers.IO) {
+                                val candList = if (trailing.isNotBlank()) listOf(normBase) else listOf(normBase) + hyps.drop(1)
+                                gemini.refineTranscript(candList)
+                            }
+                            submitCommand(AccentNormalizer.normalize(refined, includeWake = false).normalized.ifBlank { normBase })
+                        }
+                    } else {
+                        submitCommand(normBase.ifBlank { heard })
+                    }
                 } else {
                     statusLabel.text = if (jarvisModeActive) "J.A.R.V.I.S. OS ONLINE" else "Ready"
                 }

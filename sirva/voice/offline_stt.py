@@ -364,7 +364,13 @@ class OfflineWhisperEngine:
             import numpy as np
 
             audio = np.frombuffer(pcm16_bytes, dtype="<i2").astype(np.float32) / 32768.0
-            segments, _info = model.transcribe(audio, language="en", beam_size=1, vad_filter=True)
+            segments, _info = model.transcribe(
+                audio,
+                language="en",
+                beam_size=1,
+                vad_filter=True,
+                initial_prompt="SIRVA, AI, automation, microgreens, Google Scholar, YouTube, Spotify, PowerPoint, Windows.",
+            )
             return " ".join(seg.text.strip() for seg in segments if getattr(seg, "text", "").strip()).strip()
         except Exception as exc:
             logger.debug("faster-whisper transcription skipped: %s", exc)

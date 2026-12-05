@@ -266,4 +266,65 @@ Keep spoken answers crisp (1 to 3 sentences unless the user asks for details).
         }
         throw lastErr ?: RuntimeException("All Gemini models temporarily unavailable")
     }
+
+    /**
+     * Context-aware AI transcript auto-corrector (Gemini Flash-Lite, 3.5s tight cap) for Android
+     * speech hypotheses so accented/technical phrases (e.g. "microgreens", "AI and automation")
+     * are cleaned using full sentence meaning without ever stalling.
+     */
+    fun refineTranscript(candidates: List<String>): String {
+        val cleaned = candidates.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(3)
+        if (cleaned.isEmpty()) return ""
+        val primary = cleaned.first()
+        if (primary.split(Regex("\\s+")).size < 4) return primary
+
+        val personalKey = config.geminiApiKey
+        val model = "gemini-3.5-flash-lite"
+        val endpoint = if (personalKey.isNotBlank()) {
+            "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$personalKey"
+        } else {
+            val base = config.backendUrl.trimEnd('/')
+            "$base/v1beta/models/$model:generateContent"
+        }
+        val prompt = buildString {
+            append("Clean up this speech-to-text transcript for a voice assistant named SIRVA. ")
+            append("Fix obvious phonetic mishearings using full sentence context (e.g. microgreens, AI, automation, Google Scholar, YouTube). ")
+            append("Keep the user's exact intent. Output ONLY the corrected transcript with no quotes or explanation.\n")
+            cleaned.forEachIndexed { i, h -> append("Candidate ${i + 1}: $h\n") }
+        }
+        val payload = JSONObject()
+            .put("generationConfig", JSONObject().put("temperature", 0.0).put("maxOutputTokens", 140))
+            .put(
+                "contents",
+                JSONArray().put(
+                    JSONObject()
+                        .put("role", "user")
+                        .put("parts", JSONArray().put(JSONObject().put("text", prompt)))
+                )
+            )
+        return try {
+            val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 2000
+                readTimeout = 3500
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                if (personalKey.isBlank()) {
+                    setRequestProperty("x-goog-api-key", "tuffy-cloud-client")
+                }
+            }
+            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(payload.toString()) }
+            if (conn.responseCode !in 200..299) return primary
+            val body = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
+            val parts = JSONObject(body)
+                .optJSONArray("candidates")
+                ?.optJSONObject(0)
+                ?.optJSONObject("content")
+                ?.optJSONArray("parts")
+            val out = parts?.optJSONObject(0)?.optString("text", "")?.trim()?.trim('"', '\'').orEmpty()
+            if (out.isNotBlank() && out.length <= primary.length * 2 + 40) out else primary
+        } catch (_: Exception) {
+            primary
+        }
+    }
 }

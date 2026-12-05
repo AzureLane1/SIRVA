@@ -442,7 +442,12 @@ class SirvaController(QObject):
 
                     # Actively listen via the single unified DSP stream (drives sound wave directly!)
                     self.sig_state.emit(turn_id, WaveState.LISTENING, "Listening...")
-                    transcript, err = self.voice_listener.listen_for_command()
+                    transcript, err = self.voice_listener.listen_for_command(
+                        on_processing=lambda: (
+                            not cancel_ev.is_set()
+                            and self.sig_state.emit(turn_id, WaveState.THINKING, "Transcribing audio...")
+                        )
+                    )
 
                     if cancel_ev.is_set():
                         return
@@ -470,7 +475,12 @@ class SirvaController(QObject):
                                 return
                             # Immediately listen for the user's actual request!
                             self.sig_state.emit(turn_id, WaveState.LISTENING, "Listening...")
-                            follow_txt, _ferr = self.voice_listener.listen_for_command()
+                            follow_txt, _ferr = self.voice_listener.listen_for_command(
+                                on_processing=lambda: (
+                                    not cancel_ev.is_set()
+                                    and self.sig_state.emit(turn_id, WaveState.THINKING, "Transcribing audio...")
+                                )
+                            )
                             if cancel_ev.is_set() or not follow_txt:
                                 self.sig_state.emit(turn_id, WaveState.IDLE, f"SAY '{self.config.wake_word.upper()}' ANYTIME")
                                 return
@@ -653,7 +663,12 @@ class SirvaController(QObject):
                 if self.config.tts_enabled:
                     time.sleep(0.18)
                 self.sig_state.emit(turn_id, WaveState.LISTENING, "Listening...")
-                follow_up, _err = self.voice_listener.listen_for_command()
+                follow_up, _err = self.voice_listener.listen_for_command(
+                    on_processing=lambda: (
+                        not cancel_ev.is_set()
+                        and self.sig_state.emit(turn_id, WaveState.THINKING, "Transcribing audio...")
+                    )
+                )
 
                 if cancel_ev.is_set():
                     return

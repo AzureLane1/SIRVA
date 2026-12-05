@@ -441,7 +441,11 @@ class VoiceListener:
         if fn is None or not pcm_bytes:
             return ""
         try:
-            return str(fn(pcm_bytes, SAMPLE_RATE) or "").strip()
+            hints = list(self.dataset_collector.load_corrections().values())[-15:]
+            try:
+                return str(fn(pcm_bytes, SAMPLE_RATE, hint_vocab=hints) or "").strip()
+            except TypeError:
+                return str(fn(pcm_bytes, SAMPLE_RATE) or "").strip()
         except Exception as exc:
             logger.debug("Cloud multimodal audio transcription skipped: %s", exc)
             return ""
@@ -458,11 +462,13 @@ class VoiceListener:
         return text.strip()
 
     def _transcribe_pcm(self, pcm_bytes: bytes, predecoded_offline: str = "") -> str:
-        """Fast, accuracy-first hybrid transcription:
-        - Online: Google Web Speech (`en-US`, bundled `flac-win32.exe` + L16 fallback) FIRST (~0.6s,
-          immune to Gemini 503 spikes & zero AI rate-limit usage), falling back to Gemini Flash-Lite
-          native multimodal audio if Google returns empty.
-        - Offline fallback: faster-whisper -> streamed Vosk -> one-shot Vosk.
+        """Context-aware multimodal hybrid transcription (Option A — Antigravity-style accuracy):
+        - Online Tier 1: Gemini Flash-Lite native multimodal audio FIRST (~0.8–1.4s, 6.5s cap)
+          with active-window & personal vocabulary hints so full sentence context resolves
+          accents, Taglish, homophones, and technical terms ('microgreens', 'AI and automation').
+        - Online Tier 2: Google Web Speech (`en-US`, bundled `flac-win32.exe` + L16 fallback)
+          immediately if Gemini audio is unavailable or empty.
+        - Offline Tier 3/4: faster-whisper -> streamed Vosk -> one-shot Vosk.
         """
         offline_clean = self._dedupe_repeated_phrase(predecoded_offline)
         if not pcm_bytes:
@@ -470,15 +476,15 @@ class VoiceListener:
             return offline_clean
 
         if is_internet_available():
-            google_text = self._transcribe_google(pcm_bytes)
-            if google_text:
-                self.last_stt_engine = "google_stt"
-                return self._dedupe_repeated_phrase(google_text)
             if self._cloud_audio_transcriber is not None:
                 gem_text = self._transcribe_gemini_audio(pcm_bytes)
                 if gem_text:
                     self.last_stt_engine = "gemini_audio"
                     return self._dedupe_repeated_phrase(gem_text)
+            google_text = self._transcribe_google(pcm_bytes)
+            if google_text:
+                self.last_stt_engine = "google_stt"
+                return self._dedupe_repeated_phrase(google_text)
 
         # Offline high-accuracy faster-whisper tier when installed
         if self.whisper_engine.is_available:
@@ -954,11 +960,16 @@ class VoiceListener:
         if not self._cmd_done_event.is_set():
             self._finish_command(None, None)
 
-    def listen_for_command(self) -> tuple[str | None, str | None]:
+    def listen_for_command(
+        self,
+        *,
+        on_processing: Callable[[], None] | None = None,
+    ) -> tuple[str | None, str | None]:
         """Actively listen for a spoken command using the ALREADY-OPEN clean mic stream.
 
-        Waits ``post_speech_silence`` seconds (default 2.0s) after the user stops speaking,
-        analyzes vocal tone/prosody & accent, and transcribes online OR 100% offline via local Vosk!
+        Waits ``post_speech_silence`` seconds (default 1.1s) after the user stops speaking,
+        analyzes vocal tone/prosody & accent, and transcribes via Gemini Flash-Lite multimodal
+        audio -> Google Web Speech -> Whisper/Vosk offline fallback!
         """
         if not self.is_available:
             return None, "Microphone audio libraries are unavailable. You can type below."
@@ -982,6 +993,12 @@ class VoiceListener:
 
         if self._cmd_audio_result is None:
             return None, self._cmd_error
+
+        if on_processing is not None:
+            try:
+                on_processing()
+            except Exception:
+                pass
 
         pcm_bytes, floor, predecoded_offline = self._cmd_audio_result
         text = self._transcribe_pcm(pcm_bytes, predecoded_offline=predecoded_offline)

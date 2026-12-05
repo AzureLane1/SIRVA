@@ -334,13 +334,19 @@ def test_missing_flac_and_timeout_never_poison_offline_flag(monkeypatch):
     assert offline_stt.is_internet_available() is True
 
 
-def test_online_stt_uses_fast_google_first_and_gemini_audio_backup(monkeypatch):
+def test_online_stt_uses_gemini_multimodal_audio_first_with_google_fallback(tmp_path: Path, monkeypatch):
+    from sirva.voice.dataset_collector import VoiceDatasetCollector
+
     vl = VoiceListener(wake_word="sirva")
+    vl.dataset_collector = VoiceDatasetCollector(root_dir=tmp_path / "vds")
+    vl.dataset_collector.save_correction("michael greens", "microgreens")
     monkeypatch.setattr(stt_mod, "is_internet_available", lambda force_check=False: True)
     calls: list[str] = []
+    seen_hints: list[list[str]] = []
 
-    def fake_gemini(_pcm: bytes, _sr: int) -> str:
+    def fake_gemini(_pcm: bytes, _sr: int, *, hint_vocab=None) -> str:
         calls.append("gemini")
+        seen_hints.append(list(hint_vocab or []))
         return "Can we look for journals related to microgreens with AI and automation in Google Scholar?"
 
     def fake_google(_pcm: bytes) -> str:
@@ -350,20 +356,21 @@ def test_online_stt_uses_fast_google_first_and_gemini_audio_backup(monkeypatch):
     vl.set_cloud_audio_transcriber(fake_gemini)
     monkeypatch.setattr(vl, "_transcribe_google", fake_google)
 
-    # Online queries ALWAYS use fast Google STT first (immune to Gemini 503 spikes!)
-    long_pcm = b"\x02\x00" * (SAMPLE_RATE * 4)
-    res_fast = vl._transcribe_pcm(long_pcm, predecoded_offline="in kenya little or journal berlin")
-    assert res_fast == "open youtube"
-    assert vl.last_stt_engine == "google_stt"
-    assert calls == ["google"]
-
-    # If Google STT returns empty, seamlessly backs up to Gemini Flash-Lite multimodal audio!
-    calls.clear()
-    monkeypatch.setattr(vl, "_transcribe_google", lambda _p: (calls.append("google_empty") or ""))
-    res_fb = vl._transcribe_pcm(long_pcm, predecoded_offline="garbled vosk")
-    assert "microgreens" in res_fb.lower()
+    # Option A: Online voice uses context-aware Gemini Flash-Lite multimodal audio FIRST with learned vocabulary!
+    pcm = b"\x02\x00" * (SAMPLE_RATE * 3)
+    res_ai = vl._transcribe_pcm(pcm, predecoded_offline="in kenya little or journal berlin")
+    assert "microgreens" in res_ai.lower()
     assert vl.last_stt_engine == "gemini_audio"
-    assert calls == ["google_empty", "gemini"]
+    assert calls == ["gemini"]
+    assert "microgreens" in seen_hints[0]
+
+    # If Gemini audio returns empty/unavailable, seamlessly falls back to Google Web Speech!
+    calls.clear()
+    vl.set_cloud_audio_transcriber(lambda _p, _sr, hint_vocab=None: (calls.append("gemini_empty") or ""))
+    res_fb = vl._transcribe_pcm(pcm, predecoded_offline="oh you choose")
+    assert res_fb == "open youtube"
+    assert vl.last_stt_engine == "google_stt"
+    assert calls == ["gemini_empty", "google"]
 
 
 def test_streaming_503_inside_chunk_loop_fails_over_immediately_and_cools_down(tmp_path: Path):
@@ -420,7 +427,7 @@ def test_all_models_503_never_leaks_raw_json_and_falls_back_cleanly(tmp_path: Pa
     assert "traffic spike" in reply.text.lower() or "try again" in reply.text.lower()
 
 
-def test_brain_transcribe_audio_pcm_wraps_wav_and_handles_unsupported_mime(tmp_path: Path):
+def test_brain_transcribe_audio_pcm_wraps_wav_and_injects_context_hints(tmp_path: Path):
     from sirva.ai.brain import SirvaBrain
 
     seen_wav = {}
@@ -428,6 +435,7 @@ def test_brain_transcribe_audio_pcm_wraps_wav_and_handles_unsupported_mime(tmp_p
     class FakeModels:
         def generate_content(self, model, contents, config):
             seen_wav["model"] = model
+            seen_wav["prompt"] = contents[0].parts[0].text
             audio_part = contents[0].parts[1]
             seen_wav["mime"] = audio_part.inline_data.mime_type
             seen_wav["data"] = audio_part.inline_data.data
@@ -435,11 +443,19 @@ def test_brain_transcribe_audio_pcm_wraps_wav_and_handles_unsupported_mime(tmp_p
 
     store = StickyNoteStore(storage_path=tmp_path / "n.json")
     brain = SirvaBrain(SirvaConfig(gemini_api_key="test-key"), store, client=SimpleNamespace(models=FakeModels()))
-    txt = brain.transcribe_audio_pcm(b"\x01\x00" * 8000, sample_rate=16000)
+    txt = brain.transcribe_audio_pcm(b"\x01\x00" * 8000, sample_rate=16000, hint_vocab=["microgreens", "hydroponics"])
     assert txt == "Look for microgreens journals on Google Scholar"
     assert seen_wav["model"] == "gemini-3.5-flash-lite"
+    assert "microgreens" in seen_wav["prompt"] and "hydroponics" in seen_wav["prompt"]
     assert seen_wav["mime"] == "audio/wav"
     assert seen_wav["data"][:4] == b"RIFF"
+
+    # Dedicated live audio client uses tight 6.5s timeout + single attempt
+    live_brain = SirvaBrain(SirvaConfig(gemini_api_key="test-key"), store)
+    audio_cli = live_brain._get_audio_client()
+    assert audio_cli is not None
+    assert audio_cli._api_client._http_options.timeout == 6500
+    assert audio_cli._api_client._http_options.retry_options.attempts == 1
 
     class UnsupportedModels:
         def generate_content(self, model, contents, config):
