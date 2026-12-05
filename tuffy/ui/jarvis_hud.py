@@ -1,11 +1,14 @@
-"""JARVIS OS Holographic HUD for Tuffy — Arc-Reactor Core + Live Telemetry Panels.
+"""SIRVA 3D Holographic J.A.R.V.I.S. OS HUD — Interactive 3D Rotating Golden Neural Matrix.
 
-Inspired by Iron Man's J.A.R.V.I.S. desktop HUD:
-- Centerpiece 60 FPS QPainter Arc-Reactor with counter-rotating cyan HUD rings, radial ticks,
-  pulsing triangular core, and audio-reactive glow (click core to speak!).
-- Left Tactical Wing: Live CPU usage + real-time sparkline, RAM bar, Disk bar, Battery %, Network I/O.
-- Right Tactical Wing: Live Holographic Digital Clock & Date, Live Weather, AI Core Telemetry,
-  and 1-click Tactical Command Deck.
+Inspired by Iron Man's golden 3D holographic J.A.R.V.I.S. sphere:
+- Centerpiece interactive 3D Golden Neural Matrix Sphere rendered in true perspective projection:
+  * 76 Fibonacci-sphere 3D neural nodes + synaptic filament web, depth-sorted back-to-front.
+  * 3 tilted 3D segmented golden orbital rings with volumetric glow & audio-reactive plasma core.
+  * Slowly rotates automatically in 3D; click & drag to orbit/spin freely with smooth inertia,
+    scroll wheel to zoom, single-click to speak to SIRVA!
+- Left Tactical Wing: 2x2 Circular Radial Arc Gauges (CPU, RAM, Storage, Power), live CPU oscilloscope,
+  and live Network I/O.
+- Right Tactical Wing: Live Digital Clock & Date, thread-safe Live Weather, and 6 Tactical Commands.
 - Zero idle CPU when hidden: animation & telemetry timers run ONLY while the HUD is visible.
 """
 
@@ -20,14 +23,13 @@ import threading
 from typing import Any
 
 from PyQt6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF, QRadialGradient
+from PyQt6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient
 from PyQt6.QtWidgets import (
     QApplication,
     QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QProgressBar,
     QPushButton,
     QTextBrowser,
     QVBoxLayout,
@@ -42,16 +44,34 @@ except ImportError:  # pragma: no cover
     psutil = None
 
 
+HUD_GOLD = "#FFB81C"
+HUD_GOLD_BRIGHT = "#FFE066"
+HUD_GOLD_PALE = "#FFF3C4"
+HUD_AMBER = "#F59E0B"
 HUD_CYAN = "#22D3EE"
-HUD_ICE = "#7DD3FC"
-HUD_INDIGO = "#818CF8"
 HUD_EMERALD = "#34D399"
-HUD_AMBER = "#FBBF24"
 HUD_MONO = "'Consolas', 'Cascadia Mono', 'Courier New', monospace"
 
 
+def _rotate_3d(x: float, y: float, z: float, rx: float, ry: float, rz: float) -> tuple[float, float, float]:
+    """Rotate a 3D point around X, Y, then Z axes (radians)."""
+    # Rotate Y
+    cy, sy = math.cos(ry), math.sin(ry)
+    x1 = x * cy + z * sy
+    z1 = -x * sy + z * cy
+    # Rotate X
+    cx, sx = math.cos(rx), math.sin(rx)
+    y2 = y * cx - z1 * sx
+    z2 = y * sx + z1 * cx
+    # Rotate Z
+    cz, sz = math.cos(rz), math.sin(rz)
+    x3 = x1 * cz - y2 * sz
+    y3 = x1 * sz + y2 * cz
+    return x3, y3, z2
+
+
 class SparklineWidget(QWidget):
-    """Real-time glowing cyan telemetry oscilloscope bar/line graph (CPU / Network)."""
+    """Real-time glowing golden telemetry oscilloscope graph (CPU load)."""
 
     def __init__(self, max_points: int = 36, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -72,8 +92,7 @@ class SparklineWidget(QWidget):
             painter.end()
             return
 
-        # Subtle HUD grid
-        painter.setPen(QPen(QColor(34, 211, 238, 28), 1.0))
+        painter.setPen(QPen(QColor(255, 184, 28, 36), 1.0))
         painter.drawRect(QRectF(0.5, 0.5, w - 1.0, h - 1.0))
         painter.drawLine(QPointF(0, h * 0.5), QPointF(w, h * 0.5))
 
@@ -100,19 +119,19 @@ class SparklineWidget(QWidget):
         fill_path.closeSubpath()
 
         grad = QLinearGradient(0, 0, 0, h)
-        grad.setColorAt(0.0, QColor(34, 211, 238, 95))
-        grad.setColorAt(1.0, QColor(34, 211, 238, 8))
+        grad.setColorAt(0.0, QColor(255, 184, 28, 105))
+        grad.setColorAt(1.0, QColor(255, 184, 28, 10))
         painter.fillPath(fill_path, grad)
 
-        painter.setPen(QPen(QColor(56, 224, 255, 225), 1.6))
+        painter.setPen(QPen(QColor(255, 224, 102, 235), 1.6))
         painter.drawPath(poly_path)
         painter.end()
 
 
 class RadialGaugeWidget(QWidget):
-    """Iron Man suit-style circular glowing arc gauge with tick marks and amber high-load alert."""
+    """Iron Man suit-style circular glowing golden arc gauge with red/amber high-load alert."""
 
-    def __init__(self, label: str, accent: str = HUD_CYAN, parent: QWidget | None = None) -> None:
+    def __init__(self, label: str, accent: str = HUD_GOLD, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._label = label
         self._accent = accent
@@ -134,56 +153,92 @@ class RadialGaugeWidget(QWidget):
         r = min(w, h) * 0.34
 
         rect = QRectF(cx - r, cy - r, r * 2.0, r * 2.0)
-        track_pen = QPen(QColor(0, 240, 255, 38), 5.0)
+        track_pen = QPen(QColor(255, 184, 28, 40), 5.0)
         track_pen.setCapStyle(Qt.PenCapStyle.FlatCap)
         painter.setPen(track_pen)
         painter.drawArc(rect, 210 * 16, -240 * 16)
 
-        is_warn = self._value >= 82.0 and self._label != "POWER"
-        col = QColor("#FFB020") if is_warn else QColor(self._accent)
+        is_warn = self._value >= 85.0 and self._label != "POWER"
+        col = QColor("#FB7185") if is_warn else QColor(self._accent)
         arc_pen = QPen(col, 5.2)
         arc_pen.setCapStyle(Qt.PenCapStyle.FlatCap)
         painter.setPen(arc_pen)
         span = int(round(-240.0 * (self._value / 100.0) * 16.0))
         painter.drawArc(rect, 210 * 16, span)
 
-        painter.setPen(QPen(QColor(125, 211, 252, 75), 1.0))
+        painter.setPen(QPen(QColor(255, 224, 102, 75), 1.0))
         painter.drawEllipse(QPointF(cx, cy), r - 6.5, r - 6.5)
 
-        painter.setPen(QColor("#F0FDFF"))
+        painter.setPen(QColor("#FFFBEB"))
         painter.setFont(QFont("Consolas", 10, QFont.Weight.Bold))
         painter.drawText(QRectF(cx - r, cy - 10, r * 2.0, 20), Qt.AlignmentFlag.AlignCenter, f"{int(round(self._value))}%")
 
-        painter.setPen(QColor(HUD_CYAN))
+        painter.setPen(QColor(HUD_GOLD))
         painter.setFont(QFont("Consolas", 8, QFont.Weight.Bold))
         painter.drawText(QRectF(0, h - 25, w, 13), Qt.AlignmentFlag.AlignCenter, self._label)
-        painter.setPen(QColor(HUD_ICE))
+        painter.setPen(QColor(HUD_GOLD_PALE))
         painter.setFont(QFont("Consolas", 7))
         painter.drawText(QRectF(0, h - 13, w, 12), Qt.AlignmentFlag.AlignCenter, self._subtext)
         painter.end()
 
 
 class ArcReactorWidget(QWidget):
-    """Interactive 60 FPS holographic JARVIS Arc-Reactor Core reacting live to Tuffy's voice."""
+    """Interactive 3D Golden J.A.R.V.I.S. Holographic Neural Matrix Sphere for SIRVA.
+
+    - Slowly rotates in true 3D perspective when hands-off.
+    - Drag with the mouse to spin & tilt freely in 3D space with smooth momentum.
+    - Scroll mouse wheel to zoom in/out.
+    - Single-click (without dragging) triggers Voice Listen.
+    """
 
     clicked = pyqtSignal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setFixedSize(268, 268)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setToolTip("Click Arc-Reactor Core to speak to Tuffy")
+        self.setFixedSize(276, 276)
+        self.setCursor(Qt.CursorShape.OpenHandCursor)
+        self.setToolTip("Drag to rotate 3D SIRVA Matrix • Scroll to zoom • Click to speak")
+
         self._state: WaveState = WaveState.IDLE
-        self._angle_outer: float = 0.0
-        self._angle_mid: float = 0.0
-        self._angle_inner: float = 0.0
+        self._rot_x: float = 0.28
+        self._rot_y: float = 0.0
+        self._rot_z: float = 0.14
+        self._ring_phase: float = 0.0
+        self._vel_x: float = 0.0
+        self._vel_y: float = 0.0
+        self._zoom: float = 1.0
+        self._dragging: bool = False
+        self._drag_start: QPointF | None = None
+        self._last_pos: QPointF | None = None
+        self._drag_distance: float = 0.0
+
         self._level: float = 0.0
-        self._smooth_level: float = 0.08
+        self._smooth_level: float = 0.12
         self._pulse: float = 0.0
         self._cpu_readout: int = 0
 
+        # Precompute 76 Fibonacci-sphere 3D neural nodes + nearest-neighbor synaptic edges
+        self._nodes: list[tuple[float, float, float]] = []
+        n_nodes = 76
+        golden_angle = math.pi * (3.0 - math.sqrt(5.0))
+        for i in range(n_nodes):
+            y = 1.0 - (i / float(n_nodes - 1)) * 2.0
+            radius = math.sqrt(max(0.0, 1.0 - y * y))
+            theta = golden_angle * i
+            self._nodes.append((math.cos(theta) * radius, y, math.sin(theta) * radius))
+
+        self._edges: list[tuple[int, int]] = []
+        for i in range(n_nodes):
+            xi, yi, zi = self._nodes[i]
+            for j in range(i + 1, n_nodes):
+                xj, yj, zj = self._nodes[j]
+                d2 = (xi - xj) ** 2 + (yi - yj) ** 2 + (zi - zj) ** 2
+                if d2 < 0.28:
+                    self._edges.append((i, j))
+
     def set_state(self, state: WaveState) -> None:
         self._state = state
+        self.update()
 
     def set_audio_level(self, level: float) -> None:
         self._level = max(0.0, min(1.0, float(level)))
@@ -191,33 +246,130 @@ class ArcReactorWidget(QWidget):
     def set_cpu_readout(self, pct: int) -> None:
         self._cpu_readout = max(0, min(100, int(pct)))
 
+    def rotate_by(self, dx: float, dy: float) -> None:
+        """Programmatically or interactively orbit the 3D hologram."""
+        self._rot_y += dx * 0.012
+        self._rot_x = max(-1.35, min(1.35, self._rot_x + dy * 0.012))
+        self.update()
+
     def step_animation(self) -> None:
         speed = {
-            WaveState.IDLE: 0.7,
-            WaveState.LISTENING: 2.1,
-            WaveState.THINKING: 3.4,
-            WaveState.VISION: 2.6,
-            WaveState.SPEAKING: 2.4,
-        }.get(self._state, 1.0)
-        self._angle_outer = (self._angle_outer + 0.55 * speed) % 360.0
-        self._angle_mid = (self._angle_mid - 1.15 * speed) % 360.0
-        self._angle_inner = (self._angle_inner + 1.85 * speed) % 360.0
-        self._pulse = (self._pulse + 0.08 * speed) % (2.0 * math.pi)
+            WaveState.IDLE: 0.65,
+            WaveState.LISTENING: 1.9,
+            WaveState.THINKING: 2.6,
+            WaveState.VISION: 2.0,
+            WaveState.SPEAKING: 1.75,
+        }.get(self._state, 0.8)
+
+        if not self._dragging:
+            # Slow continuous 3D orbital rotation + smooth user drag inertia decay
+            self._rot_y = (self._rot_y + 0.0085 * speed + self._vel_y) % (2.0 * math.pi)
+            self._rot_x = max(-1.35, min(1.35, self._rot_x + self._vel_x))
+            self._rot_z = (self._rot_z + 0.0028 * speed) % (2.0 * math.pi)
+            self._vel_x *= 0.91
+            self._vel_y *= 0.91
+
+        self._ring_phase = (self._ring_phase + 0.016 * speed) % (2.0 * math.pi)
+        self._pulse = (self._pulse + 0.065 * speed) % (2.0 * math.pi)
 
         target = {
-            WaveState.IDLE: 0.14 + 0.05 * math.sin(self._pulse),
-            WaveState.LISTENING: 0.28 + self._level * 0.72,
-            WaveState.THINKING: 0.52 + 0.22 * math.sin(self._pulse * 2.0),
-            WaveState.VISION: 0.58 + 0.18 * math.sin(self._pulse * 1.8),
-            WaveState.SPEAKING: 0.45 + max(self._level * 0.55, 0.25 * abs(math.sin(self._pulse * 2.4))),
-        }.get(self._state, 0.15)
+            WaveState.IDLE: 0.16 + 0.06 * math.sin(self._pulse),
+            WaveState.LISTENING: 0.32 + self._level * 0.68,
+            WaveState.THINKING: 0.54 + 0.22 * math.sin(self._pulse * 2.0),
+            WaveState.VISION: 0.56 + 0.18 * math.sin(self._pulse * 1.8),
+            WaveState.SPEAKING: 0.45 + max(self._level * 0.55, 0.24 * abs(math.sin(self._pulse * 2.3))),
+        }.get(self._state, 0.16)
         self._smooth_level += (target - self._smooth_level) * 0.22
         self.update()
 
     def mousePressEvent(self, event) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
-            self.clicked.emit()
+            self._dragging = True
+            self._drag_start = event.position()
+            self._last_pos = event.position()
+            self._drag_distance = 0.0
+            self._vel_x = 0.0
+            self._vel_y = 0.0
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
+            event.accept()
+            return
         super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event) -> None:
+        if self._dragging and self._last_pos is not None:
+            pos = event.position()
+            dx = pos.x() - self._last_pos.x()
+            dy = pos.y() - self._last_pos.y()
+            self._drag_distance += math.hypot(dx, dy)
+            self._rot_y += dx * 0.012
+            self._rot_x = max(-1.35, min(1.35, self._rot_x + dy * 0.012))
+            self._vel_y = dx * 0.0045
+            self._vel_x = dy * 0.0045
+            self._last_pos = pos
+            self.update()
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton and self._dragging:
+            self._dragging = False
+            self.setCursor(Qt.CursorShape.OpenHandCursor)
+            if self._drag_distance < 6.0:
+                self.clicked.emit()
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def wheelEvent(self, event) -> None:
+        delta = event.angleDelta().y()
+        if delta != 0:
+            self._zoom = max(0.72, min(1.35, self._zoom + (0.06 if delta > 0 else -0.06)))
+            self.update()
+            event.accept()
+            return
+        super().wheelEvent(event)
+
+    def _project(self, x: float, y: float, z: float, cx: float, cy: float, radius: float) -> tuple[float, float, float]:
+        focal = 3.2
+        scale = focal / max(0.8, focal - z)
+        return cx + x * radius * scale, cy + y * radius * scale, scale
+
+    def _draw_3d_ring(
+        self,
+        painter: QPainter,
+        cx: float,
+        cy: float,
+        radius: float,
+        tilt_x: float,
+        tilt_y: float,
+        spin: float,
+        segments: int,
+        arc_ratio: float,
+        base_col: QColor,
+        pen_width: float,
+    ) -> None:
+        """Project and render a segmented 3D orbital ring in perspective."""
+        steps_per_seg = 10
+        seg_angle = (2.0 * math.pi) / float(segments)
+        for seg in range(segments):
+            start_a = spin + seg * seg_angle
+            span_a = seg_angle * arc_ratio
+            prev: tuple[float, float, float] | None = None
+            for k in range(steps_per_seg + 1):
+                a = start_a + (span_a * k) / float(steps_per_seg)
+                px, py, pz = math.cos(a), math.sin(a), 0.0
+                # Ring local tilt + global user 3D orientation
+                px, py, pz = _rotate_3d(px, py, pz, tilt_x, tilt_y, 0.0)
+                px, py, pz = _rotate_3d(px, py, pz, self._rot_x, self._rot_y, self._rot_z)
+                sx, sy, sc = self._project(px, py, pz, cx, cy, radius)
+                if prev is not None:
+                    depth = max(0.0, min(1.0, (pz + 1.15) / 2.3))
+                    col = QColor(base_col)
+                    col.setAlpha(int(48 + 195 * depth))
+                    painter.setPen(QPen(col, pen_width * (0.65 + 0.55 * depth)))
+                    painter.drawLine(QPointF(prev[0], prev[1]), QPointF(sx, sy))
+                prev = (sx, sy, pz)
 
     def paintEvent(self, _event) -> None:
         painter = QPainter(self)
@@ -225,124 +377,114 @@ class ArcReactorWidget(QWidget):
 
         w, h = float(self.width()), float(self.height())
         cx, cy = w / 2.0, h / 2.0
-        max_r = min(w, h) / 2.0 - 8.0
+        base_r = (min(w, h) * 0.34) * self._zoom
 
-        # Accent color reflects live assistant state (Stark Cyan + Gold)
-        primary = QColor("#00F0FF")
+        # Golden J.A.R.V.I.S. 3D Matrix palette (state-reactive)
+        primary = QColor("#FFB81C")
+        bright = QColor("#FFE580")
         if self._state == WaveState.VISION:
             primary = QColor("#34D399")
-        elif self._state == WaveState.THINKING:
-            primary = QColor("#FFB020")
+            bright = QColor("#A7F3D0")
         elif self._state == WaveState.LISTENING:
-            primary = QColor("#FFB020")
+            primary = QColor("#FFC82C")
+            bright = QColor("#00F0FF")
+        elif self._state == WaveState.THINKING:
+            primary = QColor("#FFA500")
+            bright = QColor("#FFFBEB")
 
-        # 1. Soft holographic radial aura
-        aura = QRadialGradient(cx, cy, max_r * (0.92 + 0.08 * self._smooth_level))
-        c0 = QColor(primary)
-        c0.setAlpha(int(68 + 80 * self._smooth_level))
+        # 1. Volumetric golden holographic ambient aura
+        aura_r = base_r * (1.35 + 0.14 * self._smooth_level)
+        aura = QRadialGradient(cx, cy, aura_r)
+        c0 = QColor(bright)
+        c0.setAlpha(int(85 + 95 * self._smooth_level))
         c1 = QColor(primary)
-        c1.setAlpha(20)
+        c1.setAlpha(42)
         aura.setColorAt(0.0, c0)
-        aura.setColorAt(0.58, c1)
+        aura.setColorAt(0.42, c1)
         aura.setColorAt(1.0, QColor(0, 0, 0, 0))
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(aura)
-        painter.drawEllipse(QPointF(cx, cy), max_r, max_r)
+        painter.drawEllipse(QPointF(cx, cy), aura_r, aura_r)
 
-        # 1b. Stark targeting crosshairs + sweeping radar sector
-        painter.setPen(QPen(QColor(0, 240, 255, 45), 1.0))
-        painter.drawLine(QPointF(cx - max_r, cy), QPointF(cx - max_r + 18, cy))
-        painter.drawLine(QPointF(cx + max_r - 18, cy), QPointF(cx + max_r, cy))
-        painter.drawLine(QPointF(cx, cy - max_r), QPointF(cx, cy - max_r + 18))
-        painter.drawLine(QPointF(cx, cy + max_r - 18), QPointF(cx, cy + max_r))
-        sweep_rect = QRectF(cx - (max_r - 6), cy - (max_r - 6), (max_r - 6) * 2, (max_r - 6) * 2)
+        # 2. Outer 3D tilted heavy segmented golden matrix rings (Age of Ultron JARVIS look)
+        self._draw_3d_ring(
+            painter, cx, cy, base_r * 1.18,
+            tilt_x=0.38, tilt_y=0.22, spin=self._ring_phase,
+            segments=6, arc_ratio=0.72, base_col=primary, pen_width=4.6,
+        )
+        self._draw_3d_ring(
+            painter, cx, cy, base_r * 1.06,
+            tilt_x=-0.52, tilt_y=0.45, spin=-self._ring_phase * 1.35,
+            segments=8, arc_ratio=0.58, base_col=bright, pen_width=2.4,
+        )
+        self._draw_3d_ring(
+            painter, cx, cy, base_r * 0.90,
+            tilt_x=1.05, tilt_y=-0.35, spin=self._ring_phase * 1.85,
+            segments=12, arc_ratio=0.48, base_col=primary, pen_width=1.8,
+        )
+
+        # 3. Project all 76 3D Fibonacci neural nodes
+        pulse_scale = 0.72 * (1.0 + 0.08 * self._smooth_level)
+        projected: list[tuple[float, float, float, float]] = []  # (sx, sy, pz, sc)
+        for nx, ny, nz in self._nodes:
+            rx, ry, rz = _rotate_3d(nx, ny, nz, self._rot_x, self._rot_y, self._rot_z)
+            sx, sy, sc = self._project(rx, ry, rz, cx, cy, base_r * pulse_scale)
+            projected.append((sx, sy, rz, sc))
+
+        # 4. Draw 3D synaptic filament web (depth-faded golden threads)
+        for i, j in self._edges:
+            x1, y1, z1, _ = projected[i]
+            x2, y2, z2, _ = projected[j]
+            avg_z = 0.5 * (z1 + z2)
+            depth = max(0.0, min(1.0, (avg_z + 1.0) * 0.5))
+            col = QColor(bright if depth > 0.62 else primary)
+            col.setAlpha(int(24 + 135 * depth))
+            painter.setPen(QPen(col, 0.7 + 1.1 * depth))
+            painter.drawLine(QPointF(x1, y1), QPointF(x2, y2))
+
+        # 5. Depth-sorted glowing 3D neural nodes (back-to-front)
+        order = sorted(range(len(projected)), key=lambda idx: projected[idx][2])
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(primary.red(), primary.green(), primary.blue(), 22))
-        painter.drawPie(sweep_rect, int((-self._angle_outer * 1.4) * 16), int(34 * 16))
+        for idx in order:
+            sx, sy, rz, sc = projected[idx]
+            depth = max(0.0, min(1.0, (rz + 1.0) * 0.5))
+            nr = (1.4 + 2.4 * depth) * (0.9 + 0.25 * self._smooth_level)
+            col = QColor(bright if depth > 0.58 else primary)
+            col.setAlpha(int(70 + 185 * depth))
+            painter.setBrush(col)
+            painter.drawEllipse(QPointF(sx, sy), nr, nr)
 
-        # 2. Outer segmented Stark HUD ring (rotating clockwise)
-        outer_rect = QRectF(cx - max_r, cy - max_r, max_r * 2, max_r * 2)
-        pen_outer = QPen(QColor(primary.red(), primary.green(), primary.blue(), 190), 2.5)
-        pen_outer.setCapStyle(Qt.PenCapStyle.FlatCap)
-        painter.setPen(pen_outer)
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        for seg in range(6):
-            start_deg = self._angle_outer + seg * 60.0
-            painter.drawArc(outer_rect, int(start_deg * 16), int(38 * 16))
+        # 6. Inner glowing golden plasma core + dark backing pill for razor-sharp SIRVA label
+        core_r = base_r * (0.36 + 0.06 * self._smooth_level)
+        core_grad = QRadialGradient(cx, cy, core_r)
+        core_grad.setColorAt(0.0, QColor(255, 251, 235, 215))
+        core_grad.setColorAt(0.5, QColor(primary.red(), primary.green(), primary.blue(), 130))
+        core_grad.setColorAt(1.0, QColor(0, 0, 0, 0))
+        painter.setBrush(core_grad)
+        painter.drawEllipse(QPointF(cx, cy), core_r, core_r)
 
-        # 3. Radial precision degree ticks
-        r_tick_in = max_r - 12.0
-        r_tick_out = max_r - 5.0
-        for i in range(48):
-            ang = math.radians(i * 7.5 + self._angle_outer * 0.4)
-            is_major = (i % 4 == 0)
-            pen_t = QPen(QColor(125, 211, 252, 185 if is_major else 75), 1.6 if is_major else 1.0)
-            painter.setPen(pen_t)
-            r0 = r_tick_in - (4.0 if is_major else 0.0)
-            painter.drawLine(
-                QPointF(cx + r0 * math.cos(ang), cy + r0 * math.sin(ang)),
-                QPointF(cx + r_tick_out * math.cos(ang), cy + r_tick_out * math.sin(ang)),
-            )
+        painter.setBrush(QColor(12, 8, 2, 165))
+        painter.drawEllipse(QPointF(cx, cy), 34.0, 21.0)
 
-        # 4. Counter-rotating middle tactical arc ring
-        mid_r = max_r - 24.0
-        mid_rect = QRectF(cx - mid_r, cy - mid_r, mid_r * 2, mid_r * 2)
-        painter.setPen(QPen(QColor(186, 230, 253, 210), 4.0))
-        for seg in range(4):
-            start_deg = self._angle_mid + seg * 90.0
-            painter.drawArc(mid_rect, int(start_deg * 16), int(58 * 16))
-
-        # 5. Fast inner energy ring (10 illuminated reactor coils)
-        coil_r = max_r - 40.0
-        coil_rect = QRectF(cx - coil_r, cy - coil_r, coil_r * 2, coil_r * 2)
-        painter.setPen(QPen(QColor(224, 242, 254, 230), 6.5))
-        for seg in range(10):
-            start_deg = self._angle_inner + seg * 36.0
-            painter.drawArc(coil_rect, int(start_deg * 16), int(20 * 16))
-
-        # 6. Iconic glowing Stark inverted triangular reactor core
-        tri_r = (max_r - 56.0) * (0.94 + 0.09 * self._smooth_level)
-        pts = [
-            QPointF(cx + tri_r * math.cos(math.radians(90)), cy + tri_r * math.sin(math.radians(90))),
-            QPointF(cx + tri_r * math.cos(math.radians(210)), cy + tri_r * math.sin(math.radians(210))),
-            QPointF(cx + tri_r * math.cos(math.radians(330)), cy + tri_r * math.sin(math.radians(330))),
-        ]
-        tri_poly = QPolygonF(pts)
-        core_fill = QRadialGradient(cx, cy, tri_r)
-        core_fill.setColorAt(0.0, QColor(224, 249, 255, int(190 + 60 * self._smooth_level)))
-        core_fill.setColorAt(0.55, QColor(primary.red(), primary.green(), primary.blue(), 110))
-        core_fill.setColorAt(1.0, QColor(14, 116, 144, 45))
-        painter.setBrush(core_fill)
-        painter.setPen(QPen(QColor(186, 230, 253, 235), 2.4))
-        painter.drawPolygon(tri_poly)
-
-        # 7. Crisp dark backing disc + high-contrast status text inside core
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(2, 12, 24, 155))
-        painter.drawEllipse(QPointF(cx, cy - 2.0), 34.0, 24.0)
-
-        painter.setPen(QColor("#F8FAFC"))
-        f_title = QFont("Consolas", 11, QFont.Weight.Bold)
-        painter.setFont(f_title)
+        painter.setPen(QColor("#FFFBEB"))
+        painter.setFont(QFont("Consolas", 11, QFont.Weight.Bold))
         state_lbl = {
-            WaveState.IDLE: "TUFFY",
+            WaveState.IDLE: "SIRVA",
             WaveState.LISTENING: "LISTEN",
             WaveState.THINKING: "THINK",
             WaveState.VISION: "SCAN",
             WaveState.SPEAKING: "SPEAK",
-        }.get(self._state, "TUFFY")
-        painter.drawText(QRectF(cx - 48, cy - 20, 96, 20), Qt.AlignmentFlag.AlignCenter, state_lbl)
+        }.get(self._state, "SIRVA")
+        painter.drawText(QRectF(cx - 46, cy - 18, 92, 19), Qt.AlignmentFlag.AlignCenter, state_lbl)
 
-        painter.setPen(QColor("#7DD3FC"))
-        f_sub = QFont("Consolas", 8, QFont.Weight.Bold)
-        painter.setFont(f_sub)
-        painter.drawText(QRectF(cx - 48, cy + 1, 96, 16), Qt.AlignmentFlag.AlignCenter, f"CPU {self._cpu_readout}%")
-
+        painter.setPen(QColor(HUD_GOLD_BRIGHT))
+        painter.setFont(QFont("Consolas", 8, QFont.Weight.Bold))
+        painter.drawText(QRectF(cx - 46, cy + 1, 92, 15), Qt.AlignmentFlag.AlignCenter, f"CPU {self._cpu_readout}%")
         painter.end()
 
 
 class JarvisHudWindow(QWidget):
-    """Frameless translucent Stark/JARVIS OS Desktop HUD — Tuffy's primary Windows interface."""
+    """Frameless translucent 3D Golden J.A.R.V.I.S. OS Desktop HUD — SIRVA's sole primary UI."""
 
     mic_clicked = pyqtSignal()
     vision_clicked = pyqtSignal()
@@ -361,17 +503,17 @@ class JarvisHudWindow(QWidget):
         self._messages: list[tuple[str, str]] = []
         self._streaming_active = False
 
-        self.setWindowTitle("TUFFY // J.A.R.V.I.S. OS")
+        self.setWindowTitle("SIRVA // 3D NEURAL OS")
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.WindowStaysOnTopHint
             | Qt.WindowType.Tool
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.setFixedSize(940, 560)
+        self.setFixedSize(950, 568)
 
         self._anim_timer = QTimer(self)
-        self._anim_timer.setInterval(20)  # ~50 FPS smooth holographic rotation
+        self._anim_timer.setInterval(20)  # ~50 FPS smooth 3D holographic rotation
         self._anim_timer.timeout.connect(self._on_anim_tick)
 
         self._telemetry_timer = QTimer(self)
@@ -384,23 +526,10 @@ class JarvisHudWindow(QWidget):
     def _panel_style(self) -> str:
         return (
             "QFrame#hudPanel {"
-            "  background-color: rgba(5, 16, 32, 205);"
-            "  border: 1px solid rgba(0, 240, 255, 105);"
+            "  background-color: rgba(16, 11, 4, 210);"
+            "  border: 1px solid rgba(255, 184, 28, 110);"
             "  border-radius: 12px;"
             "}"
-        )
-
-    def _bar_style(self, chunk_hex: str = HUD_CYAN) -> str:
-        return (
-            "QProgressBar {"
-            "  background-color: rgba(15, 23, 42, 200);"
-            "  border: 1px solid rgba(34, 211, 238, 70);"
-            "  border-radius: 5px;"
-            "  height: 10px;"
-            "  text-align: center;"
-            "  color: transparent;"
-            "}"
-            f"QProgressBar::chunk {{ background-color: {chunk_hex}; border-radius: 4px; }}"
         )
 
     def _build_ui(self) -> None:
@@ -408,12 +537,12 @@ class JarvisHudWindow(QWidget):
         root.setContentsMargins(18, 14, 18, 14)
         root.setSpacing(10)
 
-        # --- Top Stark OS Telemetry Header Bar ---
+        # --- Top Golden SIRVA OS Telemetry Header Bar ---
         top_bar = QHBoxLayout()
         top_bar.setSpacing(6)
-        top_title = QLabel("◈  TUFFY // J.A.R.V.I.S. OS   v4.2")
+        top_title = QLabel("◈  SIRVA // 3D NEURAL OS   v5.0")
         top_title.setStyleSheet(
-            f"color: {HUD_CYAN}; font-family: {HUD_MONO}; font-size: 13px; "
+            f"color: {HUD_GOLD}; font-family: {HUD_MONO}; font-size: 13px; "
             f"font-weight: 700; letter-spacing: 1.5px; background: transparent;"
         )
         top_bar.addWidget(top_title)
@@ -421,15 +550,15 @@ class JarvisHudWindow(QWidget):
 
         user_tag = QLabel("OPERATOR: VIVENCIO MICHAEL ARANETA  |  GEMINI 4 HYDROGEN")
         user_tag.setStyleSheet(
-            f"color: {HUD_ICE}; font-family: {HUD_MONO}; font-size: 10px; background: transparent;"
+            f"color: {HUD_GOLD_PALE}; font-family: {HUD_MONO}; font-size: 10px; background: transparent;"
         )
         top_bar.addWidget(user_tag)
 
         top_btn_style = (
-            "QPushButton { background: rgba(0, 240, 255, 22); color: #BAE6FD; "
-            "border: 1px solid rgba(0, 240, 255, 105); border-radius: 6px; "
+            "QPushButton { background: rgba(255, 184, 28, 26); color: #FFE066; "
+            "border: 1px solid rgba(255, 184, 28, 115); border-radius: 6px; "
             f"font-family: {HUD_MONO}; font-size: 10px; font-weight: 700; padding: 3px 8px; }}"
-            "QPushButton:hover { background: rgba(0, 240, 255, 175); color: #020814; }"
+            "QPushButton:hover { background: #FFB81C; color: #0A0702; }"
         )
         mem_btn = QPushButton("MEM")
         mem_btn.setToolTip("View learned memory & routines")
@@ -445,24 +574,24 @@ class JarvisHudWindow(QWidget):
 
         set_btn = QPushButton("⚙")
         set_btn.setFixedSize(26, 26)
-        set_btn.setToolTip("Tuffy Settings")
+        set_btn.setToolTip("SIRVA Settings")
         set_btn.setStyleSheet(top_btn_style)
         set_btn.clicked.connect(self.settings_clicked.emit)
         top_bar.addWidget(set_btn)
 
         close_btn = QPushButton("✕")
         close_btn.setFixedSize(26, 26)
-        close_btn.setToolTip("Minimize JARVIS HUD to tray (Esc)")
+        close_btn.setToolTip("Minimize SIRVA HUD to tray (Esc)")
         close_btn.setStyleSheet(
-            "QPushButton { background: rgba(0, 240, 255, 28); color: #E0F2FE; "
-            "border: 1px solid rgba(0, 240, 255, 120); border-radius: 13px; font-weight: 700; }"
-            "QPushButton:hover { background: rgba(244, 63, 94, 175); color: white; border-color: #FB7185; }"
+            "QPushButton { background: rgba(255, 184, 28, 30); color: #FFF3C4; "
+            "border: 1px solid rgba(255, 184, 28, 130); border-radius: 13px; font-weight: 700; }"
+            "QPushButton:hover { background: rgba(244, 63, 94, 185); color: white; border-color: #FB7185; }"
         )
         close_btn.clicked.connect(self.hide_hud)
         top_bar.addWidget(close_btn)
         root.addLayout(top_bar)
 
-        # --- Main 3-Column Holographic Deck (Left Telemetry | Center Arc-Reactor | Right Tactical) ---
+        # --- Main 3-Column Holographic Deck (Left Telemetry | Center 3D Sphere | Right Tactical) ---
         deck = QHBoxLayout()
         deck.setSpacing(14)
 
@@ -476,57 +605,55 @@ class JarvisHudWindow(QWidget):
         l_lay.setSpacing(7)
 
         l_hdr = QLabel("◈ SYSTEM TELEMETRY")
-        l_hdr.setStyleSheet(f"color: {HUD_CYAN}; font-family: {HUD_MONO}; font-size: 11px; font-weight: 700; letter-spacing: 1px;")
+        l_hdr.setStyleSheet(f"color: {HUD_GOLD}; font-family: {HUD_MONO}; font-size: 11px; font-weight: 700; letter-spacing: 1px;")
         l_lay.addWidget(l_hdr)
 
-        # 2x2 Iron Man Circular Arc Telemetry Gauges (CPU, RAM, DISK, POWER)
         g_row1 = QHBoxLayout()
         g_row1.setSpacing(6)
-        self._cpu_gauge = RadialGaugeWidget("CPU CORE", "#00F0FF", parent=left_panel)
-        self._ram_gauge = RadialGaugeWidget("MEMORY", "#38BDF8", parent=left_panel)
+        self._cpu_gauge = RadialGaugeWidget("CPU CORE", HUD_GOLD, parent=left_panel)
+        self._ram_gauge = RadialGaugeWidget("MEMORY", HUD_GOLD_BRIGHT, parent=left_panel)
         g_row1.addWidget(self._cpu_gauge)
         g_row1.addWidget(self._ram_gauge)
         l_lay.addLayout(g_row1)
 
         g_row2 = QHBoxLayout()
         g_row2.setSpacing(6)
-        self._disk_gauge = RadialGaugeWidget("STORAGE", "#7DD3FC", parent=left_panel)
+        self._disk_gauge = RadialGaugeWidget("STORAGE", HUD_CYAN, parent=left_panel)
         self._bat_gauge = RadialGaugeWidget("POWER", HUD_EMERALD, parent=left_panel)
         g_row2.addWidget(self._disk_gauge)
         g_row2.addWidget(self._bat_gauge)
         l_lay.addLayout(g_row2)
 
         self._cpu_label = QLabel("CPU OSCILLOSCOPE: --%")
-        self._cpu_label.setStyleSheet(f"color: #E0F2FE; font-family: {HUD_MONO}; font-size: 10px;")
+        self._cpu_label.setStyleSheet(f"color: {HUD_GOLD_PALE}; font-family: {HUD_MONO}; font-size: 10px;")
         l_lay.addWidget(self._cpu_label)
         self._cpu_spark = SparklineWidget(parent=left_panel)
         l_lay.addWidget(self._cpu_spark)
 
         self._net_label = QLabel("NET I/O: ↓ 0 KB/s  ↑ 0 KB/s")
-        self._net_label.setStyleSheet(f"color: {HUD_ICE}; font-family: {HUD_MONO}; font-size: 10.5px;")
+        self._net_label.setStyleSheet(f"color: {HUD_GOLD_BRIGHT}; font-family: {HUD_MONO}; font-size: 10.5px;")
         l_lay.addWidget(self._net_label)
         l_lay.addStretch(1)
         deck.addWidget(left_panel)
 
-        # CENTER: Arc-Reactor Core + Live Voice Feed + Command Bar
+        # CENTER: Interactive 3D Golden Matrix Sphere + Live Feed + Command Bar
         center_col = QVBoxLayout()
-        center_col.setSpacing(8)
+        center_col.setSpacing(7)
         center_col.setAlignment(Qt.AlignmentFlag.AlignHCenter)
 
         self.reactor = ArcReactorWidget(self)
         self.reactor.clicked.connect(self.mic_clicked.emit)
         center_col.addWidget(self.reactor, alignment=Qt.AlignmentFlag.AlignCenter)
 
-        self._hud_status = QLabel("ALL SYSTEMS NOMINAL — SAY 'HEY TUFFY' OR CLICK CORE")
+        self._hud_status = QLabel("DRAG TO ORBIT 3D MATRIX • CLICK OR SAY 'SIRVA'")
         self._hud_status.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._hud_status.setWordWrap(True)
         self._hud_status.setStyleSheet(
-            f"color: {HUD_CYAN}; font-family: {HUD_MONO}; font-size: 10.5px; "
+            f"color: {HUD_GOLD}; font-family: {HUD_MONO}; font-size: 10px; "
             f"font-weight: 700; background: transparent;"
         )
         center_col.addWidget(self._hud_status)
 
-        # Live action badges strip
         self._badges_row = QHBoxLayout()
         self._badges_row.setSpacing(5)
         self._badges_row.addStretch(1)
@@ -536,41 +663,41 @@ class JarvisHudWindow(QWidget):
         self._hud_feed.setFrameShape(QFrame.Shape.NoFrame)
         self._hud_feed.setOpenExternalLinks(True)
         self._hud_feed.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self._hud_feed.setFixedHeight(108)
+        self._hud_feed.setFixedHeight(104)
         self._hud_feed.setStyleSheet(
             "QTextBrowser {"
-            "  color: #E6FAFF; background: rgba(4, 15, 30, 210);"
-            "  border: 1px solid rgba(0, 240, 255, 85); border-radius: 10px;"
+            "  color: #FFFBEB; background: rgba(16, 11, 4, 220);"
+            "  border: 1px solid rgba(255, 184, 28, 95); border-radius: 10px;"
             "  padding: 7px 10px; font-family: 'Segoe UI', sans-serif; font-size: 12.5px;"
             "}"
             "QScrollBar:vertical { width: 5px; background: transparent; margin: 4px 2px; }"
-            "QScrollBar::handle:vertical { background: rgba(0, 240, 255, 130); border-radius: 2px; }"
+            "QScrollBar::handle:vertical { background: rgba(255, 184, 28, 145); border-radius: 2px; }"
             "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }"
         )
         self._hud_feed.setHtml(
-            "<p style='margin:0; color:#BAE6FD;'>At your service. Standing by for voice or tactical command.</p>"
+            "<p style='margin:0; color:#FFE066;'>SIRVA online. Drag the 3D sphere to orbit, or say 'SIRVA'.</p>"
         )
         center_col.addWidget(self._hud_feed)
 
         cmd_row = QHBoxLayout()
         cmd_row.setSpacing(6)
         self._cmd_input = QLineEdit()
-        self._cmd_input.setPlaceholderText("Issue tactical command to Tuffy...")
+        self._cmd_input.setPlaceholderText("Issue tactical command to SIRVA...")
         self._cmd_input.setStyleSheet(
-            f"QLineEdit {{ background: rgba(6, 18, 34, 215); color: #F8FAFC; "
-            f"border: 1px solid rgba(34, 211, 238, 120); border-radius: 10px; "
+            f"QLineEdit {{ background: rgba(16, 11, 4, 225); color: #FFFBEB; "
+            f"border: 1px solid rgba(255, 184, 28, 130); border-radius: 10px; "
             f"padding: 6px 10px; font-family: {HUD_MONO}; font-size: 11.5px; }}"
-            f"QLineEdit:focus {{ border-color: #7DD3FC; }}"
+            f"QLineEdit:focus {{ border-color: {HUD_GOLD_BRIGHT}; }}"
         )
         self._cmd_input.returnPressed.connect(self._submit_cmd)
         cmd_row.addWidget(self._cmd_input, 1)
 
         send_btn = QPushButton("EXEC")
         send_btn.setStyleSheet(
-            f"QPushButton {{ background: rgba(34, 211, 238, 55); color: #E0F2FE; "
-            f"border: 1px solid {HUD_CYAN}; border-radius: 10px; padding: 6px 12px; "
+            f"QPushButton {{ background: rgba(255, 184, 28, 60); color: #FFFBEB; "
+            f"border: 1px solid {HUD_GOLD}; border-radius: 10px; padding: 6px 12px; "
             f"font-family: {HUD_MONO}; font-size: 11px; font-weight: 700; }}"
-            f"QPushButton:hover {{ background: rgba(34, 211, 238, 145); color: #020617; }}"
+            f"QPushButton:hover {{ background: {HUD_GOLD}; color: #0A0702; }}"
         )
         send_btn.clicked.connect(self._submit_cmd)
         cmd_row.addWidget(send_btn)
@@ -589,32 +716,32 @@ class JarvisHudWindow(QWidget):
 
         self._clock_label = QLabel("00:00:00")
         self._clock_label.setStyleSheet(
-            f"color: #F8FAFC; font-family: {HUD_MONO}; font-size: 28px; font-weight: 700;"
+            f"color: #FFFBEB; font-family: {HUD_MONO}; font-size: 28px; font-weight: 700;"
         )
         r_lay.addWidget(self._clock_label)
 
         self._date_label = QLabel("---")
-        self._date_label.setStyleSheet(f"color: {HUD_CYAN}; font-family: {HUD_MONO}; font-size: 11px;")
+        self._date_label.setStyleSheet(f"color: {HUD_GOLD}; font-family: {HUD_MONO}; font-size: 11px;")
         r_lay.addWidget(self._date_label)
 
-        self._weather_label = QLabel("WEATHER: Scanning local atmosphere...")
+        self._weather_label = QLabel("ATMO: Scanning local atmosphere...")
         self._weather_label.setWordWrap(True)
         self._weather_label.setStyleSheet(
-            f"color: #CBD5E1; background: rgba(15, 23, 42, 160); "
-            f"border: 1px solid rgba(34, 211, 238, 55); border-radius: 8px; "
+            f"color: #FFF3C4; background: rgba(24, 16, 4, 185); "
+            f"border: 1px solid rgba(255, 184, 28, 70); border-radius: 8px; "
             f"padding: 7px 9px; font-family: {HUD_MONO}; font-size: 10.5px;"
         )
         r_lay.addWidget(self._weather_label)
 
-        tact_hdr = QLabel("TACTICAL COMMAND DECK")
-        tact_hdr.setStyleSheet(f"color: {HUD_CYAN}; font-family: {HUD_MONO}; font-size: 11px; font-weight: 700;")
+        tact_hdr = QLabel("◈ TACTICAL COMMAND DECK")
+        tact_hdr.setStyleSheet(f"color: {HUD_GOLD}; font-family: {HUD_MONO}; font-size: 11px; font-weight: 700;")
         r_lay.addWidget(tact_hdr)
 
         tact_btn_style = (
-            f"QPushButton {{ background: rgba(34, 211, 238, 22); color: #E0F2FE; "
-            f"border: 1px solid rgba(34, 211, 238, 90); border-radius: 8px; "
+            f"QPushButton {{ background: rgba(255, 184, 28, 22); color: #FFF3C4; "
+            f"border: 1px solid rgba(255, 184, 28, 95); border-radius: 8px; "
             f"padding: 6px 8px; font-family: {HUD_MONO}; font-size: 10.5px; font-weight: 600; text-align: left; }}"
-            f"QPushButton:hover {{ background: rgba(34, 211, 238, 125); color: #020617; }}"
+            f"QPushButton:hover {{ background: rgba(255, 184, 28, 175); color: #0A0702; }}"
         )
         tactical_actions = [
             ("🎙️  VOICE LISTEN", "__mic__"),
@@ -632,11 +759,11 @@ class JarvisHudWindow(QWidget):
             elif cmd == "__vision__":
                 btn.clicked.connect(self.vision_clicked.emit)
             else:
-                btn.clicked.connect(lambda _c=False, c=cmd: self.command_submitted.emit(c))
+                btn.clicked.connect(lambda _c=False, text=cmd: self.command_submitted.emit(text))
             r_lay.addWidget(btn)
+
         r_lay.addStretch(1)
         deck.addWidget(right_panel)
-
         root.addLayout(deck, 1)
 
     def _submit_cmd(self) -> None:
@@ -748,7 +875,7 @@ class JarvisHudWindow(QWidget):
             except Exception:
                 _emit_safe("ATMO: Telemetry standby")
 
-        threading.Thread(target=_worker, name="TuffyHudWeather", daemon=True).start()
+        threading.Thread(target=_worker, name="SirvaHudWeather", daemon=True).start()
 
     @property
     def state(self) -> WaveState:
@@ -764,7 +891,7 @@ class JarvisHudWindow(QWidget):
         escaped = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", escaped)
         escaped = re.sub(
             r"`([^`]+)`",
-            r"<code style='background:rgba(0,240,255,22); padding:1px 4px; border-radius:3px;'>\1</code>",
+            r"<code style='background:rgba(255,184,28,28); padding:1px 4px; border-radius:3px;'>\1</code>",
             escaped,
         )
         return escaped.replace("\n", "<br/>")
@@ -772,7 +899,7 @@ class JarvisHudWindow(QWidget):
     def _render_feed(self) -> None:
         if not self._messages:
             self._hud_feed.setHtml(
-                "<p style='margin:0; color:#BAE6FD;'>At your service. Standing by for voice or tactical command.</p>"
+                "<p style='margin:0; color:#FFE066;'>SIRVA online. Drag the 3D sphere to orbit, or say 'SIRVA'.</p>"
             )
             return
         blocks: list[str] = []
@@ -780,13 +907,13 @@ class JarvisHudWindow(QWidget):
             fmt = self._format_html(text)
             if role == "user":
                 blocks.append(
-                    f"<p style='margin:0 0 5px 0; color:#00F0FF; font-size:11.5px;'>"
+                    f"<p style='margin:0 0 5px 0; color:#22D3EE; font-size:11.5px;'>"
                     f"<b>YOU:</b> <i>“{fmt}”</i></p>"
                 )
             else:
                 blocks.append(
-                    f"<p style='margin:0 0 6px 0; color:#E6FAFF; font-size:12.5px;'>"
-                    f"<b style='color:#FFB020;'>TUFFY:</b> {fmt}</p>"
+                    f"<p style='margin:0 0 6px 0; color:#FFFBEB; font-size:12.5px;'>"
+                    f"<b style='color:#FFB81C;'>SIRVA:</b> {fmt}</p>"
                 )
         self._hud_feed.setHtml("".join(blocks))
         sb = self._hud_feed.verticalScrollBar()
@@ -806,22 +933,22 @@ class JarvisHudWindow(QWidget):
         cleaned = (text or "").strip()
         if not cleaned:
             return
-        if self._streaming_active and self._messages and self._messages[-1][0] == "tuffy":
-            self._messages[-1] = ("tuffy", cleaned)
+        if self._streaming_active and self._messages and self._messages[-1][0] == "sirva":
+            self._messages[-1] = ("sirva", cleaned)
         else:
             self._streaming_active = True
-            self._messages.append(("tuffy", cleaned))
+            self._messages.append(("sirva", cleaned))
         self._render_feed()
 
     def append_assistant_message(self, text: str) -> None:
         cleaned = (text or "").strip()
         if not cleaned:
             return
-        if self._streaming_active and self._messages and self._messages[-1][0] == "tuffy":
-            self._messages[-1] = ("tuffy", cleaned)
+        if self._streaming_active and self._messages and self._messages[-1][0] == "sirva":
+            self._messages[-1] = ("sirva", cleaned)
             self._streaming_active = False
         else:
-            self._messages.append(("tuffy", cleaned))
+            self._messages.append(("sirva", cleaned))
             if len(self._messages) > 40:
                 self._messages = self._messages[-40:]
         self._render_feed()
@@ -835,8 +962,8 @@ class JarvisHudWindow(QWidget):
         for b in (badges or [])[:4]:
             pill = QLabel(b)
             pill.setStyleSheet(
-                f"color: {HUD_CYAN}; background: rgba(0, 240, 255, 22); "
-                f"border: 1px solid rgba(0, 240, 255, 115); border-radius: 4px; "
+                f"color: {HUD_GOLD_BRIGHT}; background: rgba(255, 184, 28, 26); "
+                f"border: 1px solid rgba(255, 184, 28, 125); border-radius: 4px; "
                 f"padding: 1px 6px; font-family: {HUD_MONO}; font-size: 9.5px; font-weight: 700;"
             )
             self._badges_row.insertWidget(self._badges_row.count() - 1, pill)
@@ -881,7 +1008,7 @@ class JarvisHudWindow(QWidget):
     def set_feed_text(self, text: str) -> None:
         cleaned = (text or "").strip()
         if cleaned:
-            self._messages = [("tuffy", cleaned)]
+            self._messages = [("sirva", cleaned)]
             self._streaming_active = False
             self._render_feed()
 
@@ -893,19 +1020,19 @@ class JarvisHudWindow(QWidget):
         path.addRoundedRect(float(rect.x()), float(rect.y()), float(rect.width()), float(rect.height()), 22.0, 22.0)
 
         bg = QLinearGradient(0, 0, float(self.width()), float(self.height()))
-        bg.setColorAt(0.0, QColor(3, 10, 22, 245))
-        bg.setColorAt(0.5, QColor(5, 16, 34, 242))
-        bg.setColorAt(1.0, QColor(3, 12, 26, 246))
+        bg.setColorAt(0.0, QColor(10, 7, 3, 246))
+        bg.setColorAt(0.5, QColor(18, 12, 4, 244))
+        bg.setColorAt(1.0, QColor(9, 7, 3, 247))
         painter.fillPath(path, bg)
 
-        # Stark holographic double-rim cyan border
-        painter.setPen(QPen(QColor(0, 240, 255, 185), 1.8))
+        # Golden J.A.R.V.I.S. holographic double-rim border
+        painter.setPen(QPen(QColor(255, 184, 28, 195), 1.8))
         painter.drawPath(path)
 
         inner = rect.adjusted(5, 5, -5, -5)
         inner_path = QPainterPath()
         inner_path.addRoundedRect(float(inner.x()), float(inner.y()), float(inner.width()), float(inner.height()), 18.0, 18.0)
-        painter.setPen(QPen(QColor(125, 211, 252, 55), 1.0))
+        painter.setPen(QPen(QColor(255, 224, 102, 58), 1.0))
         painter.drawPath(inner_path)
         painter.end()
 

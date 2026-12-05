@@ -20,7 +20,7 @@
         android:allowBackup="true"
         android:icon="@drawable/ic_tuffy_launcher"
         android:roundIcon="@drawable/ic_tuffy_launcher"
-        android:label="Tuffy"
+        android:label="SIRVA"
         android:supportsRtl="true"
         android:theme="@style/Theme.Tuffy">
 

@@ -11,6 +11,8 @@ data class AccentResult(
 
 object AccentNormalizer {
     private val wakePatterns = listOf(
+        Regex("\\b(?:hey|hay|hi|ok|okay)\\s+(?:serva|silva|sirba|cerva|surva|sirvah|sir\\s+va)\\b", RegexOption.IGNORE_CASE) to "hey sirva",
+        Regex("\\b(?:serva|silva|sirba|cerva|surva|sirvah)\\b", RegexOption.IGNORE_CASE) to "sirva",
         Regex("\\b(?:hey|hay|hi|ok|okay)\\s+(?:taffy|toffee|toughie|teffy|taffi|tufi|tofi|tophi|daffy|duffy|puffy)\\b", RegexOption.IGNORE_CASE) to "hey tuffy",
         Regex("\\b(?:taffy|toffee|toughie|teffy|taffi|tufi|tofi|tophi)\\b", RegexOption.IGNORE_CASE) to "tuffy"
     )
@@ -69,7 +71,7 @@ object AccentNormalizer {
 
     fun isWakePhrase(text: String): Pair<Boolean, String> {
         val norm = normalize(text, includeWake = true).normalized
-        val m = Regex("^(?:hey|hi|hello|ok|okay)?\\s*tuffy\\b[,\\s]*(.*)$", RegexOption.IGNORE_CASE).find(norm)
+        val m = Regex("^(?:hey|hi|hello|ok|okay)?\\s*(?:sirva|tuffy)\\b[,\\s]*(.*)$", RegexOption.IGNORE_CASE).find(norm)
         return if (m != null) {
             Pair(true, m.groupValues[1].trim())
         } else {

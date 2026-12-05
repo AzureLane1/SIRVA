@@ -1,4 +1,4 @@
-name: Build Windows Tuffy.exe
+name: Build Windows SIRVA.exe
 
 on:
   push:
@@ -26,7 +26,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller
 
-      - name: Run Tuffy tests on Windows
+      - name: Run SIRVA tests on Windows
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
@@ -58,14 +58,14 @@ jobs:
           Move-Item -Path "vosk_extract\vosk-model-small-en-us-0.15" -Destination "vosk_model" -Force
           Remove-Item -Path $zipPath, "vosk_extract" -Recurse -Force
 
-      - name: Build standalone Tuffy.exe
+      - name: Build standalone SIRVA.exe
         run: |
           pyinstaller `
             --noconfirm `
             --clean `
             --onefile `
             --windowed `
-            --name Tuffy `
+            --name SIRVA `
             --hidden-import pyttsx3.drivers `
             --hidden-import pyttsx3.drivers.sapi5 `
             --hidden-import pynput.keyboard._win32 `
@@ -81,29 +81,28 @@ jobs:
             --add-data "tuffy/voice/models;tuffy/voice/models" `
             launcher.py
 
-      - name: Upload Tuffy.exe artifact
+      - name: Upload SIRVA.exe artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Tuffy-Windows-exe
-          path: dist/Tuffy.exe
+          name: SIRVA-Windows-exe
+          path: dist/SIRVA.exe
 
-      - name: Publish Tuffy.exe to GitHub Releases
+      - name: Publish SIRVA.exe to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: "Tuffy for Windows (Tuffy.exe)"
+          name: "SIRVA — 3D Holographic AI Assistant (Windows & Android)"
           body: |
-            Standalone Windows build of **Tuffy** — created by **Vivencio Michael Araneta**.
+            Standalone Windows & Android builds of **SIRVA** — created by **Vivencio Michael Araneta**.
             **Ready to use out-of-the-box — online AND offline!** No Python, Git, or API key setup required.
 
             ### Highlights
-            - **Auto-starts with Windows** — runs quietly in your tray whenever you turn on your laptop (toggle anytime in Tray or ⚙ Settings).
-            - **100% Offline Voice & Commands** — built-in offline Vosk speech recognition + offline TTS so apps, brightness, volume, media, timers, alarms, math, unit conversions, world clocks, sticky notes, and laptop files work even with zero internet!
-            - **No Shouting Needed** — ultra-sensitive conversational mic + live AGC hears a calm normal voice effortlessly.
-            - **Instant Responses + Native Siri Cards** — local fast-path (<30ms) + in-overlay News, Weather, Knowledge, Dictionary, Calculator, Currency/Unit Converter & World Clock cards.
+            - **Interactive 3D Golden J.A.R.V.I.S. Holographic Matrix** — slowly rotates in true 3D perspective; click & drag to orbit/spin freely, scroll to zoom, click to speak!
+            - **Crisp Wake Word ("SIRVA" / "Hey SIRVA")** — effortless to pronounce, 100% offline Vosk + Neural spotting, live Gemini 4 Hydrogen streaming.
+            - **Auto-starts with Windows** — runs quietly in your tray whenever you turn on your laptop.
 
             ### How to run
-            1. Download **`Tuffy.exe`** below and double-click it once.
-            2. Say **"Tuffy"** in a normal voice (or press `Ctrl+Space`)!
-          files: dist/Tuffy.exe
+            1. Download **`SIRVA.exe`** (Windows) or **`SIRVA-Android.apk`** (Android) below.
+            2. Say **"SIRVA"** (or press `Ctrl+Space` / tap the 3D Golden Matrix)!
+          files: dist/SIRVA.exe
           make_latest: true

@@ -20,7 +20,7 @@ import threading
 import time
 from typing import Any, Callable
 
-from tuffy.personality import DEFAULT_WAKE_ALIASES, WAKE_PREFIXES, WakeMatch, WakePhraseDetector
+from tuffy.personality import DEFAULT_WAKE_ALIASES, SIRVA_WAKE_ALIASES, WAKE_PREFIXES, WakeMatch, WakePhraseDetector
 from tuffy.voice.accent import normalize_accented_transcript
 from tuffy.voice.dsp import HighPassFilter, boost_frame_to_pcm16, clean_and_normalize_speech, compute_rms
 from tuffy.voice.neural_wake import NeuralWakeWordDetector
@@ -93,14 +93,19 @@ def _sensitivity_params(energy_threshold: int) -> tuple[float, float]:
 
 def _build_wake_grammar_phrases(wake_word: str) -> list[str]:
     """Build compact wake-word grammar list for instant local Vosk spotting."""
-    base = wake_word.strip().lower() or "tuffy"
+    base = wake_word.strip().lower() or "sirva"
     aliases = [base]
-    if base == "tuffy":
+    if base == "sirva":
+        aliases.extend(SIRVA_WAKE_ALIASES)
+    elif base == "tuffy":
         aliases.extend(DEFAULT_WAKE_ALIASES)
     phrases: set[str] = set(aliases)
     for prefix in WAKE_PREFIXES[:5]:  # hey, hi, hello, ok, okay
         phrases.add(f"{prefix} {base}")
-        if base == "tuffy":
+        if base == "sirva":
+            phrases.add(f"{prefix} serva")
+            phrases.add(f"{prefix} silva")
+        elif base == "tuffy":
             phrases.add(f"{prefix} taffy")
             phrases.add(f"{prefix} toffee")
     return sorted(phrases)
@@ -111,7 +116,7 @@ class VoiceListener:
 
     def __init__(
         self,
-        wake_word: str = "tuffy",
+        wake_word: str = "sirva",
         device_index: int | None = None,
         energy_threshold: int = 70,
         ambient_duration: float = 0.45,

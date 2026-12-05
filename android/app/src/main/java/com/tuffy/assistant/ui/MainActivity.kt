@@ -166,23 +166,23 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun buildRootLayout(): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#030A16"))
+            setBackgroundColor(Color.parseColor("#0A0702"))
             setPadding(dp(14), dp(16), dp(14), dp(14))
         }
 
-        // Top Iron Man J.A.R.V.I.S. HUD Header Bar
+        // Top 3D Golden SIRVA OS HUD Header Bar
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         val title = TextView(this).apply {
-            text = "◈ J.A.R.V.I.S. // TUFFY"
-            setTextColor(Color.parseColor("#00F0FF"))
-            textSize = 15.5f
+            text = "◈ SIRVA // 3D OS"
+            setTextColor(Color.parseColor("#FFB81C"))
+            textSize = 16f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
-        val hudBtn = makeSmallButton("⚡ HUD") { toggleJarvisHud() }
+        val hudBtn = makeSmallButton("⚡ 3D") { toggleJarvisHud() }
         val memBtn = makeSmallButton("Mem") { openMemoryDialog() }
         val newBtn = makeSmallButton("New") { resetConversation() }
         val setBtn = makeSmallButton("⚙") { openSettingsDialog() }
@@ -221,7 +221,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
         root.addView(chatScroll)
 
-        // 1-Click Stark Tactical Quick-Action Chips
+        // 1-Click Golden Tactical Quick-Action Chips
         val chipsRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, dp(6), 0, dp(6))
@@ -241,8 +241,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 isAllCaps = false
                 textSize = 11f
                 typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-                setTextColor(Color.parseColor("#BAE6FD"))
-                background = pillDrawable("#061A30", "#00F0FF", 8)
+                setTextColor(Color.parseColor("#FFE066"))
+                background = pillDrawable("#181104", "#FFB81C", 8)
                 minHeight = 0
                 minimumHeight = 0
                 setPadding(dp(10), dp(6), dp(10), dp(6))
@@ -260,10 +260,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
         root.addView(chipsScroll)
 
-        // Centerpiece Holographic J.A.R.V.I.S. Arc-Reactor Core (ACTIVE BY DEFAULT — tap core to speak!)
+        // Centerpiece Interactive 3D Golden SIRVA Matrix Sphere (drag to rotate 3D, tap to speak!)
         jarvisCore = JarvisCoreView(this).apply {
             visibility = if (jarvisModeActive) View.VISIBLE else View.GONE
-            layoutParams = LinearLayout.LayoutParams(dp(186), dp(186)).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(208), dp(208)).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
                 topMargin = dp(4)
                 bottomMargin = dp(4)
@@ -272,7 +272,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
         root.addView(jarvisCore)
 
-        // 60 FPS Holographic Sound Wave (alternate compact view when HUD toggled off)
+        // 60 FPS Holographic Sound Wave (alternate compact view when 3D toggled off)
         soundWave = SoundWaveView(this).apply {
             visibility = if (jarvisModeActive) View.GONE else View.VISIBLE
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(64))
@@ -280,8 +280,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         root.addView(soundWave)
 
         statusLabel = TextView(this).apply {
-            text = "J.A.R.V.I.S. OS ONLINE — TAP ARC-REACTOR OR SAY \"HEY TUFFY\""
-            setTextColor(Color.parseColor("#7DD3FC"))
+            text = "DRAG TO ROTATE 3D SIRVA • TAP OR SAY \"SIRVA\""
+            setTextColor(Color.parseColor("#FFE066"))
             textSize = 10.5f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             gravity = Gravity.CENTER
@@ -289,18 +289,18 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
         root.addView(statusLabel)
 
-        // Stark Tactical Command Bar + Mic button
+        // Golden Tactical Command Bar + Mic button
         val inputRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         inputBox = EditText(this).apply {
-            hint = "Issue command to J.A.R.V.I.S. // Tuffy..."
-            setHintTextColor(Color.parseColor("#38BDF8"))
-            setTextColor(Color.parseColor("#E6FAFF"))
+            hint = "Issue command to SIRVA..."
+            setHintTextColor(Color.parseColor("#D97706"))
+            setTextColor(Color.parseColor("#FFFBEB"))
             textSize = 13.5f
             typeface = Typeface.MONOSPACE
-            background = pillDrawable("#05162A", "#00F0FF", 10)
+            background = pillDrawable("#140E04", "#FFB81C", 10)
             setPadding(dp(14), dp(10), dp(14), dp(10))
             imeOptions = EditorInfo.IME_ACTION_SEND
             setSingleLine(true)

@@ -76,8 +76,19 @@ def test_arc_reactor_and_sparkline_widgets_standalone():
     reactor.set_state(WaveState.SPEAKING)
     reactor.set_audio_level(0.9)
     reactor.set_cpu_readout(55)
+    old_ry = reactor._rot_y
+    reactor.rotate_by(40.0, -15.0)
+    assert reactor._rot_y != old_ry
     reactor.step_animation()
     reactor.repaint()
+
+    from tuffy.personality import WakePhraseDetector
+
+    det = WakePhraseDetector("sirva")
+    m1 = det.match("Hey Sirva, run diagnostics")
+    assert m1.triggered and m1.trailing_command == "run diagnostics"
+    m2 = det.match("Serva check battery")
+    assert m2.triggered and m2.trailing_command == "check battery"
 
     gauge = RadialGaugeWidget("CPU CORE")
     gauge.show()

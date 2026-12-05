@@ -1,4 +1,4 @@
-name: Build Android Tuffy-Android.apk
+name: Build Android SIRVA-Android.apk
 
 on:
   push:
@@ -26,21 +26,21 @@ jobs:
         with:
           gradle-version: "8.8"
 
-      - name: Run Android Unit Tests & Build Tuffy-Android.apk
+      - name: Run Android Unit Tests & Build SIRVA-Android.apk
         working-directory: android
         run: |
           gradle testDebugUnitTest assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk ../Tuffy-Android.apk
+          cp app/build/outputs/apk/debug/app-debug.apk ../SIRVA-Android.apk
 
-      - name: Upload Tuffy-Android.apk artifact
+      - name: Upload SIRVA-Android.apk artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Tuffy-Android-apk
-          path: Tuffy-Android.apk
+          name: SIRVA-Android-apk
+          path: SIRVA-Android.apk
 
-      - name: Publish Tuffy-Android.apk to GitHub Releases
+      - name: Publish SIRVA-Android.apk to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          files: Tuffy-Android.apk
+          files: SIRVA-Android.apk
           make_latest: true

@@ -31,7 +31,7 @@ class TuffyConfig(context: Context) {
         set(value) = prefs.edit().putString("model", value.trim()).apply()
 
     var wakeWord: String
-        get() = prefs.getString("wake_word", "hey tuffy")?.trim()?.lowercase().orEmpty().ifEmpty { "hey tuffy" }
+        get() = prefs.getString("wake_word", "hey sirva")?.trim()?.lowercase().orEmpty().ifEmpty { "hey sirva" }
         set(value) = prefs.edit().putString("wake_word", value.trim().lowercase()).apply()
 
     var wakeWordEnabled: Boolean

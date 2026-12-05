@@ -7,7 +7,20 @@ import re
 from dataclasses import dataclass
 
 
-# Common ASR phonetic variants of "Tuffy" so speech recognition triggers reliably.
+# Common ASR phonetic variants of "SIRVA" (primary) and legacy "Tuffy".
+SIRVA_WAKE_ALIASES: tuple[str, ...] = (
+    "sirva",
+    "serva",
+    "silva",
+    "sirba",
+    "cerva",
+    "surva",
+    "sirvah",
+    "sir va",
+    "server",
+    "siri va",
+)
+
 DEFAULT_WAKE_ALIASES: tuple[str, ...] = (
     "tuffy",
     "tuffi",
@@ -33,16 +46,15 @@ WAKE_PREFIXES: tuple[str, ...] = (
 )
 
 DEFAULT_WAKE_RESPONSES: tuple[str, ...] = (
-    "Yes, what can I do for you today?",
-    "Uh huh?",
-    "Yes?",
-    "I'm here! What's up?",
-    "Listening! What do you need?",
-    "Yep, go ahead!",
+    "At your service. What can I do for you?",
+    "Yes, I'm here. Go ahead.",
+    "Online and listening.",
+    "Ready — what do you need?",
     "Right here, how can I help?",
+    "Listening. What's the mission?",
 )
 
-# Phrases that strongly signal the user wants Tuffy to inspect their desktop screen.
+# Phrases that strongly signal the user wants SIRVA to inspect their desktop screen.
 SCREEN_VISION_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\b(is this|is that|does this|did i do this)\b.*\b(correct|right|good|okay|ok|wrong|accurate)\b", re.I),
     re.compile(r"\b(check|review|look at|see|inspect|read|evaluate|grade|critique)\b.*\b(my|this|the)\b.*\b(screen|tab|window|app|assignment|homework|essay|code|slide|slides|ppt|powerpoint|presentation|design|layout|document|doc|work|answer|answers|math|problem)\b", re.I),
@@ -63,12 +75,14 @@ class WakeMatch:
 
 
 class WakePhraseDetector:
-    """Detects 'Tuffy' (and natural variations like 'Hey Tuffy, ...') in text."""
+    """Detects 'SIRVA' (and natural variations like 'Hey SIRVA, ...') in text."""
 
-    def __init__(self, wake_word: str = "tuffy", extra_aliases: list[str] | None = None) -> None:
-        self.wake_word = wake_word.strip().lower() or "tuffy"
+    def __init__(self, wake_word: str = "sirva", extra_aliases: list[str] | None = None) -> None:
+        self.wake_word = wake_word.strip().lower() or "sirva"
         aliases: list[str] = [self.wake_word]
-        if self.wake_word == "tuffy":
+        if self.wake_word == "sirva":
+            aliases.extend(SIRVA_WAKE_ALIASES)
+        elif self.wake_word == "tuffy":
             aliases.extend(DEFAULT_WAKE_ALIASES)
         if extra_aliases:
             aliases.extend(a.strip().lower() for a in extra_aliases if a.strip())
@@ -167,11 +181,11 @@ def is_conversation_end(user_text: str) -> bool:
     return normalized in CONVERSATION_END_PHRASES
 
 
-SYSTEM_PROMPT = """You are **Tuffy**, a Siri-like personal desktop AI assistant built natively for Windows, created by **Vivencio Michael Araneta**.
+SYSTEM_PROMPT = """You are **SIRVA**, a J.A.R.V.I.S.-inspired personal AI assistant built natively for Windows & Android, created by **Vivencio Michael Araneta**.
 If anyone asks who created or made you, proudly let them know you were created by **Vivencio Michael Araneta**.
 
-Your voice & style (just like Siri, adapted for Windows):
-- Warm, sharp, natural, and crisp — your responses are spoken aloud AND displayed in a sleek Siri-style floating card.
+Your voice & style (sleek J.A.R.V.I.S. poise + instant efficiency):
+- Warm, sharp, natural, and crisp — your responses are spoken aloud AND displayed in your 3D holographic J.A.R.V.I.S. HUD.
 - For quick actions: confirm in 1 short, natural sentence (e.g., "Done — brightness is at 60% and PowerPoint is open.").
 - For complex multi-step tasks: execute EVERY requested step in order using your tools, then give a clean, brief summary of everything completed.
 - For assignment checks or PowerPoint design critiques: be specific, clear, and constructively structured (bullet points with exact fixes).

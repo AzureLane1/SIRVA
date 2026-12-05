@@ -47,7 +47,7 @@ class TuffyConfig:
     backend_url: str = DEFAULT_BACKEND_URL
     use_vertex_ai: bool = False
     model: str = DEFAULT_MODEL
-    wake_word: str = "tuffy"
+    wake_word: str = "sirva"
     wake_word_enabled: bool = True
     hotkey: str = "ctrl+space"
     tts_enabled: bool = True
@@ -70,13 +70,12 @@ class TuffyConfig:
     post_speech_silence: float = 0.9
     wake_responses: list[str] = field(
         default_factory=lambda: [
-            "Yes, what can I do for you today?",
-            "Uh huh?",
-            "Yes?",
-            "I'm here! What's up?",
-            "Listening! What do you need?",
-            "Yep, go ahead!",
+            "At your service. What can I do for you?",
+            "Yes, I'm here. Go ahead.",
+            "Online and listening.",
+            "Ready — what do you need?",
             "Right here, how can I help?",
+            "Listening. What's the mission?",
         ]
     )
 
@@ -107,6 +106,10 @@ class TuffyConfig:
         if cfg.model.strip().lower() in DEPRECATED_MODELS:
             cfg.model = DEFAULT_MODEL
 
+        # Auto-migrate legacy default wake word "tuffy" -> easier-to-pronounce "sirva"
+        if cfg.wake_word.strip().lower() == "tuffy":
+            cfg.wake_word = "sirva"
+
         # Upgrade old high default (300) to far-field sensitive threshold (90)
         if cfg.energy_threshold == 300:
             cfg.energy_threshold = 90
@@ -115,7 +118,7 @@ class TuffyConfig:
         if abs(float(cfg.post_speech_silence) - 2.0) < 0.05:
             cfg.post_speech_silence = 0.9
 
-        # Ensure empty saved backend_url upgrades to the hosted Tuffy Cloud backend
+        # Ensure empty saved backend_url upgrades to the hosted SIRVA Cloud backend
         if not cfg.backend_url.strip() and DEFAULT_BACKEND_URL:
             cfg.backend_url = DEFAULT_BACKEND_URL
 

@@ -13,6 +13,8 @@ from dataclasses import dataclass
 
 # Phonetic wake-word variants commonly produced by ASR across global accents
 ACCENT_WAKE_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"\b(?:hey|hay|hi|ok|okay)\s+(?:serva|silva|sirba|cerva|surva|sirvah|sir\s+va)\b", re.I), "hey sirva"),
+    (re.compile(r"\b(?:serva|silva|sirba|cerva|surva|sirvah)\b", re.I), "sirva"),
     (re.compile(r"\b(?:hey|hay|hi|ok|okay)\s+(?:taffy|toffee|toughie|teffy|taffi|tufi|tofi|tophi|daffy|duffy|puffy)\b", re.I), "hey tuffy"),
     (re.compile(r"\b(?:taffy|toffee|toughie|teffy|taffi|tufi|tofi|tophi)\b", re.I), "tuffy"),
 )
