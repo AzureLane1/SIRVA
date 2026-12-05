@@ -1,0 +1,37 @@
+name: Publish SIRVA-Datasets.zip
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "datasets/**"
+      - ".github/workflows/publish-datasets.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish-datasets:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Package SIRVA-Datasets.zip
+        run: |
+          zip -rq SIRVA-Datasets.zip datasets/
+          ls -lh SIRVA-Datasets.zip
+
+      - name: Upload SIRVA-Datasets.zip artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SIRVA-Datasets-zip
+          path: SIRVA-Datasets.zip
+
+      - name: Publish SIRVA-Datasets.zip to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          files: SIRVA-Datasets.zip
+          make_latest: true
