@@ -18,11 +18,11 @@
 
     <application
         android:allowBackup="true"
-        android:icon="@drawable/ic_tuffy_launcher"
-        android:roundIcon="@drawable/ic_tuffy_launcher"
+        android:icon="@drawable/ic_sirva_launcher"
+        android:roundIcon="@drawable/ic_sirva_launcher"
         android:label="SIRVA"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Tuffy">
+        android:theme="@style/Theme.Sirva">
 
         <activity
             android:name=".ui.MainActivity"
@@ -40,7 +40,7 @@
         </activity>
 
         <service
-            android:name=".voice.TuffyVoiceService"
+            android:name=".voice.SirvaVoiceService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
     </application>

@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "com.tuffy.assistant"
+    namespace = "com.sirva.assistant"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.tuffy.assistant"
+        applicationId = "com.sirva.assistant"
         minSdk = 26
         targetSdk = 35
         versionCode = 1

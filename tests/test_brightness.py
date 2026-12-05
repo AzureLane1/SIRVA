@@ -2,7 +2,7 @@
 
 import pytest
 
-from tuffy.tools import brightness
+from sirva.tools import brightness
 
 
 @pytest.mark.parametrize(

@@ -8,13 +8,13 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
 from PyQt6.QtWidgets import QApplication
 
-from tuffy.config import TuffyConfig
-from tuffy.tools.sticky_notes_store import StickyNoteStore
-from tuffy.ui.overlay import TuffyOverlay
-from tuffy.ui.settings_dialog import SettingsDialog
-from tuffy.ui.sticky_note import StickyNoteManager
-from tuffy.ui.tray import create_tuffy_icon
-from tuffy.ui.waveform import SoundWaveWidget, WaveState
+from sirva.config import SirvaConfig
+from sirva.tools.sticky_notes_store import StickyNoteStore
+from sirva.ui.overlay import SirvaOverlay
+from sirva.ui.settings_dialog import SettingsDialog
+from sirva.ui.sticky_note import StickyNoteManager
+from sirva.ui.tray import create_sirva_icon
+from sirva.ui.waveform import SoundWaveWidget, WaveState
 
 
 @pytest.fixture(scope="module")
@@ -38,7 +38,7 @@ def test_sound_wave_widget_renders_all_states(qapp):
 
 
 def test_floating_overlay_and_sticky_note_manager(qapp, tmp_path: Path):
-    overlay = TuffyOverlay(auto_hide_seconds=0)
+    overlay = SirvaOverlay(auto_hide_seconds=0)
     overlay.show_overlay()
     overlay.set_state(WaveState.LISTENING, "Listening...")
     overlay.set_transcript("Set brightness to 60%")
@@ -63,20 +63,20 @@ def test_floating_overlay_and_sticky_note_manager(qapp, tmp_path: Path):
 
 
 def test_settings_dialog_and_tray_icon(qapp):
-    icon = create_tuffy_icon()
+    icon = create_sirva_icon()
     assert not icon.isNull()
 
-    cfg = TuffyConfig(gemini_api_key="AIza-test", wake_word="tuffy")
+    cfg = SirvaConfig(gemini_api_key="AIza-test", wake_word="sirva")
     dlg = SettingsDialog(cfg)
     updated = dlg.updated_config()
     assert updated.gemini_api_key == "AIza-test"
-    assert updated.wake_word == "tuffy"
+    assert updated.wake_word == "sirva"
     dlg.close()
 
 
 def test_controller_initialization_and_tts_cleaner(qapp):
-    from tuffy.controller import TuffyController, _to_pynput_hotkey
-    from tuffy.voice.tts import clean_text_for_speech
+    from sirva.controller import SirvaController, _to_pynput_hotkey
+    from sirva.voice.tts import clean_text_for_speech
 
     assert _to_pynput_hotkey("ctrl+space") == "<ctrl>+<space>"
     assert _to_pynput_hotkey("alt+t") == "<alt>+t"
@@ -86,8 +86,8 @@ def test_controller_initialization_and_tts_cleaner(qapp):
     assert "`" not in cleaned
     assert "Review slides" in cleaned
 
-    cfg = TuffyConfig(gemini_api_key="", wake_word_enabled=False, tts_enabled=False)
-    ctrl = TuffyController(app=qapp, config=cfg)
+    cfg = SirvaConfig(gemini_api_key="", wake_word_enabled=False, tts_enabled=False)
+    ctrl = SirvaController(app=qapp, config=cfg)
     assert ctrl.jarvis_hud is not None
     assert ctrl.brain is not None
     assert ctrl.edge_glow is not None
@@ -99,8 +99,8 @@ def test_controller_initialization_and_tts_cleaner(qapp):
 
 
 def test_memory_dialog_renders(qapp, tmp_path: Path):
-    from tuffy.memory.learning import AdaptiveMemory
-    from tuffy.ui.memory_dialog import MemoryDialog
+    from sirva.memory.learning import AdaptiveMemory
+    from sirva.ui.memory_dialog import MemoryDialog
 
     mem = AdaptiveMemory(db_path=tmp_path / "ui_mem.db")
     mem.save_preference("theme", "dark")
@@ -111,7 +111,7 @@ def test_memory_dialog_renders(qapp, tmp_path: Path):
 
 
 def test_overlay_clears_visual_chat_on_hide_but_preserves_memory(qapp):
-    overlay = TuffyOverlay(auto_hide_seconds=0)
+    overlay = SirvaOverlay(auto_hide_seconds=0)
     overlay.show_overlay()
     overlay.append_user_message("Open PowerPoint")
     overlay.append_assistant_message("Opened PowerPoint. Do you want me to review your slides?")
@@ -131,7 +131,7 @@ def test_overlay_clears_visual_chat_on_hide_but_preserves_memory(qapp):
 
 
 def test_siri_rich_card_renders_all_kinds_and_clears_on_hide(qapp):
-    overlay = TuffyOverlay(auto_hide_seconds=0)
+    overlay = SirvaOverlay(auto_hide_seconds=0)
     overlay.show_overlay()
 
     sample_cards = [

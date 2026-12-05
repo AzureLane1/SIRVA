@@ -7,11 +7,11 @@ from types import SimpleNamespace
 
 from google.genai import types
 
-from tuffy.ai.brain import TuffyBrain
-from tuffy.config import TuffyConfig
-from tuffy.memory.learning import AdaptiveMemory
-from tuffy.tools.sticky_notes_store import StickyNoteStore
-from tuffy.tools.timers import TimerManager
+from sirva.ai.brain import SirvaBrain
+from sirva.config import SirvaConfig
+from sirva.memory.learning import AdaptiveMemory
+from sirva.tools.sticky_notes_store import StickyNoteStore
+from sirva.tools.timers import TimerManager
 
 
 def test_adaptive_memory_learns_habits_routines_preferences_and_tfidf(tmp_path: Path):
@@ -63,7 +63,7 @@ def test_adaptive_memory_learns_habits_routines_preferences_and_tfidf(tmp_path: 
 
     # Adaptive context block includes routines, preferences, habits, and similar episodes
     ctx_block = reloaded.build_adaptive_context("activate study mode")
-    assert "[Tuffy Adaptive Memory]" in ctx_block
+    assert "[Sirva Adaptive Memory]" in ctx_block
     assert "study mode" in ctx_block
     assert "minimal dark slides" in ctx_block
 
@@ -72,7 +72,7 @@ def test_brain_complex_multi_step_chain_and_persistent_learning(tmp_path: Path):
     store = StickyNoteStore(storage_path=tmp_path / "notes.json")
     mem = AdaptiveMemory(db_path=tmp_path / "memory.db")
     timers = TimerManager()
-    cfg = TuffyConfig(gemini_api_key="AQ.test-key")
+    cfg = SirvaConfig(gemini_api_key="AQ.test-key")
 
     step = {"n": 0}
 
@@ -106,7 +106,7 @@ def test_brain_complex_multi_step_chain_and_persistent_learning(tmp_path: Path):
                 text="All set! I learned your exam prep routine, placed your sticky note, and started a 25-minute timer.",
             )
 
-    brain = TuffyBrain(cfg, store, memory=mem, timers=timers, client=SimpleNamespace(models=FakeMultiStepModels()))
+    brain = SirvaBrain(cfg, store, memory=mem, timers=timers, client=SimpleNamespace(models=FakeMultiStepModels()))
     reply = brain.ask("Learn my exam prep routine, place an exam prep sticky note for tomorrow, and set a 25 minute timer")
     timers.cancel_all()
 
@@ -119,12 +119,12 @@ def test_brain_complex_multi_step_chain_and_persistent_learning(tmp_path: Path):
 
 def test_brain_barge_in_cancellation_while_thinking(tmp_path: Path):
     store = StickyNoteStore(storage_path=tmp_path / "notes.json")
-    cfg = TuffyConfig(gemini_api_key="AQ.test-key")
+    cfg = SirvaConfig(gemini_api_key="AQ.test-key")
     cancel_ev = threading.Event()
 
     class SlowModels:
         def generate_content(self, model, contents, config):
-            # Simulate user calling out "Tuffy!" / "Taffy!" while Gemini is thinking
+            # Simulate user calling out "Sirva!" / "Taffy!" while Gemini is thinking
             cancel_ev.set()
             return SimpleNamespace(
                 function_calls=[],
@@ -132,7 +132,7 @@ def test_brain_barge_in_cancellation_while_thinking(tmp_path: Path):
                 text="This stale response should be discarded.",
             )
 
-    brain = TuffyBrain(cfg, store, client=SimpleNamespace(models=SlowModels()))
+    brain = SirvaBrain(cfg, store, client=SimpleNamespace(models=SlowModels()))
     reply = brain.ask("Long complex query", cancel_event=cancel_ev)
     assert reply.cancelled is True
     assert reply.text == ""
@@ -158,7 +158,7 @@ def test_brain_preserves_tool_findings_for_follow_up_answer(tmp_path: Path):
     store = StickyNoteStore(storage_path=tmp_path / "notes.json")
     sample = tmp_path / "BiologyDeck.pptx"
     sample.write_text("slides", encoding="utf-8")
-    cfg = TuffyConfig(gemini_api_key="AQ.test-key")
+    cfg = SirvaConfig(gemini_api_key="AQ.test-key")
 
     seen_turn2_history: list[str] = []
     call_idx = {"n": 0}
@@ -194,7 +194,7 @@ def test_brain_preserves_tool_findings_for_follow_up_answer(tmp_path: Path):
                 text="Opening BiologyDeck.pptx now!",
             )
 
-    brain = TuffyBrain(cfg, store, client=SimpleNamespace(models=FakeTwoTurnModels()))
+    brain = SirvaBrain(cfg, store, client=SimpleNamespace(models=FakeTwoTurnModels()))
     r1 = brain.ask("Find my BiologyDeck presentation")
     assert r1.expects_reply is True
     assert "Do you want me to open it?" in r1.text

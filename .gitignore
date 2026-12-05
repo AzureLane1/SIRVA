@@ -12,7 +12,7 @@ env/
 
 # Secrets & local user data
 .env
-.tuffy/
+.sirva/
 *.log
 
 # IDE / OS

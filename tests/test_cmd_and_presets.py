@@ -4,13 +4,13 @@ from pathlib import Path
 
 import pytest
 
-from tuffy.ai.local_router import LocalIntentRouter
-from tuffy.memory.learning import AdaptiveMemory
-from tuffy.memory.presets import DEFAULT_SMART_PRESETS, OnlineIntentClassifier
-from tuffy.tools import cmd_tools
-from tuffy.tools.registry import ToolExecutionContext, TuffyToolset
-from tuffy.tools.sticky_notes_store import StickyNoteStore
-from tuffy.tools.timers import TimerManager
+from sirva.ai.local_router import LocalIntentRouter
+from sirva.memory.learning import AdaptiveMemory
+from sirva.memory.presets import DEFAULT_SMART_PRESETS, OnlineIntentClassifier
+from sirva.tools import cmd_tools
+from sirva.tools.registry import ToolExecutionContext, SirvaToolset
+from sirva.tools.sticky_notes_store import StickyNoteStore
+from sirva.tools.timers import TimerManager
 
 
 SAMPLE_WINDOWS_BATTERY_HTML = """
@@ -39,7 +39,7 @@ def test_parse_windows_battery_report_html():
 
 def test_cmd_safety_guardrails_and_execution():
     # Safe diagnostic commands are allowed
-    for safe_cmd in ("ipconfig", "systeminfo", "powercfg /batteryreport", "ping google.com -n 2", "tasklist", "echo hello tuffy"):
+    for safe_cmd in ("ipconfig", "systeminfo", "powercfg /batteryreport", "ping google.com -n 2", "tasklist", "echo hello sirva"):
         ok, _reason = cmd_tools.is_safe_cmd(safe_cmd)
         assert ok is True, f"Expected safe CMD '{safe_cmd}' to be allowed"
 
@@ -48,9 +48,9 @@ def test_cmd_safety_guardrails_and_execution():
         ok, reason = cmd_tools.is_safe_cmd(bad_cmd)
         assert ok is False and reason, f"Expected destructive CMD '{bad_cmd}' to be blocked"
 
-    res = cmd_tools.run_cmd_command("echo Tuffy CMD Ready")
+    res = cmd_tools.run_cmd_command("echo Sirva CMD Ready")
     assert res["ok"] is True
-    assert "Tuffy CMD Ready" in res["output"]
+    assert "Sirva CMD Ready" in res["output"]
     assert res["rich_card"]["kind"] == "terminal"
 
 
@@ -80,7 +80,7 @@ def test_pretrained_presets_and_continuous_online_self_training(tmp_path: Path):
     assert lbl2 == "list_top_processes"
     assert conf2 >= 0.45
 
-    # Continuous self-training: recording a brand-new user slang phrase teaches Tuffy immediately!
+    # Continuous self-training: recording a brand-new user slang phrase teaches Sirva immediately!
     mem.record_interaction(
         "juice vitality audit",
         "Your battery health is 90%.",
@@ -111,7 +111,7 @@ def test_local_router_cmd_battery_health_and_smart_presets(tmp_path: Path, monke
     mem = AdaptiveMemory(db_path=tmp_path / "router_mem.db")
     timers = TimerManager()
     ctx = ToolExecutionContext(sticky_store=store, memory=mem, timers=timers)
-    router = LocalIntentRouter(TuffyToolset(ctx))
+    router = LocalIntentRouter(SirvaToolset(ctx))
 
     # Direct CMD command
     r_cmd = router.handle("run cmd echo Hello from CMD", fast_path=True)
@@ -137,8 +137,8 @@ def test_local_router_cmd_battery_health_and_smart_presets(tmp_path: Path, monke
     assert r_bh.rich_card["kind"] == "terminal"
 
     # Built-in Smart Preset ("study mode") runs offline with zero API calls!
-    monkeypatch.setattr("tuffy.tools.brightness.set_brightness", lambda lvl: {"ok": True, "brightness": 55, "badge": "Brightness 55%", "message": "Set brightness to 55%"})
-    monkeypatch.setattr("tuffy.tools.volume.set_mute", lambda muted: {"ok": True, "muted": muted, "badge": "Muted", "message": "Muted"})
+    monkeypatch.setattr("sirva.tools.brightness.set_brightness", lambda lvl: {"ok": True, "brightness": 55, "badge": "Brightness 55%", "message": "Set brightness to 55%"})
+    monkeypatch.setattr("sirva.tools.volume.set_mute", lambda muted: {"ok": True, "muted": muted, "badge": "Muted", "message": "Muted"})
 
     r_preset = router.handle("activate study mode", fast_path=True)
     assert r_preset.handled is True

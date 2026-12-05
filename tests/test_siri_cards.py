@@ -4,18 +4,18 @@ from pathlib import Path
 
 import pytest
 
-from tuffy.ai.local_router import LocalIntentRouter
-from tuffy.tools import siri_cards
-from tuffy.tools.registry import ToolExecutionContext, TuffyToolset
-from tuffy.tools.sticky_notes_store import StickyNoteStore
-from tuffy.tools.timers import TimerManager
+from sirva.ai.local_router import LocalIntentRouter
+from sirva.tools import siri_cards
+from sirva.tools.registry import ToolExecutionContext, SirvaToolset
+from sirva.tools.sticky_notes_store import StickyNoteStore
+from sirva.tools.timers import TimerManager
 
 
 def _make_router(tmp_path: Path) -> tuple[LocalIntentRouter, ToolExecutionContext]:
     store = StickyNoteStore(storage_path=tmp_path / "notes.json")
     timers = TimerManager()
     ctx = ToolExecutionContext(sticky_store=store, timers=timers)
-    toolset = TuffyToolset(ctx)
+    toolset = SirvaToolset(ctx)
     return LocalIntentRouter(toolset), ctx
 
 

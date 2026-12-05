@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "TuffyAndroid"
+rootProject.name = "SirvaAndroid"
 include(":app")

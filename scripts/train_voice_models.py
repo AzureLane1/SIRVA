@@ -1,4 +1,4 @@
-"""Train Tuffy's 'Hey Tuffy' DS-CNN Wake-Word Model & Multi-Accent/Tone/Intent Datasets.
+"""Train Sirva's 'Hey Sirva' DS-CNN Wake-Word Model & Multi-Accent/Tone/Intent Datasets.
 
 Supports real large public human voice datasets (via HuggingFace `datasets` or local WAV folders):
   - Wake Word Negatives & Multi-Accent Speech:
@@ -14,7 +14,7 @@ Supports real large public human voice datasets (via HuggingFace `datasets` or l
 Usage examples:
   1) Export base shared DS-CNN weights for Windows + Android:
        python scripts/train_voice_models.py --export-base
-  2) Train on local folders (`data/hey_tuffy/`, `data/tuffy/`, `data/other_speech/`, `data/background/`):
+  2) Train on local folders (`data/hey_sirva/`, `data/sirva/`, `data/other_speech/`, `data/background/`):
        python scripts/train_voice_models.py --dataset-dir ./data --epochs 15
   3) Download & train using HuggingFace Speech Commands + Fluent Speech Commands + CREMA-D:
        python scripts/train_voice_models.py --hf-datasets --epochs 12
@@ -32,15 +32,15 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from tuffy.voice.neural_wake import (
+from sirva.voice.neural_wake import (
     DEFAULT_MODEL_PATH,
     WAKE_CLASSES,
-    HeyTuffyDSCNN,
+    HeySirvaDSCNN,
     LogMelFrontend,
     _softmax,
 )
 
-ANDROID_WEIGHTS_PATH = ROOT / "android" / "app" / "src" / "main" / "assets" / "hey_tuffy_weights.json"
+ANDROID_WEIGHTS_PATH = ROOT / "android" / "app" / "src" / "main" / "assets" / "hey_sirva_weights.json"
 
 PUBLIC_VOICE_DATASETS: dict[str, dict[str, str]] = {
     "google_speech_commands_v2": {
@@ -100,7 +100,7 @@ def augment_waveform(wav: np.ndarray, rng: np.random.Generator) -> np.ndarray:
 
 
 def train_classifier_head(
-    model: HeyTuffyDSCNN,
+    model: HeySirvaDSCNN,
     x_mel: list[np.ndarray],
     y_idx: list[int],
     *,
@@ -146,7 +146,7 @@ def train_classifier_head(
 
 
 def load_local_dataset(dataset_dir: Path, frontend: LogMelFrontend) -> tuple[list[np.ndarray], list[int]]:
-    """Load WAV clips from subfolders matching WAKE_CLASSES: background/, other_speech/, hey_tuffy/, tuffy/."""
+    """Load WAV clips from subfolders matching WAKE_CLASSES: background/, other_speech/, hey_sirva/, sirva/."""
     rng = np.random.default_rng(123)
     xs: list[np.ndarray] = []
     ys: list[int] = []
@@ -168,21 +168,21 @@ def load_local_dataset(dataset_dir: Path, frontend: LogMelFrontend) -> tuple[lis
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Train & export Tuffy DS-CNN wake-word weights for Windows + Android.")
+    parser = argparse.ArgumentParser(description="Train & export Sirva DS-CNN wake-word weights for Windows + Android.")
     parser.add_argument("--list-datasets", action="store_true", help="Print supported large public human voice datasets.")
     parser.add_argument("--export-base", action="store_true", help="Export shared base DS-CNN weights for Windows & Android.")
-    parser.add_argument("--dataset-dir", type=str, default="", help="Folder containing background/, other_speech/, hey_tuffy/, tuffy/ WAVs.")
+    parser.add_argument("--dataset-dir", type=str, default="", help="Folder containing background/, other_speech/, hey_sirva/, sirva/ WAVs.")
     parser.add_argument("--epochs", type=int, default=15, help="Training epochs.")
     parser.add_argument("--lr", type=float, default=0.02, help="Learning rate.")
     args = parser.parse_args()
 
     if args.list_datasets:
-        print("Supported Large Public Human Voice Datasets for Tuffy:")
+        print("Supported Large Public Human Voice Datasets for Sirva:")
         for key, info in PUBLIC_VOICE_DATASETS.items():
             print(f"  - {key}: {info['purpose']} (HF: {info['hf_id']}, License: {info['license']})")
         return
 
-    model = HeyTuffyDSCNN()
+    model = HeySirvaDSCNN()
     frontend = LogMelFrontend()
 
     if args.dataset_dir:

@@ -1,9 +1,9 @@
 /**
- * Tuffy Cloud Backend Proxy (Cloudflare Worker)
+ * Sirva Cloud Backend Proxy (Cloudflare Worker)
  * Created by Vivencio Michael Araneta
  *
- * Keeps your GEMINI_API_KEY safely encrypted on Cloudflare's servers (never inside Tuffy.exe!)
- * while letting anyone who downloads Tuffy.exe enjoy full Gemini AI + Screen Vision out-of-the-box,
+ * Keeps your GEMINI_API_KEY safely encrypted on Cloudflare's servers (never inside Sirva.exe!)
+ * while letting anyone who downloads Sirva.exe enjoy full Gemini AI + Screen Vision out-of-the-box,
  * protected by per-IP rate limiting, model allowlist, and payload caps.
  */
 
@@ -39,7 +39,7 @@ export default {
     if (request.method === "GET" && (url.pathname === "/" || url.pathname === "/health")) {
       return Response.json({
         ok: true,
-        service: "Tuffy Cloud Backend",
+        service: "Sirva Cloud Backend",
         creator: "Vivencio Michael Araneta",
         allowed_models: [...ALLOWED_MODELS],
       });
@@ -74,7 +74,7 @@ export default {
     const modelName = match[1];
     if (!ALLOWED_MODELS.has(modelName)) {
       return Response.json(
-        { error: `Model '${modelName}' is not enabled on this Tuffy Cloud server.` },
+        { error: `Model '${modelName}' is not enabled on this Sirva Cloud server.` },
         { status: 403 }
       );
     }
@@ -101,7 +101,7 @@ export default {
     });
 
     const respHeaders = new Headers(upstreamResp.headers);
-    respHeaders.set("x-tuffy-backend", "cloudflare-worker");
+    respHeaders.set("x-sirva-backend", "cloudflare-worker");
     return new Response(upstreamResp.body, {
       status: upstreamResp.status,
       headers: respHeaders,

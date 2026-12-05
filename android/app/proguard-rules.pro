@@ -1,1 +1,1 @@
--keep class com.tuffy.assistant.** { *; }
+-keep class com.sirva.assistant.** { *; }

@@ -12,21 +12,21 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import numpy as np
 from PyQt6.QtWidgets import QApplication
 
-from tuffy.ai.brain import TuffyBrain
-from tuffy.ai.knowledge_datasets import (
+from sirva.ai.brain import SirvaBrain
+from sirva.ai.knowledge_datasets import (
     AI_DATASET_CATALOG,
     THINKING_AND_RESPONSE_CALIBRATION,
     lookup_offline_knowledge,
     summarize_integrated_datasets,
 )
-from tuffy.ai.local_router import LocalIntentRouter
-from tuffy.config import TuffyConfig
-from tuffy.memory.presets import OnlineIntentClassifier
-from tuffy.tools.registry import ToolExecutionContext, TuffyToolset
-from tuffy.tools.sticky_notes_store import StickyNoteStore
-from tuffy.ui.overlay import TuffyOverlay
-from tuffy.voice.dsp import boost_frame_to_pcm16
-from tuffy.voice.offline_stt import extract_confident_vosk_text
+from sirva.ai.local_router import LocalIntentRouter
+from sirva.config import SirvaConfig
+from sirva.memory.presets import OnlineIntentClassifier
+from sirva.tools.registry import ToolExecutionContext, SirvaToolset
+from sirva.tools.sticky_notes_store import StickyNoteStore
+from sirva.ui.overlay import SirvaOverlay
+from sirva.voice.dsp import boost_frame_to_pcm16
+from sirva.voice.offline_stt import extract_confident_vosk_text
 
 
 def test_boost_frame_outputs_true_digital_silence_on_room_noise():
@@ -72,7 +72,7 @@ def test_online_or_offline_never_misfires_media_pause(tmp_path: Path):
 
     store = StickyNoteStore(storage_path=tmp_path / "s_notes.json")
     ctx = ToolExecutionContext(sticky_store=store)
-    router = LocalIntentRouter(TuffyToolset(ctx))
+    router = LocalIntentRouter(SirvaToolset(ctx))
     res = router.handle("are you online or offline yeah right now", fast_path=True)
     assert res.handled is True
     assert "play / pause" not in res.text.lower()
@@ -80,7 +80,7 @@ def test_online_or_offline_never_misfires_media_pause(tmp_path: Path):
 
 
 def test_brain_repeated_tool_call_infinite_loop_circuit_breaker(tmp_path: Path):
-    """If Gemini ever tries to call the same tool infinitely, TuffyBrain breaks cleanly instead of hanging."""
+    """If Gemini ever tries to call the same tool infinitely, SirvaBrain breaks cleanly instead of hanging."""
     call_counter = {"n": 0}
 
     class LoopingModels:
@@ -90,8 +90,8 @@ def test_brain_repeated_tool_call_infinite_loop_circuit_breaker(tmp_path: Path):
             return SimpleNamespace(candidates=[], function_calls=[fc], text="")
 
     store = StickyNoteStore(storage_path=tmp_path / "loop_notes.json")
-    cfg = TuffyConfig(gemini_api_key="test-key")
-    brain = TuffyBrain(cfg, store, client=SimpleNamespace(models=LoopingModels()))
+    cfg = SirvaConfig(gemini_api_key="test-key")
+    brain = SirvaBrain(cfg, store, client=SimpleNamespace(models=LoopingModels()))
     reply = brain.ask("do a complicated loop test please")
     assert reply.text
     assert call_counter["n"] <= 3
@@ -100,7 +100,7 @@ def test_brain_repeated_tool_call_infinite_loop_circuit_breaker(tmp_path: Path):
 def test_overlay_stops_idle_timer_when_hidden_and_caps_messages():
     """Overlay must not spin its 42 FPS rim timer while hidden, and _messages must stay bounded."""
     app = QApplication.instance() or QApplication([])
-    overlay = TuffyOverlay(auto_hide_seconds=0)
+    overlay = SirvaOverlay(auto_hide_seconds=0)
     assert not overlay._rim_timer.isActive()
 
     overlay.show_overlay()
@@ -127,7 +127,7 @@ def test_integrated_ai_datasets_catalog_and_offline_knowledge():
 def test_word_header_auto_top_and_real_date_injection(tmp_path: Path, monkeypatch):
     """Name/Section/Date headers must auto-place at TOP (never split words like 'visi|ble') and Brain injects real date."""
     from datetime import datetime
-    from tuffy.tools import office
+    from sirva.tools import office
 
     assert office._looks_like_document_header("Name: Student\nSection: BSIT 3-A\nDate: Today") is True
     assert office._looks_like_document_header("The practical applications of AI automation are already visible.") is False
@@ -142,13 +142,13 @@ def test_word_header_auto_top_and_real_date_injection(tmp_path: Path, monkeypatc
 
     # Verify select_tools_for includes read_open_word_document & write_in_word for 'humanize it' and 'Put a name, section and date'
     store = StickyNoteStore(storage_path=tmp_path / "w_notes.json")
-    toolset = TuffyToolset(ToolExecutionContext(sticky_store=store))
+    toolset = SirvaToolset(ToolExecutionContext(sticky_store=store))
     for q in ("humanize it", "Put a name, section and date"):
         names = {fn.__name__ for fn in toolset.select_tools_for(q)}
         assert "read_open_word_document" in names
         assert "write_in_word" in names
 
-    # Verify TuffyBrain injects the REAL current local year/date into Gemini prompts
+    # Verify SirvaBrain injects the REAL current local year/date into Gemini prompts
     prompts: list[str] = []
 
     class FakeModels:
@@ -158,7 +158,7 @@ def test_word_header_auto_top_and_real_date_injection(tmp_path: Path, monkeypatc
                     prompts.append(p.text)
             return SimpleNamespace(candidates=[], function_calls=[], text="Done!")
 
-    brain = TuffyBrain(TuffyConfig(gemini_api_key="test-key"), store, client=SimpleNamespace(models=FakeModels()))
+    brain = SirvaBrain(SirvaConfig(gemini_api_key="test-key"), store, client=SimpleNamespace(models=FakeModels()))
     brain.ask("Put a name, section and date in Word")
     cur_year = str(datetime.now().year)
     assert any("Current Local Date & Time:" in p and cur_year in p for p in prompts)

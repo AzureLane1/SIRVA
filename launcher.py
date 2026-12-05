@@ -1,6 +1,6 @@
-"""Top-level launcher script for running Tuffy directly or bundling with PyInstaller."""
+"""Top-level launcher script for running Sirva directly or bundling with PyInstaller."""
 
-from tuffy.__main__ import main
+from sirva.__main__ import main
 
 
 if __name__ == "__main__":

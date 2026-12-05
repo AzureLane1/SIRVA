@@ -9,14 +9,14 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PyQt6.QtWidgets import QApplication
 
-from tuffy.ai.brain import TuffyBrain
-from tuffy.ai.local_router import LocalIntentRouter
-from tuffy.config import TuffyConfig
-from tuffy.memory.learning import AdaptiveMemory
-from tuffy.tools.registry import ToolExecutionContext, TuffyToolset
-from tuffy.tools.sticky_notes_store import StickyNoteStore
-from tuffy.ui.jarvis_hud import ArcReactorWidget, JarvisHudWindow, RadialGaugeWidget, SparklineWidget
-from tuffy.ui.waveform import WaveState
+from sirva.ai.brain import SirvaBrain
+from sirva.ai.local_router import LocalIntentRouter
+from sirva.config import SirvaConfig
+from sirva.memory.learning import AdaptiveMemory
+from sirva.tools.registry import ToolExecutionContext, SirvaToolset
+from sirva.tools.sticky_notes_store import StickyNoteStore
+from sirva.ui.jarvis_hud import ArcReactorWidget, JarvisHudWindow, RadialGaugeWidget, SparklineWidget
+from sirva.ui.waveform import WaveState
 
 
 def _get_app() -> QApplication:
@@ -82,7 +82,7 @@ def test_arc_reactor_and_sparkline_widgets_standalone():
     reactor.step_animation()
     reactor.repaint()
 
-    from tuffy.personality import WakePhraseDetector
+    from sirva.personality import WakePhraseDetector
 
     det = WakePhraseDetector("sirva")
     m1 = det.match("Hey Sirva, run diagnostics")
@@ -120,7 +120,7 @@ def test_local_router_jarvis_hud_and_diagnostics(tmp_path):
         timers=None,
         on_jarvis_hud=lambda enabled: toggled.append(bool(enabled)),
     )
-    toolset = TuffyToolset(ctx)
+    toolset = SirvaToolset(ctx)
     router = LocalIntentRouter(toolset)
 
     res_open = router.handle("activate jarvis mode", fast_path=True)
@@ -142,8 +142,8 @@ def test_local_router_jarvis_hud_and_diagnostics(tmp_path):
 
 
 def test_brain_injects_jarvis_persona_when_hud_active(tmp_path):
-    """When jarvis_mode=True, TuffyBrain includes the J.A.R.V.I.S. HUD Mode persona block."""
-    cfg = TuffyConfig()
+    """When jarvis_mode=True, SirvaBrain includes the J.A.R.V.I.S. HUD Mode persona block."""
+    cfg = SirvaConfig()
     memory = AdaptiveMemory(db_path=tmp_path / "mem.db")
     sticky = StickyNoteStore(storage_path=tmp_path / "stickies.json")
 
@@ -170,7 +170,7 @@ def test_brain_injects_jarvis_persona_when_hud_active(tmp_path):
     fake_client.models.generate_content.side_effect = _fake_generate
     fake_client.models.generate_content_stream.side_effect = _fake_stream
 
-    brain = TuffyBrain(cfg, sticky, memory=memory, client=fake_client)
+    brain = SirvaBrain(cfg, sticky, memory=memory, client=fake_client)
 
     reply = brain.ask("give me a status update on the project", jarvis_mode=True)
     assert "nominal" in reply.text.lower()

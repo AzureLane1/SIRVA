@@ -1,33 +1,33 @@
 """Tests for wake-word detection, Siri-like personality, and screen-vision intent detection."""
 
-from tuffy.personality import Personality, WakePhraseDetector, should_attach_screen
+from sirva.personality import Personality, WakePhraseDetector, should_attach_screen
 
 
 def test_wake_word_exact_and_prefixed():
-    det = WakePhraseDetector("tuffy")
+    det = WakePhraseDetector("sirva")
 
-    m1 = det.match("Tuffy")
+    m1 = det.match("Sirva")
     assert m1.triggered is True
     assert m1.trailing_command == ""
 
-    m2 = det.match("Hey Tuffy!")
+    m2 = det.match("Hey Sirva!")
     assert m2.triggered is True
     assert m2.trailing_command == ""
 
-    m3 = det.match("Hey Tuffy, set brightness to 60 percent")
+    m3 = det.match("Hey Sirva, set brightness to 60 percent")
     assert m3.triggered is True
     assert m3.trailing_command == "set brightness to 60 percent"
 
 
 def test_wake_word_phonetic_aliases():
-    det = WakePhraseDetector("tuffy")
-    for heard in ("taffy", "toffee open spotify", "ok tuffi check my screen"):
+    det = WakePhraseDetector("sirva")
+    for heard in ("serva", "silva open spotify", "ok sirba check my screen"):
         m = det.match(heard)
-        assert m.triggered is True, f"Expected '{heard}' to trigger Tuffy"
+        assert m.triggered is True, f"Expected '{heard}' to trigger SIRVA"
 
 
 def test_wake_word_ignores_unrelated_speech():
-    det = WakePhraseDetector("tuffy")
+    det = WakePhraseDetector("sirva")
     assert det.match("hello world").triggered is False
     assert det.match("what is the weather today").triggered is False
     assert det.match("").triggered is False
@@ -56,7 +56,7 @@ def test_should_attach_screen_for_assignments_and_ppt():
 
 
 def test_expects_follow_up_and_conversation_end():
-    from tuffy.personality import expects_follow_up, is_conversation_end
+    from sirva.personality import expects_follow_up, is_conversation_end
 
     assert expects_follow_up("I found PitchDeck.pptx. Do you want me to open it?") is True
     assert expects_follow_up("Would you like me to add that to tomorrow's sticky note?") is True

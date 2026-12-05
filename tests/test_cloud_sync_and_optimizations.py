@@ -3,12 +3,12 @@
 import time
 from pathlib import Path
 
-from tuffy.ai.local_router import LocalIntentRouter
-from tuffy.memory.cloud_sync import CloudSyncManager, resolve_sync_directory
-from tuffy.memory.learning import AdaptiveMemory
-from tuffy.tools import files as file_tools
-from tuffy.tools.registry import ToolExecutionContext, TuffyToolset
-from tuffy.tools.sticky_notes_store import StickyNoteStore
+from sirva.ai.local_router import LocalIntentRouter
+from sirva.memory.cloud_sync import CloudSyncManager, resolve_sync_directory
+from sirva.memory.learning import AdaptiveMemory
+from sirva.tools import files as file_tools
+from sirva.tools.registry import ToolExecutionContext, SirvaToolset
+from sirva.tools.sticky_notes_store import StickyNoteStore
 
 
 def test_two_way_google_drive_sync_merges_across_two_laptops(tmp_path: Path):
@@ -28,8 +28,8 @@ def test_two_way_google_drive_sync_merges_across_two_laptops(tmp_path: Path):
     res_a = sync_a.sync_now()
     assert res_a["ok"] is True
     assert res_a["rich_card"]["kind"] == "metric"
-    assert (fake_gdrive / "TuffyData" / "tuffy_cloud_sync.json").exists()
-    assert (fake_gdrive / "TuffyData" / "memory_backup.db").exists()
+    assert (fake_gdrive / "SirvaData" / "sirva_cloud_sync.json").exists()
+    assert (fake_gdrive / "SirvaData" / "memory_backup.db").exists()
 
     # Laptop B starts fresh with its own local preference + note, then syncs with the SAME Google Drive!
     mem_b = AdaptiveMemory(db_path=tmp_path / "laptop_b" / "memory.db")
@@ -102,7 +102,7 @@ def test_local_router_google_drive_sync_and_window_snapping(tmp_path: Path):
     store = StickyNoteStore(storage_path=tmp_path / "r_notes.json")
     sync = CloudSyncManager(mem, store, enabled=True, sync_dir=str(fake_gdrive))
     ctx = ToolExecutionContext(sticky_store=store, memory=mem, cloud_sync=sync)
-    router = LocalIntentRouter(TuffyToolset(ctx))
+    router = LocalIntentRouter(SirvaToolset(ctx))
 
     r_sync = router.handle("sync my data to google drive", fast_path=True)
     assert r_sync.handled is True
@@ -114,15 +114,15 @@ def test_local_router_google_drive_sync_and_window_snapping(tmp_path: Path):
     assert r_snap.executed_tools[0]["name"] == "snap_active_window"
     assert r_snap.executed_tools[0]["args"]["direction"] == "left"
 
-    assert resolve_sync_directory(str(fake_gdrive)) == fake_gdrive / "TuffyData"
+    assert resolve_sync_directory(str(fake_gdrive)) == fake_gdrive / "SirvaData"
 
 
 def test_off_study_mode_deactivates_restores_state_and_cancels_timer(tmp_path: Path, monkeypatch):
     """Saying 'off study mode' (and variants) must turn Study Mode OFF, restore brightness/audio, and stop its timer."""
-    from tuffy.tools import brightness as brightness_tools
-    from tuffy.tools import registry as reg_mod
-    from tuffy.tools import volume as volume_tools
-    from tuffy.tools.timers import TimerManager
+    from sirva.tools import brightness as brightness_tools
+    from sirva.tools import registry as reg_mod
+    from sirva.tools import volume as volume_tools
+    from sirva.tools.timers import TimerManager
 
     reg_mod._ACTIVE_PRESET_STATE.clear()
     state = {"brightness": 85, "volume": 65, "muted": False}
@@ -151,7 +151,7 @@ def test_off_study_mode_deactivates_restores_state_and_cancels_timer(tmp_path: P
 
     # 1. Activate Study Mode -> snapshots brightness=85, muted=False; sets 55%, muted=True, 25m timer
     ctx1 = ToolExecutionContext(sticky_store=store, memory=mem, timers=timers)
-    r_on = LocalIntentRouter(TuffyToolset(ctx1)).handle("activate study mode", fast_path=True)
+    r_on = LocalIntentRouter(SirvaToolset(ctx1)).handle("activate study mode", fast_path=True)
     assert r_on.handled is True
     assert r_on.executed_tools[0]["name"] == "run_preset_mode"
     assert state["brightness"] == 55
@@ -160,7 +160,7 @@ def test_off_study_mode_deactivates_restores_state_and_cancels_timer(tmp_path: P
 
     # 2. Say "off study mode" -> MUST stop Study Mode, restore 85%, unmute, and cancel the 25m timer!
     ctx2 = ToolExecutionContext(sticky_store=store, memory=mem, timers=timers)
-    r_off = LocalIntentRouter(TuffyToolset(ctx2)).handle("off study mode", fast_path=True)
+    r_off = LocalIntentRouter(SirvaToolset(ctx2)).handle("off study mode", fast_path=True)
     assert r_off.handled is True
     assert r_off.executed_tools[0]["name"] == "stop_preset_mode"
     assert "Turned off Study Mode" in r_off.text
@@ -171,23 +171,23 @@ def test_off_study_mode_deactivates_restores_state_and_cancels_timer(tmp_path: P
     # 3. Verify natural deactivation variants never activate Study Mode
     for phrase in ("turn off study mode", "stop study mode", "study mode off", "done studying", "normal mode"):
         ctx_v = ToolExecutionContext(sticky_store=store, memory=mem, timers=timers)
-        rv = LocalIntentRouter(TuffyToolset(ctx_v)).handle(phrase, fast_path=True)
+        rv = LocalIntentRouter(SirvaToolset(ctx_v)).handle(phrase, fast_path=True)
         assert rv.handled is True, phrase
         assert rv.executed_tools[0]["name"] == "stop_preset_mode", phrase
 
     # 4. Toggle chip: first click ON, second click OFF
     ctx_t1 = ToolExecutionContext(sticky_store=store, memory=mem, timers=timers)
-    rt1 = LocalIntentRouter(TuffyToolset(ctx_t1)).handle("toggle study mode", fast_path=True)
+    rt1 = LocalIntentRouter(SirvaToolset(ctx_t1)).handle("toggle study mode", fast_path=True)
     assert rt1.executed_tools[0]["name"] == "run_preset_mode"
 
     ctx_t2 = ToolExecutionContext(sticky_store=store, memory=mem, timers=timers)
-    rt2 = LocalIntentRouter(TuffyToolset(ctx_t2)).handle("toggle study mode", fast_path=True)
+    rt2 = LocalIntentRouter(SirvaToolset(ctx_t2)).handle("toggle study mode", fast_path=True)
     assert rt2.executed_tools[0]["name"] == "stop_preset_mode"
     assert timers.list_timers()["count"] == 0
 
     # 5. "focus mode" must activate Focus Mode (NOT call focus_window("mode")!)
     ctx_f = ToolExecutionContext(sticky_store=store, memory=mem, timers=timers)
-    rf = LocalIntentRouter(TuffyToolset(ctx_f)).handle("focus mode", fast_path=True)
+    rf = LocalIntentRouter(SirvaToolset(ctx_f)).handle("focus mode", fast_path=True)
     assert rf.executed_tools[0]["name"] == "run_preset_mode"
     timers.cancel_all()
 

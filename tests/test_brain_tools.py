@@ -1,22 +1,22 @@
-"""Tests for TuffyBrain Gemini function-calling loop, tool schemas, and screen vision."""
+"""Tests for SirvaBrain Gemini function-calling loop, tool schemas, and screen vision."""
 
 from pathlib import Path
 from types import SimpleNamespace
 
 from google.genai import types
 
-from tuffy.ai.brain import TuffyBrain
-from tuffy.config import TuffyConfig
-from tuffy.tools.registry import ToolExecutionContext, TuffyToolset
-from tuffy.tools.sticky_notes_store import StickyNoteStore
-from tuffy.tools.vision import ScreenCapture
+from sirva.ai.brain import SirvaBrain
+from sirva.config import SirvaConfig
+from sirva.tools.registry import ToolExecutionContext, SirvaToolset
+from sirva.tools.sticky_notes_store import StickyNoteStore
+from sirva.tools.vision import ScreenCapture
 
 
 def test_all_tool_declarations_valid_for_google_genai(tmp_path: Path):
     """Verify every bound tool method converts cleanly into a Gemini FunctionDeclaration."""
     store = StickyNoteStore(storage_path=tmp_path / "notes.json")
     ctx = ToolExecutionContext(sticky_store=store)
-    toolset = TuffyToolset(ctx)
+    toolset = SirvaToolset(ctx)
 
     decls = [types.FunctionDeclaration.from_callable_with_api_option(callable=fn) for fn in toolset.all_tools()]
     names = {d.name for d in decls}
@@ -52,7 +52,7 @@ def test_all_tool_declarations_valid_for_google_genai(tmp_path: Path):
 def test_brain_executes_sticky_note_tool_call(tmp_path: Path):
     """End-to-end tool loop: Gemini calls create_sticky_note -> note created -> final answer."""
     store = StickyNoteStore(storage_path=tmp_path / "notes.json")
-    cfg = TuffyConfig(gemini_api_key="test-key")
+    cfg = SirvaConfig(gemini_api_key="test-key")
 
     call_count = {"n": 0}
 
@@ -83,7 +83,7 @@ def test_brain_executes_sticky_note_tool_call(tmp_path: Path):
             )
 
     fake_client = SimpleNamespace(models=FakeModels())
-    brain = TuffyBrain(cfg, store, client=fake_client)
+    brain = SirvaBrain(cfg, store, client=fake_client)
 
     reply = brain.ask("Place a sticky note with what I need to do tomorrow")
     assert reply.error is None
@@ -96,7 +96,7 @@ def test_brain_executes_sticky_note_tool_call(tmp_path: Path):
 def test_brain_proactively_attaches_screenshot_for_ppt_review(tmp_path: Path, monkeypatch):
     """Asking 'how is this design?' automatically captures screen and sends JPEG bytes to Gemini."""
     store = StickyNoteStore(storage_path=tmp_path / "notes.json")
-    cfg = TuffyConfig(gemini_api_key="test-key")
+    cfg = SirvaConfig(gemini_api_key="test-key")
 
     fake_shot = ScreenCapture(
         image_bytes=b"\xff\xd8\xff\xe0FAKEJPEG",
@@ -105,7 +105,7 @@ def test_brain_proactively_attaches_screenshot_for_ppt_review(tmp_path: Path, mo
         height=720,
         active_window_title="Microsoft PowerPoint - PitchDeck.pptx",
     )
-    monkeypatch.setattr("tuffy.ai.brain.capture_screen", lambda **kwargs: fake_shot)
+    monkeypatch.setattr("sirva.ai.brain.capture_screen", lambda **kwargs: fake_shot)
 
     captured_contents = []
 
@@ -118,7 +118,7 @@ def test_brain_proactively_attaches_screenshot_for_ppt_review(tmp_path: Path, mo
                 text="Your slide has a clean title, but try increasing contrast on the subtitle.",
             )
 
-    brain = TuffyBrain(cfg, store, client=SimpleNamespace(models=FakeModels()))
+    brain = SirvaBrain(cfg, store, client=SimpleNamespace(models=FakeModels()))
     reply = brain.ask("How is this design?")
 
     assert reply.used_vision is True
@@ -138,14 +138,14 @@ def test_brain_routes_ai_studio_aq_keys_by_default_and_supports_vertex_opt_in(tm
         calls.append(kwargs)
         return SimpleNamespace(**kwargs)
 
-    monkeypatch.setattr("tuffy.ai.brain.genai.Client", fake_client)
+    monkeypatch.setattr("sirva.ai.brain.genai.Client", fake_client)
 
-    brain_studio_aq = TuffyBrain(TuffyConfig(gemini_api_key="AQ.fake-ai-studio-key"), store)
+    brain_studio_aq = SirvaBrain(SirvaConfig(gemini_api_key="AQ.fake-ai-studio-key"), store)
     brain_studio_aq._get_client()
     assert calls[-1]["vertexai"] is False
 
-    brain_vertex = TuffyBrain(
-        TuffyConfig(gemini_api_key="AQ.fake-vertex-key", use_vertex_ai=True),
+    brain_vertex = SirvaBrain(
+        SirvaConfig(gemini_api_key="AQ.fake-vertex-key", use_vertex_ai=True),
         store,
     )
     brain_vertex._get_client()
@@ -154,11 +154,11 @@ def test_brain_routes_ai_studio_aq_keys_by_default_and_supports_vertex_opt_in(tm
 
 def test_config_default_and_legacy_model_migration(tmp_path: Path):
     """Default model should be gemini-4-hydrogen, and saved gemini-2.5-flash configs auto-upgrade."""
-    assert TuffyConfig().model == "gemini-4-hydrogen"
+    assert SirvaConfig().model == "gemini-4-hydrogen"
 
     cfg_path = tmp_path / "config.json"
     cfg_path.write_text('{"model": "gemini-2.5-flash", "gemini_api_key": "AQ.test"}', encoding="utf-8")
-    loaded = TuffyConfig.load(config_path=cfg_path)
+    loaded = SirvaConfig.load(config_path=cfg_path)
     assert loaded.model == "gemini-4-hydrogen"
 
 

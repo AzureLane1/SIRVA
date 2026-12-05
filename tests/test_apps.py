@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from tuffy.tools.apps import index_start_menu_apps, resolve_app_match
+from sirva.tools.apps import index_start_menu_apps, resolve_app_match
 
 
 def test_resolve_known_windows_apps():

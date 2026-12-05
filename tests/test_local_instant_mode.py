@@ -1,23 +1,23 @@
-"""Tests for zero-API-key Local Instant Mode and Hosted Tuffy Cloud Backend URL routing."""
+"""Tests for zero-API-key Local Instant Mode and Hosted Sirva Cloud Backend URL routing."""
 
 from pathlib import Path
 from types import SimpleNamespace
 
-from tuffy.ai.brain import TuffyBrain
-from tuffy.config import TuffyConfig
-from tuffy.memory.learning import AdaptiveMemory
-from tuffy.tools.sticky_notes_store import StickyNoteStore
-from tuffy.tools.timers import TimerManager
+from sirva.ai.brain import SirvaBrain
+from sirva.config import SirvaConfig
+from sirva.memory.learning import AdaptiveMemory
+from sirva.tools.sticky_notes_store import StickyNoteStore
+from sirva.tools.timers import TimerManager
 
 
 def test_zero_api_key_local_instant_mode_works_out_of_the_box(tmp_path: Path):
     store = StickyNoteStore(storage_path=tmp_path / "notes.json")
     mem = AdaptiveMemory(db_path=tmp_path / "memory.db")
     timers = TimerManager()
-    cfg = TuffyConfig(gemini_api_key="", backend_url="")
+    cfg = SirvaConfig(gemini_api_key="", backend_url="")
     assert cfg.has_ai_access is False
 
-    brain = TuffyBrain(cfg, store, memory=mem, timers=timers)
+    brain = SirvaBrain(cfg, store, memory=mem, timers=timers)
 
     # Creator identity works immediately without any API key
     r_creator = brain.ask("Who created you?")
@@ -57,21 +57,21 @@ def test_hosted_cloud_backend_url_configures_genai_client(tmp_path: Path, monkey
         captured.update(kwargs)
         return SimpleNamespace(**kwargs)
 
-    monkeypatch.setattr("tuffy.ai.brain.genai.Client", fake_client)
+    monkeypatch.setattr("sirva.ai.brain.genai.Client", fake_client)
 
-    cfg = TuffyConfig(gemini_api_key="", backend_url="https://tuffy-cloud-backend.example.workers.dev/")
+    cfg = SirvaConfig(gemini_api_key="", backend_url="https://sirva-cloud-backend.example.workers.dev/")
     assert cfg.has_cloud_backend is True
     assert cfg.has_ai_access is True
 
-    brain = TuffyBrain(cfg, store)
+    brain = SirvaBrain(cfg, store)
     client = brain._get_client()
     assert client is not None
     assert captured["vertexai"] is False
-    assert captured["http_options"].base_url == "https://tuffy-cloud-backend.example.workers.dev"
+    assert captured["http_options"].base_url == "https://sirva-cloud-backend.example.workers.dev"
 
-    # Default fresh config is ready out-of-the-box with the hosted Tuffy Cloud backend
-    default_cfg = TuffyConfig()
+    # Default fresh config is ready out-of-the-box with the hosted Sirva Cloud backend
+    default_cfg = SirvaConfig()
     assert default_cfg.has_cloud_backend is True
     assert default_cfg.has_ai_access is True
-    assert "tuffy-cloud-backend.michaelaraneta457.workers.dev" in default_cfg.backend_url
+    assert "michaelaraneta457.workers.dev" in default_cfg.backend_url
 

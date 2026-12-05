@@ -3,8 +3,8 @@
 import math
 import numpy as np
 
-from tuffy.voice.dsp import HighPassFilter, clean_and_normalize_speech, compute_rms
-from tuffy.voice.stt import SAMPLE_RATE, VoiceListener
+from sirva.voice.dsp import HighPassFilter, clean_and_normalize_speech, compute_rms
+from sirva.voice.stt import SAMPLE_RATE, VoiceListener
 
 
 def test_high_pass_filter_strips_low_frequency_fan_hum():
@@ -48,7 +48,7 @@ def test_clean_and_normalize_suppresses_background_and_boosts_far_voice():
 
 
 def test_voice_listener_defaults_wait_2_5_seconds_and_adjusts_sensitivity():
-    vl = VoiceListener(wake_word="tuffy", energy_threshold=90, post_speech_silence=2.5)
+    vl = VoiceListener(wake_word="sirva", energy_threshold=90, post_speech_silence=2.5)
     assert vl.post_speech_silence == 2.5
 
     vl.set_sensitivity(50)

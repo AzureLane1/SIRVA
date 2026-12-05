@@ -1,4 +1,4 @@
-"""Tests for Deep Neural Network 'Hey Tuffy' waveform detector + Temporal Integration,
+"""Tests for Deep Neural Network 'Hey Sirva' waveform detector + Temporal Integration,
 real-time vocal tone/prosody analyzer, and multi-accent/Taglish normalizer.
 """
 
@@ -7,23 +7,23 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from tuffy.ai.brain import TuffyBrain
-from tuffy.ai.local_router import LocalIntentRouter
-from tuffy.config import TuffyConfig
-from tuffy.tools.registry import ToolExecutionContext, TuffyToolset
-from tuffy.tools.sticky_notes_store import StickyNoteStore
-from tuffy.voice.accent import normalize_accented_transcript
-from tuffy.voice.neural_wake import (
+from sirva.ai.brain import SirvaBrain
+from sirva.ai.local_router import LocalIntentRouter
+from sirva.config import SirvaConfig
+from sirva.tools.registry import ToolExecutionContext, SirvaToolset
+from sirva.tools.sticky_notes_store import StickyNoteStore
+from sirva.voice.accent import normalize_accented_transcript
+from sirva.voice.neural_wake import (
     DEFAULT_MODEL_PATH,
-    HeyTuffyDSCNN,
+    HeySirvaDSCNN,
     LogMelFrontend,
     NeuralWakeWordDetector,
     TemporalIntegrator,
 )
-from tuffy.voice.prosody import analyze_voice_prosody
+from sirva.voice.prosody import analyze_voice_prosody
 
 
-def test_temporal_integrator_rejects_noise_spike_and_triggers_sustained_hey_tuffy():
+def test_temporal_integrator_rejects_noise_spike_and_triggers_sustained_hey_sirva():
     """Single noise spikes must NOT trigger; sustained neural wake scores integrate and trigger once."""
     integ = TemporalIntegrator(window_size=6, alpha=0.6, trigger_threshold=0.72, min_active_frames=3, cooldown_sec=2.0)
 
@@ -34,7 +34,7 @@ def test_temporal_integrator_rejects_noise_spike_and_triggers_sustained_hey_tuff
     assert fired2 is False
     assert c2 < 0.72
 
-    # Sustained 'Hey Tuffy' neural activation across consecutive frames -> integrates smoothly & triggers!
+    # Sustained 'Hey Sirva' neural activation across consecutive frames -> integrates smoothly & triggers!
     triggered_at = None
     for i in range(8):
         conf, fired = integ.update(0.92, now=2.0 + i * 0.09)
@@ -56,29 +56,29 @@ def test_neural_wake_dscnn_waveform_pipeline_and_personal_enrollment(tmp_path: P
     detector = NeuralWakeWordDetector(infer_stride_frames=1, trigger_threshold=0.55)
     assert detector.is_available is True
 
-    # Synthesize a 1.0s multi-harmonic speech-like 'Hey Tuffy' waveform
+    # Synthesize a 1.0s multi-harmonic speech-like 'Hey Sirva' waveform
     sr = 16000
     t = np.linspace(0, 1.0, sr, endpoint=False, dtype=np.float32)
-    hey_tuffy_wav = (
+    hey_sirva_wav = (
         0.25 * np.sin(2 * np.pi * 185 * t)
         + 0.15 * np.sin(2 * np.pi * 370 * t)
         + 0.10 * np.sin(2 * np.pi * 950 * t)
     ) * (0.5 + 0.5 * np.sin(2 * np.pi * 3.5 * t))
 
     # Forward pass produces valid probability distribution over 4 classes
-    patch = LogMelFrontend().extract_full(hey_tuffy_wav)
+    patch = LogMelFrontend().extract_full(hey_sirva_wav)
     assert patch.shape == (40, 32)
-    probs, emb = HeyTuffyDSCNN().forward(patch)
+    probs, emb = HeySirvaDSCNN().forward(patch)
     assert probs.shape == (4,)
     assert emb.shape == (24,)
     assert abs(float(np.sum(probs)) - 1.0) < 1e-4
 
     # Enroll user's voice waveform and verify sustained temporal integration triggers cleanly
-    enrolled_cnt = detector.enroll_waveform(hey_tuffy_wav)
+    enrolled_cnt = detector.enroll_waveform(hey_sirva_wav)
     assert enrolled_cnt == 1
 
     # Feed streaming 30ms frames; neural embedding match + temporal integration computes high confidence
-    res = detector.analyze_waveform(np.concatenate([hey_tuffy_wav, hey_tuffy_wav]))
+    res = detector.analyze_waveform(np.concatenate([hey_sirva_wav, hey_sirva_wav]))
     assert res.integrated_confidence > 0.35
 
 
@@ -105,9 +105,9 @@ def test_voice_prosody_detects_whisper_vs_energetic_voice():
 
 
 def test_multi_accent_and_taglish_normalization_routes_cleanly(tmp_path: Path):
-    """Accented wake words and Taglish/multi-accent commands normalize into clean Tuffy intents."""
+    """Accented wake words and Taglish/multi-accent commands normalize into clean Sirva intents."""
     w = normalize_accented_transcript("hey taffy", include_wake=True)
-    assert w.normalized == "hey tuffy"
+    assert w.normalized == "hey sirva"
 
     c1 = normalize_accented_transcript("op study mode", include_wake=False)
     assert c1.normalized == "off study mode"
@@ -122,13 +122,13 @@ def test_multi_accent_and_taglish_normalization_routes_cleanly(tmp_path: Path):
     # End-to-end LocalIntentRouter accepts accented Taglish time query
     store = StickyNoteStore(storage_path=tmp_path / "a_notes.json")
     ctx = ToolExecutionContext(sticky_store=store)
-    res = LocalIntentRouter(TuffyToolset(ctx)).handle("anong oras na", fast_path=True)
+    res = LocalIntentRouter(SirvaToolset(ctx)).handle("anong oras na", fast_path=True)
     assert res.handled is True
     assert res.executed_tools[0]["name"] == "get_current_time_and_date"
 
 
 def test_brain_injects_voice_tone_and_accent_context(tmp_path: Path):
-    """TuffyBrain forwards detected vocal tone & accent hints into Gemini prompt context."""
+    """SirvaBrain forwards detected vocal tone & accent hints into Gemini prompt context."""
     captured_prompts: list[str] = []
 
     class FakeModels:
@@ -140,8 +140,8 @@ def test_brain_injects_voice_tone_and_accent_context(tmp_path: Path):
             return SimpleNamespace(candidates=[], function_calls=[], text="Got it — keeping it quick!")
 
     store = StickyNoteStore(storage_path=tmp_path / "b_notes.json")
-    cfg = TuffyConfig(gemini_api_key="test-key")
-    brain = TuffyBrain(cfg, store, client=SimpleNamespace(models=FakeModels()))
+    cfg = SirvaConfig(gemini_api_key="test-key")
+    brain = SirvaBrain(cfg, store, client=SimpleNamespace(models=FakeModels()))
 
     sr = 16000
     whisper_wav = np.random.default_rng(1).normal(0.0, 0.005, size=sr).astype(np.float32)

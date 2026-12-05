@@ -1,4 +1,4 @@
-"""Layout geometry tests verifying TuffyOverlay text never overlaps Quick Chips, Rich Cards, or Waveform."""
+"""Layout geometry tests verifying SirvaOverlay text never overlaps Quick Chips, Rich Cards, or Waveform."""
 
 import os
 
@@ -6,7 +6,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PyQt6.QtWidgets import QApplication
 
-from tuffy.ui.overlay import TuffyOverlay
+from sirva.ui.overlay import SirvaOverlay
 
 
 def _get_app() -> QApplication:
@@ -19,7 +19,7 @@ def _get_app() -> QApplication:
 def test_overlay_chat_never_overlaps_chips_or_rich_card():
     """With a tall CMD Rich Card + multi-turn chat, every widget has strictly non-overlapping Y bounds."""
     app = _get_app()
-    overlay = TuffyOverlay(auto_hide_seconds=0)
+    overlay = SirvaOverlay(auto_hide_seconds=0)
     overlay.show()
 
     overlay.set_badges(["CMD: taskkill"])
@@ -71,18 +71,18 @@ def test_overlay_chat_never_overlaps_chips_or_rich_card():
 
 
 def test_fast_stt_dedupe_zero_ms_vosk_briefing_close_app_and_tool_pruning(tmp_path, monkeypatch):
-    from tuffy.ai.local_router import LocalIntentRouter
-    from tuffy.tools import apps as app_tools
-    from tuffy.tools.registry import ToolExecutionContext, TuffyToolset
-    from tuffy.tools.sticky_notes_store import StickyNoteStore
-    from tuffy.voice.stt import VoiceListener
+    from sirva.ai.local_router import LocalIntentRouter
+    from sirva.tools import apps as app_tools
+    from sirva.tools.registry import ToolExecutionContext, SirvaToolset
+    from sirva.tools.sticky_notes_store import StickyNoteStore
+    from sirva.voice.stt import VoiceListener
 
     # 1. Deduplicate accidental repeated phrases ("good morning good morning" -> "good morning")
     assert VoiceListener._dedupe_repeated_phrase("good morning good morning") == "good morning"
     assert VoiceListener._dedupe_repeated_phrase("check battery health") == "check battery health"
 
     # 2. 0ms streaming Vosk fast-path skips slow Google STT for crisp 1-6 word commands!
-    vl = VoiceListener(wake_word="tuffy")
+    vl = VoiceListener(wake_word="sirva")
     google_called = {"n": 0}
     monkeypatch.setattr(vl, "_transcribe_google", lambda _pcm: (google_called.__setitem__("n", google_called["n"] + 1) or "google"))
     out = vl._transcribe_pcm(b"\x01\x02" * 1000, predecoded_offline="good morning good morning")
@@ -93,7 +93,7 @@ def test_fast_stt_dedupe_zero_ms_vosk_briefing_close_app_and_tool_pruning(tmp_pa
     store = StickyNoteStore(storage_path=tmp_path / "brief_notes.json")
     store.create("Biology Lab", "- [ ] Finish report", due_label="Tomorrow")
     ctx = ToolExecutionContext(sticky_store=store)
-    toolset = TuffyToolset(ctx)
+    toolset = SirvaToolset(ctx)
     router = LocalIntentRouter(toolset)
     r_gm = router.handle("good morning", fast_path=True)
     assert r_gm.handled is True

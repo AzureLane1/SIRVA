@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from tuffy.tools.sticky_notes_store import StickyNoteStore
+from sirva.tools.sticky_notes_store import StickyNoteStore
 
 
 def test_sticky_notes_crud_persistence_and_events(tmp_path: Path):

@@ -10,12 +10,12 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PyQt6.QtWidgets import QApplication
 
-from tuffy.ai.brain import TuffyBrain
-from tuffy.config import TuffyConfig
-from tuffy.tools.sticky_notes_store import StickyNoteStore
-from tuffy.ui.overlay import TuffyOverlay
-from tuffy.voice.offline_stt import OfflineWhisperEngine
-from tuffy.voice.tts import SpeechEngine, split_into_sentences
+from sirva.ai.brain import SirvaBrain
+from sirva.config import SirvaConfig
+from sirva.tools.sticky_notes_store import StickyNoteStore
+from sirva.ui.overlay import SirvaOverlay
+from sirva.voice.offline_stt import OfflineWhisperEngine
+from sirva.voice.tts import SpeechEngine, split_into_sentences
 
 
 def test_split_into_sentences_preserves_abbreviations_and_splits_cleanly():
@@ -46,7 +46,7 @@ def test_streaming_speech_session_pipelines_sentences_in_order(monkeypatch):
 
 
 def test_brain_streams_tokens_and_sentences_in_real_time(tmp_path: Path):
-    """TuffyBrain streams chunks live via generate_content_stream and emits complete sentences early."""
+    """SirvaBrain streams chunks live via generate_content_stream and emits complete sentences early."""
     streamed_updates: list[str] = []
     streamed_sentences: list[str] = []
 
@@ -57,7 +57,7 @@ def test_brain_streams_tokens_and_sentences_in_real_time(tmp_path: Path):
             yield SimpleNamespace(text="No more waiting.", function_calls=[], candidates=[])
 
     store = StickyNoteStore(storage_path=tmp_path / "stream_notes.json")
-    brain = TuffyBrain(TuffyConfig(gemini_api_key="test-key"), store, client=SimpleNamespace(models=StreamingModels()))
+    brain = SirvaBrain(SirvaConfig(gemini_api_key="test-key"), store, client=SimpleNamespace(models=StreamingModels()))
 
     reply = brain.ask(
         "tell me how streaming works",
@@ -73,16 +73,16 @@ def test_brain_streams_tokens_and_sentences_in_real_time(tmp_path: Path):
 
 def test_overlay_live_streaming_bubble_updates_without_duplicates():
     app = QApplication.instance() or QApplication([])
-    overlay = TuffyOverlay(auto_hide_seconds=0)
+    overlay = SirvaOverlay(auto_hide_seconds=0)
     overlay.append_user_message("explain quantum computing")
     overlay.update_streaming_assistant_message("Quantum computing uses")
     overlay.update_streaming_assistant_message("Quantum computing uses qubits.")
     overlay.append_assistant_message("Quantum computing uses qubits.")
     app.processEvents()
 
-    tuffy_msgs = [m for role, m in overlay._messages if role == "tuffy"]
-    assert len(tuffy_msgs) == 1
-    assert tuffy_msgs[0] == "Quantum computing uses qubits."
+    sirva_msgs = [m for role, m in overlay._messages if role == "sirva"]
+    assert len(sirva_msgs) == 1
+    assert sirva_msgs[0] == "Quantum computing uses qubits."
 
 
 def test_offline_whisper_engine_initializes_safely():

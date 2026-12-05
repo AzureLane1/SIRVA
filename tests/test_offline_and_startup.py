@@ -7,14 +7,14 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from tuffy.ai.brain import TuffyBrain
-from tuffy.config import TuffyConfig
-from tuffy.tools import startup
-from tuffy.tools.sticky_notes_store import StickyNoteStore
-from tuffy.tools.timers import TimerManager
-from tuffy.voice import offline_stt
-from tuffy.voice.dsp import HighPassFilter, boost_frame_to_pcm16, compute_rms
-from tuffy.voice.stt import SAMPLE_RATE, VoiceListener, _sensitivity_params
+from sirva.ai.brain import SirvaBrain
+from sirva.config import SirvaConfig
+from sirva.tools import startup
+from sirva.tools.sticky_notes_store import StickyNoteStore
+from sirva.tools.timers import TimerManager
+from sirva.voice import offline_stt
+from sirva.voice.dsp import HighPassFilter, boost_frame_to_pcm16, compute_rms
+from sirva.voice.stt import SAMPLE_RATE, VoiceListener, _sensitivity_params
 
 
 def test_startup_command_includes_quiet_flag():
@@ -50,7 +50,7 @@ def test_brain_fast_path_skips_cloud_for_instant_commands(tmp_path: Path):
     """Simple everyday commands execute locally in <30ms WITHOUT calling Gemini cloud."""
     store = StickyNoteStore(storage_path=tmp_path / "notes.json")
     timers = TimerManager()
-    cfg = TuffyConfig(gemini_api_key="test-key")
+    cfg = SirvaConfig(gemini_api_key="test-key")
 
     cloud_calls = {"n": 0}
 
@@ -59,7 +59,7 @@ def test_brain_fast_path_skips_cloud_for_instant_commands(tmp_path: Path):
             cloud_calls["n"] += 1
             return SimpleNamespace(function_calls=[], candidates=[], text="From Gemini")
 
-    brain = TuffyBrain(cfg, store, timers=timers, client=SimpleNamespace(models=SpyModels()))
+    brain = SirvaBrain(cfg, store, timers=timers, client=SimpleNamespace(models=SpyModels()))
 
     # Math, unit conversion, world clock, timer, creator -> ALL instant local fast-path!
     r1 = brain.ask("what is 15% of 840?")
@@ -86,16 +86,16 @@ def test_brain_fast_path_skips_cloud_for_instant_commands(tmp_path: Path):
 
 
 def test_brain_automatic_offline_fallback_on_network_error(tmp_path: Path):
-    """When offline or Gemini raises a ConnectionError, Tuffy falls back cleanly to LocalIntentRouter."""
+    """When offline or Gemini raises a ConnectionError, Sirva falls back cleanly to LocalIntentRouter."""
     store = StickyNoteStore(storage_path=tmp_path / "notes.json")
     timers = TimerManager()
-    cfg = TuffyConfig(gemini_api_key="test-key")
+    cfg = SirvaConfig(gemini_api_key="test-key")
 
     class FailingModels:
         def generate_content(self, model, contents, config):
             raise ConnectionError("Failed to establish a new connection: [Errno -3] Temporary failure in name resolution")
 
-    brain = TuffyBrain(cfg, store, timers=timers, client=SimpleNamespace(models=FailingModels()))
+    brain = SirvaBrain(cfg, store, timers=timers, client=SimpleNamespace(models=FailingModels()))
 
     # Sticky note creation normally goes to Gemini online, but MUST work seamlessly offline!
     r_note = brain.ask("Place a sticky note for tomorrow: study math and finish slides")
@@ -118,7 +118,7 @@ def test_brain_automatic_offline_fallback_on_network_error(tmp_path: Path):
 def test_offline_vosk_engine_and_voice_listener_offline_fallback(monkeypatch):
     """VoiceListener falls back immediately to predecoded offline Vosk transcript when offline."""
     offline_stt.mark_offline()
-    vl = VoiceListener(wake_word="tuffy")
+    vl = VoiceListener(wake_word="sirva")
     # Even if Google STT isn't reachable, predecoded offline Vosk text returns immediately
     out = vl._transcribe_pcm(b"\x01\x00" * 400, predecoded_offline="set brightness to 50")
     assert out == "set brightness to 50"
@@ -150,9 +150,9 @@ def test_wake_confidence_blocks_mumbled_false_positives():
 
 def test_fast_green_vision_file_search_and_clickable_files_card(tmp_path: Path, monkeypatch):
     """'open a file green vision' matches GreenVision / green_vision / folders instantly with a clickable Files Card."""
-    from tuffy.ai.local_router import LocalIntentRouter
-    from tuffy.tools import files as file_tools
-    from tuffy.tools.registry import ToolExecutionContext, TuffyToolset
+    from sirva.ai.local_router import LocalIntentRouter
+    from sirva.tools import files as file_tools
+    from sirva.tools.registry import ToolExecutionContext, SirvaToolset
 
     desktop = tmp_path / "Desktop"
     desktop.mkdir()
@@ -179,7 +179,7 @@ def test_fast_green_vision_file_search_and_clickable_files_card(tmp_path: Path, 
     # Now test instant LocalIntentRouter fast-path: "open a file green vision" & "open green vision"
     store = StickyNoteStore(storage_path=tmp_path / "notes.json")
     ctx = ToolExecutionContext(sticky_store=store)
-    router = LocalIntentRouter(TuffyToolset(ctx))
+    router = LocalIntentRouter(SirvaToolset(ctx))
     LocalIntentRouter._last_found_files = []
 
     r_open = router.handle("open a file green vision", fast_path=True)
