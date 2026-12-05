@@ -59,7 +59,12 @@ jobs:
           Remove-Item -Path $zipPath, "vosk_extract" -Recurse -Force
 
       - name: Build standalone SIRVA.exe
+        shell: pwsh
         run: |
+          $srDir = python -c "import speech_recognition, pathlib; print(pathlib.Path(speech_recognition.__file__).parent)"
+          $flacBin = Join-Path $srDir "flac-win32.exe"
+          if (-not (Test-Path $flacBin)) { throw "flac-win32.exe not found in $srDir" }
+          Write-Host "Bundling FLAC encoder: $flacBin ($((Get-Item $flacBin).Length) bytes)"
           pyinstaller `
             --noconfirm `
             --clean `
@@ -71,6 +76,8 @@ jobs:
             --hidden-import pynput.keyboard._win32 `
             --hidden-import pynput.mouse._win32 `
             --hidden-import comtypes.stream `
+            --collect-submodules speech_recognition `
+            --add-binary "$flacBin;speech_recognition" `
             --collect-all edge_tts `
             --collect-all screen_brightness_control `
             --collect-all sounddevice `

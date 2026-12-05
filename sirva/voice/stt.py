@@ -155,8 +155,8 @@ class VoiceListener:
         self._snr_mult, self._min_abs_rms = _sensitivity_params(self.energy_threshold)
         self._recognizer = sr.Recognizer() if sr is not None else None
         if self._recognizer is not None:
-            # 2.8s timeout gives reliable Google STT accuracy over normal Wi-Fi without stalling
-            self._recognizer.operation_timeout = 2.8
+            # Base timeout; _transcribe_google scales dynamically (6–18s) with spoken audio length
+            self._recognizer.operation_timeout = 8.0
 
         self.offline_engine = OfflineVoskEngine(sample_rate=SAMPLE_RATE)
         self.whisper_engine = OfflineWhisperEngine()
@@ -168,10 +168,13 @@ class VoiceListener:
         self.neural_wake.integrator.min_active_frames = 4
         from sirva.voice.dataset_collector import VoiceDatasetCollector
 
-        self.dataset_collector = VoiceDatasetCollector(sample_rate=SAMPLE_RATE, max_clips=500)
+        self.dataset_collector = VoiceDatasetCollector(sample_rate=SAMPLE_RATE, max_clips=1000)
+        self._cloud_audio_transcriber: Callable[[bytes, int], str] | None = None
         self._auto_enrolled_count = 0
         self.last_voice_profile: VoiceToneProfile | None = None
         self.last_accent_hint: str = ""
+        self.last_stt_engine: str = ""
+        self.last_raw_transcript: str = ""
 
         # Stream & state synchronization
         self._stop_event = threading.Event()
@@ -193,6 +196,10 @@ class VoiceListener:
         self._hpf = HighPassFilter(cutoff_hz=75.0, sample_rate=SAMPLE_RATE)
         self._noise_floor: float = 0.0025
         self._smoothed_level: float = 0.0
+
+    def set_cloud_audio_transcriber(self, fn: Callable[[bytes, int], str] | None) -> None:
+        """Attach an optional multimodal cloud audio transcriber (e.g., SirvaBrain.transcribe_audio_pcm)."""
+        self._cloud_audio_transcriber = fn
 
     @property
     def is_available(self) -> bool:
@@ -364,11 +371,48 @@ class VoiceListener:
         except Exception:
             pass
 
+    @staticmethod
+    def _transcribe_google_l16(pcm_bytes: bytes, timeout: float = 8.0) -> str:
+        """Pure-Python Google Web Speech fallback sending raw audio/l16 PCM (needs NO flac-win32.exe)."""
+        if not pcm_bytes:
+            return ""
+        try:
+            from urllib.request import Request, urlopen
+            from speech_recognition.recognizers import google as sr_google
+
+            builder = sr_google.create_request_builder(
+                endpoint=sr_google.ENDPOINT,
+                key=None,
+                language="en-US",
+                filter_level=0,
+            )
+            url = builder.build_url()
+            req = Request(
+                url,
+                data=pcm_bytes,
+                headers={"Content-Type": f"audio/l16; rate={SAMPLE_RATE}"},
+            )
+            with urlopen(req, timeout=timeout) as resp:
+                raw_text = resp.read().decode("utf-8", errors="ignore")
+            parser = sr_google.OutputParser(show_all=False, with_confidence=False)
+            parsed = str(parser.parse(raw_text) or "").strip()
+            mark_online()
+            return parsed
+        except Exception as exc:
+            if sr is not None and isinstance(exc, sr.UnknownValueError):
+                mark_online()
+                return ""
+            logger.debug("Google L16 STT fallback skipped: %s", exc)
+            return ""
+
     def _transcribe_google(self, pcm_bytes: bytes) -> str:
         if self._recognizer is None or sr is None or not pcm_bytes:
             return ""
         if not is_internet_available():
             return ""
+        dur_sec = len(pcm_bytes) / float(SAMPLE_RATE * 2)
+        req_timeout = max(6.0, min(18.0, dur_sec * 1.4 + 4.5))
+        self._recognizer.operation_timeout = req_timeout
         audio_data = sr.AudioData(pcm_bytes, SAMPLE_RATE, 2)
         try:
             text = str(self._recognizer.recognize_google(audio_data, language="en-US")).strip()
@@ -377,12 +421,29 @@ class VoiceListener:
         except sr.UnknownValueError:
             mark_online()
             return ""
+        except (FileNotFoundError, PermissionError) as exc:
+            # Missing/blocked flac-win32.exe inside frozen PyInstaller bundle -> NEVER mark PC offline!
+            logger.warning("FLAC encoder unavailable (%s); using raw L16 Google STT fallback.", exc)
+            return self._transcribe_google_l16(pcm_bytes, timeout=req_timeout)
         except (sr.RequestError, OSError, TimeoutError) as exc:
-            logger.debug("Google STT unreachable, using offline STT: %s", exc)
-            mark_offline()
+            # NEVER poison global offline cache from a single Google STT timeout or local FLAC glitch!
+            if "flac" in str(exc).lower():
+                logger.warning("FLAC conversion error (%s); using raw L16 Google STT fallback.", exc)
+                return self._transcribe_google_l16(pcm_bytes, timeout=req_timeout)
+            logger.debug("Google STT attempt failed (not flipping offline flag): %s", exc)
             return ""
         except Exception as exc:
             logger.debug("Google STT error: %s", exc)
+            return ""
+
+    def _transcribe_gemini_audio(self, pcm_bytes: bytes) -> str:
+        fn = self._cloud_audio_transcriber
+        if fn is None or not pcm_bytes:
+            return ""
+        try:
+            return str(fn(pcm_bytes, SAMPLE_RATE) or "").strip()
+        except Exception as exc:
+            logger.debug("Cloud multimodal audio transcription skipped: %s", exc)
             return ""
 
     @staticmethod
@@ -398,30 +459,56 @@ class VoiceListener:
 
     def _transcribe_pcm(self, pcm_bytes: bytes, predecoded_offline: str = "") -> str:
         """Accuracy-first hybrid transcription:
-        - When online: ALWAYS query Google Cloud STT first (high multi-accent accuracy, 2.8s cap)
-          so compact offline Vosk never mishears e.g. 'open youtube' as 'oh you choose'.
-        - When offline (or Google returns empty): faster-whisper -> streamed Vosk -> offline Vosk.
+        - Online long/complex queries (>= 2.2s): Gemini native multimodal audio FIRST (best accuracy
+          for accents, Taglish, and academic/technical terms like 'microgreens' & 'Google Scholar'),
+          falling back to Google Web Speech (`en-US`, dynamic 6–18s timeout + L16 fallback).
+        - Online crisp short commands (< 2.2s): Google Web Speech FIRST (fast, saves AI quota),
+          falling back to Gemini native audio if empty/unavailable.
+        - Offline fallback: faster-whisper -> streamed Vosk -> one-shot Vosk.
         """
         offline_clean = self._dedupe_repeated_phrase(predecoded_offline)
         if not pcm_bytes:
+            self.last_stt_engine = "vosk_offline" if offline_clean else ""
             return offline_clean
 
         if is_internet_available():
-            google_text = self._transcribe_google(pcm_bytes)
-            if google_text:
-                return self._dedupe_repeated_phrase(google_text)
+            dur_sec = len(pcm_bytes) / float(SAMPLE_RATE * 2)
+            if self._cloud_audio_transcriber is not None and dur_sec >= 2.2:
+                gem_text = self._transcribe_gemini_audio(pcm_bytes)
+                if gem_text:
+                    self.last_stt_engine = "gemini_audio"
+                    return self._dedupe_repeated_phrase(gem_text)
+                google_text = self._transcribe_google(pcm_bytes)
+                if google_text:
+                    self.last_stt_engine = "google_stt"
+                    return self._dedupe_repeated_phrase(google_text)
+            else:
+                google_text = self._transcribe_google(pcm_bytes)
+                if google_text:
+                    self.last_stt_engine = "google_stt"
+                    return self._dedupe_repeated_phrase(google_text)
+                if self._cloud_audio_transcriber is not None:
+                    gem_text = self._transcribe_gemini_audio(pcm_bytes)
+                    if gem_text:
+                        self.last_stt_engine = "gemini_audio"
+                        return self._dedupe_repeated_phrase(gem_text)
 
         # Offline high-accuracy faster-whisper tier when installed
         if self.whisper_engine.is_available:
             w_text = self._dedupe_repeated_phrase(self.whisper_engine.transcribe_pcm(pcm_bytes))
             if w_text:
+                self.last_stt_engine = "whisper"
                 return w_text
 
         # Instant offline fallback (0ms if already streamed via Vosk!)
         if offline_clean:
+            self.last_stt_engine = "vosk_offline"
             return offline_clean
         if self.offline_engine.is_ready:
-            return self._dedupe_repeated_phrase(self.offline_engine.transcribe_pcm(pcm_bytes))
+            v_text = self._dedupe_repeated_phrase(self.offline_engine.transcribe_pcm(pcm_bytes))
+            self.last_stt_engine = "vosk_offline" if v_text else ""
+            return v_text
+        self.last_stt_engine = ""
         return ""
 
     def _trigger_wake(self, match: WakeMatch, transcript: str) -> None:
@@ -603,6 +690,12 @@ class VoiceListener:
 
                     with self._mode_lock:
                         mode = self._mode
+                        rec_sink = getattr(self, "_record_sink", None)
+
+                    if rec_sink is not None:
+                        rec_sink.append(clean_f.copy())
+                        self._emit_ui_level(rms)
+                        continue
 
                     # ---- ACTIVE COMMAND CAPTURE MODE ----
                     if mode == "command":
@@ -921,10 +1014,16 @@ class VoiceListener:
 
         acc = normalize_accented_transcript(text, include_wake=False)
         self.last_accent_hint = acc.accent_hint
+        self.last_raw_transcript = text
+        corrected_text = self.dataset_collector.apply_corrections(acc.normalized)
+        if corrected_text == acc.normalized:
+            raw_corr = self.dataset_collector.apply_corrections(text)
+            if raw_corr != text:
+                corrected_text = raw_corr
 
-        # Capture real spoken voice sample into ~/.sirva/voice_dataset/ in the background
+        # Capture full-length 16 kHz mono WAV clip into ~/.sirva/voice_dataset/ in the background
         try:
-            wake_chk = self.detector.match(text)
+            wake_chk = self.detector.match(corrected_text)
             lbl = "sirva" if (wake_chk.triggered and not wake_chk.trailing_command) else "commands"
             if lbl == "sirva" and self._auto_enrolled_count < 6 and np is not None:
                 arr_f = np.frombuffer(pcm_bytes, dtype=np.int16).astype(np.float32) / 32768.0
@@ -935,8 +1034,9 @@ class VoiceListener:
                 args=(pcm_bytes, lbl),
                 kwargs={
                     "raw_transcript": text,
-                    "normalized_transcript": "SIRVA" if lbl == "sirva" else acc.normalized,
+                    "normalized_transcript": "SIRVA" if lbl == "sirva" else corrected_text,
                     "source": "live_command",
+                    "stt_engine": self.last_stt_engine,
                 },
                 name="SirvaCmdDatasetSave",
                 daemon=True,
@@ -944,4 +1044,92 @@ class VoiceListener:
         except Exception:
             pass
 
-        return acc.normalized, None
+        return corrected_text, None
+
+    def record_dataset_sample(
+        self,
+        *,
+        duration_sec: float = 3.0,
+        label: str = "sirva",
+        transcript: str = "",
+    ) -> tuple[Any, str | None]:
+        """Record a labeled 16 kHz mono WAV clip directly into ``~/.sirva/voice_dataset/``.
+
+        For ``sirva`` and ``hey_sirva`` labels, also enrolls the recorded waveform immediately
+        into the live neural DS-CNN speaker profile so wake accuracy improves right away!
+        """
+        if sd is None or np is None:
+            return None, "Microphone libraries (sounddevice/numpy) are unavailable."
+        dur = max(0.8, min(20.0, float(duration_sec)))
+        was_paused = self._pause_wake.is_set()
+        self.pause()
+        try:
+            frames_f32: list = []
+            if self._worker_thread is not None and self._worker_thread.is_alive() and self._stream is not None:
+                target_frames = max(1, int(round(dur * 1000.0 / FRAME_MS)))
+                with self._mode_lock:
+                    self._record_sink = frames_f32
+                try:
+                    deadline = time.monotonic() + dur + 1.5
+                    while len(frames_f32) < target_frames and time.monotonic() < deadline and not self._stop_event.is_set():
+                        time.sleep(0.03)
+                finally:
+                    with self._mode_lock:
+                        self._record_sink = None
+                    if self._on_level:
+                        try:
+                            self._on_level(0.0)
+                        except Exception:
+                            pass
+            if not frames_f32:
+                # Direct capture fallback if background stream is stopped
+                rec_sr = SAMPLE_RATE
+                raw = None
+                for sr_cand in (SAMPLE_RATE, 48000, 44100):
+                    try:
+                        n_samp = int(round(dur * sr_cand))
+                        raw = sd.rec(n_samp, samplerate=sr_cand, channels=1, dtype="float32", device=self.device_index)
+                        sd.wait()
+                        rec_sr = sr_cand
+                        break
+                    except Exception:
+                        raw = None
+                if raw is None:
+                    return None, "Could not open microphone to record audio sample."
+                mono = raw[:, 0] if raw.ndim > 1 else raw
+                if rec_sr != SAMPLE_RATE:
+                    mono = _resample_to_16k(mono, rec_sr)
+                frames_f32.append(mono.astype(np.float32, copy=False))
+
+            combined = np.concatenate(frames_f32).astype(np.float32)
+            pcm = clean_and_normalize_speech(combined, noise_floor_rms=self._noise_floor, sample_rate=SAMPLE_RATE)
+            if not pcm or len(pcm) < 3200:
+                return None, "Recorded clip was empty — check your microphone level."
+
+            prev_enabled = self.dataset_collector.enabled
+            self.dataset_collector.enabled = True
+            try:
+                wav_path = self.dataset_collector.record_pcm(
+                    pcm,
+                    label,
+                    raw_transcript=transcript or label,
+                    normalized_transcript=transcript or label,
+                    confidence=1.0,
+                    source="user_recorded_dataset",
+                    stt_engine="manual_label",
+                    corrected=bool(transcript),
+                )
+            finally:
+                self.dataset_collector.enabled = prev_enabled
+
+            if wav_path is None:
+                return None, "Failed to write WAV audio file."
+
+            if label in ("sirva", "hey_sirva"):
+                self.neural_wake.enroll_waveform(combined[:SAMPLE_RATE])
+            return wav_path, None
+        except Exception as exc:
+            return None, str(exc)
+        finally:
+            if not was_paused:
+                self.resume()

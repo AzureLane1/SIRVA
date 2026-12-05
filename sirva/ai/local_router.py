@@ -733,13 +733,26 @@ class LocalIntentRouter:
                 res, log = self._run("type_text_into_app", text=text_to_type, target_app=target)
             return self._ok(res, log)
 
-        # 20. Explicit browser search ONLY when user specifically says google/youtube/wikipedia/scholar/github
+        # 20. Explicit browser search (google/youtube/wikipedia/scholar/github) + natural Google Scholar journal lookups
         m_web = re.match(r"^search\s+(google|youtube|wikipedia|scholar|github)\s+(?:for\s+)?(.+)$", cleaned_no_q)
         if m_web and "file" not in cleaned and "folder" not in cleaned:
             site = m_web.group(1)
             q = m_web.group(2).strip()
             res, log = self._run("search_web", query=q, site=site)
             return self._ok(res, log)
+
+        if re.search(r"\b(google\s+scholar|journal|journals|research\s+papers?|academic\s+papers?)\b", cleaned_no_q) and re.search(
+            r"\b(look\s+for|find|search|show|get|open|check)\b", cleaned_no_q
+        ):
+            q = re.sub(
+                r"\b(can\s+we|could\s+we|can\s+you|please|let'?s|i\s+want\s+to|look\s+for|find|search(?:\s+for)?|show\s+me|get\s+me|some|any|related\s+to|about|on|for|in|that\s+has|that\s+have|with|as\s+well|google\s+scholar|or\s+any\s+journal\s+platform|journal\s+platforms?|journals?|research\s+papers?|academic\s+papers?|articles?|studies)\b",
+                " ",
+                cleaned_no_q,
+            )
+            q = re.sub(r"\s+", " ", q).strip(" ,.-?")
+            if q:
+                res, log = self._run("search_web", query=q, site="scholar")
+                return self._ok(res, log)
 
         # 21. Search laptop files
         m_find = re.match(r"^(?:find|search\s+files?\s+for|locate)\s+(.+)$", cleaned_no_q)

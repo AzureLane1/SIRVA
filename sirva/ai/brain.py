@@ -129,6 +129,7 @@ class SirvaBrain:
         self._max_history_turns = max_history_turns
         self._history_lock = threading.Lock()
         self._history: list[types.Content] = []
+        self._audio_stt_supported: bool = True
         self._hydrate_recent_history()
 
     def _matches_custom_routine(self, text: str) -> bool:
@@ -206,6 +207,75 @@ class SirvaBrain:
         self.config = config
         self._client = None
         self._injected_client = False
+        self._audio_stt_supported = True
+
+    def transcribe_audio_pcm(self, pcm_bytes: bytes, sample_rate: int = 16000) -> str:
+        """Transcribe recorded 16-bit mono PCM audio using Gemini's native multimodal audio encoder.
+
+        Dramatically outperforms offline Vosk and legacy Web Speech on long, accented, Taglish,
+        and technical/academic sentences (e.g. 'microgreens', 'Google Scholar', 'AI and automation').
+        Never raises and never flips the global offline flag on transient errors.
+        """
+        if not self._audio_stt_supported or not pcm_bytes or len(pcm_bytes) < 3200:
+            return ""
+        # Keep base64 payload comfortably under the Cloudflare Worker's 8 MB limit
+        if len(pcm_bytes) > 3_500_000:
+            pcm_bytes = pcm_bytes[:3_500_000]
+        client = self._get_client()
+        if client is None:
+            return ""
+
+        import io
+        import wave
+
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(int(sample_rate))
+            wf.writeframes(pcm_bytes)
+        wav_bytes = buf.getvalue()
+
+        prompt = (
+            "Transcribe the user's spoken audio verbatim into clean, natural English "
+            "(or Taglish if spoken). Preserve academic/technical terms, proper nouns, "
+            "app/website names, and acronyms accurately (e.g., SIRVA, AI, Google Scholar, "
+            "microgreens, automation, YouTube, PDF). Return ONLY the transcript text with "
+            "no quotes, speaker labels, or commentary. If only silence or noise is heard, "
+            "return an empty string."
+        )
+        contents = [
+            types.Content(
+                role="user",
+                parts=[
+                    types.Part.from_text(text=prompt),
+                    types.Part.from_bytes(data=wav_bytes, mime_type="audio/wav"),
+                ],
+            )
+        ]
+        gen_cfg = types.GenerateContentConfig(temperature=0.0, max_output_tokens=220)
+        try:
+            resp = self._call_model_with_fallback(client, contents, gen_cfg)
+            txt = (getattr(resp, "text", None) or "").strip()
+            txt = txt.strip("\"'“”").strip()
+            low = txt.lower()
+            if not txt or low in (
+                "[silence]", "(silence)", "silence", "[noise]", "(noise)",
+                "[inaudible]", "(inaudible)", "[empty]", "empty", "none",
+            ):
+                return ""
+            from sirva.voice.offline_stt import mark_online
+
+            mark_online()
+            return txt
+        except Exception as exc:
+            err_low = str(exc).lower()
+            if ("400" in err_low or "invalid_argument" in err_low) and any(
+                tok in err_low for tok in ("audio", "mime", "unsupported")
+            ):
+                self._audio_stt_supported = False
+            logger.debug("Gemini multimodal audio transcription skipped: %s", exc)
+            return ""
 
     def clear_history(self) -> None:
         """Reset in-RAM conversational memory."""
@@ -440,9 +510,11 @@ class SirvaBrain:
             if fast_res.handled:
                 return _finalize_local(fast_res)
 
-        # 2. Zero-Key OR Offline Mode -> execute directly via full LocalIntentRouter (zero hang!)
+        # 2. Zero-Key OR Offline Mode -> re-verify live connectivity so a stale cache never traps SIRVA offline!
         client = self._get_client()
         offline_now = (not self._injected_client) and (not is_internet_available())
+        if offline_now and client is not None:
+            offline_now = not is_internet_available(force_check=True)
         if client is None or offline_now:
             local_res = LocalIntentRouter(toolset).handle(cleaned_input, fast_path=False)
             return _finalize_local(local_res)
@@ -570,6 +642,24 @@ class SirvaBrain:
                             on_stream_sentence=on_stream_sentence,
                             cancel_event=cancel_event,
                         )
+                    elif (
+                        not self._injected_client
+                        and self._is_network_error(req_exc)
+                        and "name resolution" not in err_s.lower()
+                        and (cancel_event is None or not cancel_event.is_set())
+                    ):
+                        import time as _retry_time
+
+                        logger.warning("Transient network error calling Gemini; retrying once: %s", req_exc)
+                        _retry_time.sleep(0.25)
+                        streamed_text, function_calls, model_content = self._call_model_streaming_or_fallback(
+                            client,
+                            working_contents,
+                            gen_config,
+                            on_stream_text=on_stream_text,
+                            on_stream_sentence=on_stream_sentence,
+                            cancel_event=cancel_event,
+                        )
                     else:
                         raise
 
@@ -578,6 +668,9 @@ class SirvaBrain:
 
                 if not function_calls:
                     final_text = streamed_text.strip()
+                    from sirva.voice.offline_stt import mark_online
+
+                    mark_online()
                     break
 
                 if model_content is not None:
@@ -670,11 +763,18 @@ class SirvaBrain:
 
         except Exception as exc:
             if self._is_network_error(exc):
-                logger.warning("Network error reaching Gemini; falling back to Offline Mode: %s", exc)
+                logger.warning("Network error reaching Gemini; falling back to Local/Offline Mode: %s", exc)
                 from sirva.voice.offline_stt import mark_offline
 
-                mark_offline()
+                still_online = (not self._injected_client) and is_internet_available(force_check=True)
+                if not still_online:
+                    mark_offline()
                 local_res = LocalIntentRouter(toolset).handle(cleaned_input, fast_path=False)
+                if not local_res.handled and still_online:
+                    local_res.text = (
+                        "Your internet is connected, but SIRVA couldn't reach the Cloud AI server just now "
+                        f"({type(exc).__name__}). Running in offline / local fallback for this turn — please try again in a moment."
+                    )
                 return _finalize_local(local_res)
 
             logger.exception("Gemini request failed")

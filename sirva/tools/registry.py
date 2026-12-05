@@ -1195,7 +1195,7 @@ class SirvaToolset:
         if any(k in low for k in ("battery", "cpu", "ram", "disk", "wifi", "ip", "cmd", "command", "process", "running", "playing", "lock", "sleep", "window", "snap", "screen", "screenshot", "update")):
             selected.extend([self.get_system_status, self.check_battery_health, self.get_network_info, self.list_top_processes, self.run_cmd_command, self.lock_screen, self.sleep_computer, self.show_desktop, self.snap_active_window, self.save_desktop_screenshot, self.check_app_updates, self.update_application])
 
-        if any(k in low for k in ("news", "weather", "forecast", "define", "meaning", "calculate", "convert", "time", "clock", "youtube", "google", "website", "open ", "browser", "drive", "sync")):
+        if any(k in low for k in ("news", "weather", "forecast", "define", "meaning", "calculate", "convert", "time", "clock", "youtube", "google", "scholar", "journal", "paper", "research", "article", "study", "citation", "literature", "academic", "website", "open ", "browser", "drive", "sync")):
             selected.extend([self.get_news, self.get_weather, self.define_word, self.calculate_math, self.convert_currency_or_units, self.get_world_clock, self.get_current_time_and_date, self.open_website, self.search_web, self.sync_google_drive])
 
         if has_vision:

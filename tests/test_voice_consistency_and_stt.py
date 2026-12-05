@@ -299,3 +299,196 @@ def test_wake_grammar_has_no_legacy_taffy():
     assert "hey silva" in phrases
     assert "hey sirba" in phrases
     assert all("taffy" not in p and "toffee" not in p for p in phrases)
+
+
+def test_missing_flac_and_timeout_never_poison_offline_flag(monkeypatch):
+    from sirva.voice import offline_stt
+
+    offline_stt.mark_online()
+    vl = VoiceListener(wake_word="sirva")
+    assert vl._recognizer is not None
+
+    monkeypatch.setattr(
+        vl._recognizer,
+        "recognize_google",
+        lambda *_a, **_kw: (_ for _ in ()).throw(FileNotFoundError("flac-win32.exe not found")),
+    )
+    monkeypatch.setattr(
+        vl,
+        "_transcribe_google_l16",
+        lambda _pcm, timeout=8.0: "can we look for journals related to microgreens",
+    )
+    out = vl._transcribe_google(b"\x01\x00" * 16000)
+    assert out == "can we look for journals related to microgreens"
+    assert offline_stt.is_internet_available() is True
+
+    # Timeout during long query must NOT mark the whole PC offline either
+    monkeypatch.setattr(
+        vl._recognizer,
+        "recognize_google",
+        lambda *_a, **_kw: (_ for _ in ()).throw(TimeoutError("read timed out")),
+    )
+    out2 = vl._transcribe_google(b"\x01\x00" * (SAMPLE_RATE * 10))
+    assert out2 == ""
+    assert vl._recognizer.operation_timeout >= 16.0
+    assert offline_stt.is_internet_available() is True
+
+
+def test_long_query_prefers_gemini_audio_and_short_query_prefers_google(monkeypatch):
+    vl = VoiceListener(wake_word="sirva")
+    monkeypatch.setattr(stt_mod, "is_internet_available", lambda force_check=False: True)
+    calls: list[str] = []
+
+    def fake_gemini(_pcm: bytes, _sr: int) -> str:
+        calls.append("gemini")
+        return "Can we look for journals related to microgreens with AI and automation in Google Scholar?"
+
+    def fake_google(_pcm: bytes) -> str:
+        calls.append("google")
+        return "open youtube"
+
+    vl.set_cloud_audio_transcriber(fake_gemini)
+    monkeypatch.setattr(vl, "_transcribe_google", fake_google)
+
+    # 4-second utterance (>= 2.2s) -> Gemini multimodal audio FIRST
+    long_pcm = b"\x02\x00" * (SAMPLE_RATE * 4)
+    res_long = vl._transcribe_pcm(long_pcm, predecoded_offline="in kenya little or journal berlin")
+    assert "microgreens" in res_long.lower()
+    assert vl.last_stt_engine == "gemini_audio"
+    assert calls == ["gemini"]
+
+    # 1-second command (< 2.2s) -> Google STT FIRST
+    calls.clear()
+    short_pcm = b"\x02\x00" * SAMPLE_RATE
+    res_short = vl._transcribe_pcm(short_pcm, predecoded_offline="oh you choose")
+    assert res_short == "open youtube"
+    assert vl.last_stt_engine == "google_stt"
+    assert calls == ["google"]
+
+    # Long utterance falls back cleanly to Google STT if Gemini audio returns empty
+    calls.clear()
+    vl.set_cloud_audio_transcriber(lambda _p, _sr: (calls.append("gemini_empty") or ""))
+    res_fb = vl._transcribe_pcm(long_pcm, predecoded_offline="garbled vosk")
+    assert res_fb == "open youtube"
+    assert vl.last_stt_engine == "google_stt"
+    assert calls == ["gemini_empty", "google"]
+
+
+def test_brain_transcribe_audio_pcm_wraps_wav_and_handles_unsupported_mime(tmp_path: Path):
+    from sirva.ai.brain import SirvaBrain
+
+    seen_wav = {}
+
+    class FakeModels:
+        def generate_content(self, model, contents, config):
+            audio_part = contents[0].parts[1]
+            seen_wav["mime"] = audio_part.inline_data.mime_type
+            seen_wav["data"] = audio_part.inline_data.data
+            return SimpleNamespace(text='"Look for microgreens journals on Google Scholar"')
+
+    store = StickyNoteStore(storage_path=tmp_path / "n.json")
+    brain = SirvaBrain(SirvaConfig(gemini_api_key="test-key"), store, client=SimpleNamespace(models=FakeModels()))
+    txt = brain.transcribe_audio_pcm(b"\x01\x00" * 8000, sample_rate=16000)
+    assert txt == "Look for microgreens journals on Google Scholar"
+    assert seen_wav["mime"] == "audio/wav"
+    assert seen_wav["data"][:4] == b"RIFF"
+
+    class UnsupportedModels:
+        def generate_content(self, model, contents, config):
+            raise RuntimeError("400 INVALID_ARGUMENT: unsupported audio mime type")
+
+    brain2 = SirvaBrain(SirvaConfig(gemini_api_key="test-key"), store, client=SimpleNamespace(models=UnsupportedModels()))
+    assert brain2.transcribe_audio_pcm(b"\x01\x00" * 8000, sample_rate=16000) == ""
+    assert brain2._audio_stt_supported is False
+
+
+def test_local_router_routes_natural_google_scholar_journal_query(tmp_path: Path, monkeypatch):
+    captured = {}
+    store = StickyNoteStore(storage_path=tmp_path / "notes.json")
+    ctx = ToolExecutionContext(sticky_store=store)
+    toolset = SirvaToolset(ctx)
+    monkeypatch.setattr(
+        toolset,
+        "search_web",
+        lambda query, site="google": (captured.update({"query": query, "site": site}) or {"ok": True, "message": f"Searched {site} for {query}"}),
+    )
+    router = LocalIntentRouter(toolset)
+    res = router.handle(
+        "can we look for journals related to microgreens that has AI and automation as well in Google Scholar or any journal platform?",
+        fast_path=False,
+    )
+    assert res.handled is True
+    assert captured["site"] == "scholar"
+    assert "microgreens" in captured["query"]
+    assert "automation" in captured["query"]
+
+
+def test_voice_dataset_collector_full_length_corrections_and_zip_export(tmp_path: Path):
+    import zipfile
+    from sirva.voice.dataset_collector import VoiceDatasetCollector
+
+    col = VoiceDatasetCollector(root_dir=tmp_path / "ds", sample_rate=16000, max_clips=100)
+    # 7.5-second command clip MUST be preserved in full (not chopped at 4.0s!)
+    pcm_7s5 = b"\x05\x00" * int(16000 * 7.5)
+    wav_path = col.record_pcm(
+        pcm_7s5,
+        "commands",
+        raw_transcript="in kenya little or journal berlin",
+        normalized_transcript="in kenya little or journal berlin",
+        stt_engine="vosk_offline",
+    )
+    assert wav_path is not None and wav_path.exists()
+    assert col.total_duration_seconds() >= 7.4
+
+    assert col.save_correction(
+        "in kenya little or journal berlin",
+        "can we look for journals related to microgreens",
+    ) is True
+
+    # Manifest updated with gold-standard supervised label
+    recent = col.list_recent_clips(limit=5)
+    assert recent[0]["corrected"] is True
+    assert recent[0]["normalized_transcript"] == "can we look for journals related to microgreens"
+
+    # Learned correction applies immediately to future speech
+    assert col.apply_corrections("in kenya little or journal berlin") == "can we look for journals related to microgreens"
+
+    # ZIP export packages WAV + manifest + corrections
+    count, zpath = col.export_zip(tmp_path / "export.zip")
+    assert count == 1 and zpath.exists()
+    with zipfile.ZipFile(zpath, "r") as zf:
+        names = set(zf.namelist())
+        assert "manifest.jsonl" in names
+        assert "corrections.json" in names
+        assert any(n.endswith(".wav") for n in names)
+
+
+def test_memory_dialog_voice_dataset_tab_and_correction_regex(tmp_path: Path):
+    from PyQt6.QtWidgets import QApplication
+    from sirva.controller import SirvaController
+    from sirva.memory.learning import AdaptiveMemory
+    from sirva.ui.memory_dialog import MemoryDialog
+    from sirva.voice.dataset_collector import VoiceDatasetCollector
+
+    assert SirvaController._extract_user_correction("I said open youtube") == "open youtube"
+    assert SirvaController._extract_user_correction("no, I meant look for microgreens journals") == "look for microgreens journals"
+    assert SirvaController._extract_user_correction("open youtube") == ""
+
+    app = QApplication.instance() or QApplication([])
+    assert app is not None
+    mem = AdaptiveMemory(db_path=tmp_path / "mem.db")
+    fake_vl = SimpleNamespace(
+        is_available=False,
+        last_raw_transcript="oh you choose",
+        dataset_collector=VoiceDatasetCollector(root_dir=tmp_path / "vds"),
+    )
+    dlg = MemoryDialog(mem, voice_listener=fake_vl)
+    tab_titles = [dlg._tabs.tabText(i) for i in range(dlg._tabs.count())]
+    assert "Voice Dataset" in tab_titles
+    dlg.close()
+
+
+def test_windows_workflow_bundles_flac_win32_encoder():
+    wf = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "build-windows.yml").read_text(encoding="utf-8")
+    assert "flac-win32.exe" in wf
+    assert "--collect-submodules speech_recognition" in wf

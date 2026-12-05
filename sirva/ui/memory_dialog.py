@@ -1,13 +1,28 @@
-"""Dialog showing Sirva's persistent command history, learned routines, preferences, and habits."""
+"""Dialog showing Sirva's persistent command history, learned routines, preferences, habits,
+and interactive on-device Voice Audio Dataset recorder, corrector, and exporter.
+"""
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
+import platform
+import subprocess
+import threading
+from typing import Any
+
+from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
     QDialog,
+    QFileDialog,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QListWidget,
     QListWidgetItem,
+    QMessageBox,
     QPushButton,
     QTabWidget,
     QTextEdit,
@@ -17,16 +32,34 @@ from PyQt6.QtWidgets import (
 
 from sirva.memory.learning import AdaptiveMemory
 from sirva.ui.theme import SETTINGS_STYLESHEET
+from sirva.voice.dataset_collector import VoiceDatasetCollector
 
 
 class MemoryDialog(QDialog):
-    """Lets the user inspect and manage everything Sirva has learned over time."""
+    """Lets the user inspect and manage everything Sirva has learned over time + record audio datasets."""
 
-    def __init__(self, memory: AdaptiveMemory, parent: QWidget | None = None) -> None:
+    _sig_record_done = pyqtSignal(bool, str)
+
+    def __init__(
+        self,
+        memory: AdaptiveMemory,
+        parent: QWidget | None = None,
+        *,
+        voice_listener: Any | None = None,
+    ) -> None:
         super().__init__(parent)
         self._memory = memory
-        self.setWindowTitle("Sirva Memory & Learning")
-        self.setMinimumSize(560, 440)
+        self._voice_listener = voice_listener
+        self._collector: VoiceDatasetCollector = (
+            voice_listener.dataset_collector
+            if voice_listener is not None and getattr(voice_listener, "dataset_collector", None) is not None
+            else VoiceDatasetCollector()
+        )
+        self._recording_active = False
+        self._sig_record_done.connect(self._on_record_finished)
+
+        self.setWindowTitle("Sirva Memory, Learning & Voice Datasets")
+        self.setMinimumSize(620, 480)
         self.setStyleSheet(SETTINGS_STYLESHEET)
         self._build_ui()
         self._refresh()
@@ -36,11 +69,14 @@ class MemoryDialog(QDialog):
         layout.setContentsMargins(20, 18, 20, 18)
         layout.setSpacing(12)
 
-        heading = QLabel("Sirva Adaptive Memory & History")
+        heading = QLabel("Sirva Adaptive Memory & Voice Datasets")
         heading.setObjectName("heading")
         layout.addWidget(heading)
 
-        hint = QLabel("Sirva continuously learns your habits, routines, preferences, and command history locally on your laptop.")
+        hint = QLabel(
+            "Sirva continuously learns your habits, routines, preferences, and records 16 kHz mono WAV "
+            "voice clips locally (~/.sirva/voice_dataset/) to improve wake & speech accuracy."
+        )
         hint.setObjectName("hint")
         hint.setWordWrap(True)
         layout.addWidget(hint)
@@ -89,6 +125,69 @@ class MemoryDialog(QDialog):
         self._habits_view.setReadOnly(True)
         bl.addWidget(self._habits_view, 1)
         self._tabs.addTab(habits_tab, "Trained ML & Habits")
+
+        # Tab 4: Live Audio Voice Dataset Recorder & ASR Corrections
+        ds_tab = QWidget()
+        dl = QVBoxLayout(ds_tab)
+
+        self._ds_summary = QLabel("")
+        self._ds_summary.setWordWrap(True)
+        dl.addWidget(self._ds_summary)
+
+        self._auto_record_chk = QCheckBox(
+            "Automatically record my spoken wake calls & commands as 16 kHz WAV audio dataset clips"
+        )
+        self._auto_record_chk.setChecked(self._collector.enabled)
+        self._auto_record_chk.toggled.connect(self._toggle_auto_record)
+        dl.addWidget(self._auto_record_chk)
+
+        rec_row = QHBoxLayout()
+        self._rec_label_combo = QComboBox()
+        self._rec_label_combo.addItem("SIRVA Wake ('SIRVA')", "sirva")
+        self._rec_label_combo.addItem("Hey SIRVA ('Hey SIRVA')", "hey_sirva")
+        self._rec_label_combo.addItem("Voice Command (5s)", "commands")
+        self._rec_label_combo.addItem("Other Speech / Negative", "other_speech")
+        rec_row.addWidget(self._rec_label_combo, 1)
+
+        self._record_btn = QPushButton("Record Audio Sample")
+        self._record_btn.setObjectName("primary")
+        self._record_btn.clicked.connect(self._record_sample_clicked)
+        rec_row.addWidget(self._record_btn)
+
+        correct_btn = QPushButton("Teach / Correct Phrase")
+        correct_btn.clicked.connect(self._teach_correction_clicked)
+        rec_row.addWidget(correct_btn)
+        dl.addLayout(rec_row)
+
+        self._rec_status = QLabel("Tip: Say or type 'I said <correct phrase>' anytime to teach SIRVA instantly!")
+        self._rec_status.setObjectName("hint")
+        self._rec_status.setWordWrap(True)
+        dl.addWidget(self._rec_status)
+
+        dl.addWidget(QLabel("Recent Recorded WAV Clips:"))
+        self._clips_list = QListWidget()
+        dl.addWidget(self._clips_list, 1)
+
+        dl.addWidget(QLabel("Learned Personal Voice Corrections (applied immediately):"))
+        self._corr_list = QListWidget()
+        self._corr_list.setMaximumHeight(95)
+        dl.addWidget(self._corr_list)
+
+        export_row = QHBoxLayout()
+        open_dir_btn = QPushButton("Open Dataset Folder")
+        open_dir_btn.clicked.connect(self._open_dataset_folder)
+        export_row.addWidget(open_dir_btn)
+
+        export_zip_btn = QPushButton("Export Dataset ZIP")
+        export_zip_btn.clicked.connect(self._export_dataset_zip)
+        export_row.addWidget(export_zip_btn)
+
+        del_corr_btn = QPushButton("Delete Selected Correction")
+        del_corr_btn.clicked.connect(self._delete_selected_correction)
+        export_row.addWidget(del_corr_btn)
+        dl.addLayout(export_row)
+
+        self._tabs.addTab(ds_tab, "Voice Dataset")
 
         layout.addWidget(self._tabs, 1)
 
@@ -177,9 +276,152 @@ class MemoryDialog(QDialog):
 
         self._habits_view.setPlainText("\n".join(lines))
 
-    def _add_custom_routine(self) -> None:
-        from PyQt6.QtWidgets import QInputDialog
+        # Voice Audio Dataset Tab
+        ds_stats = self._collector.stats()
+        tot_sec = self._collector.total_duration_seconds()
+        self._auto_record_chk.setChecked(self._collector.enabled)
+        self._ds_summary.setText(
+            f"Recorded Audio Clips: {ds_stats['total']} WAVs ({tot_sec:.1f}s total)  •  "
+            f"SIRVA: {ds_stats['sirva']}  |  Hey SIRVA: {ds_stats['hey_sirva']}  |  "
+            f"Commands: {ds_stats['commands']}  |  Other: {ds_stats['other_speech']}  •  "
+            f"Personal Corrections: {ds_stats['corrections']}\n"
+            f"Folder: {self._collector.root_dir}"
+        )
 
+        self._clips_list.clear()
+        recent_clips = self._collector.list_recent_clips(limit=25)
+        if not recent_clips:
+            self._clips_list.addItem("(No audio clips recorded yet — speak to SIRVA or click 'Record Audio Sample'!)")
+        else:
+            for row in recent_clips:
+                lbl = row.get("label", "?")
+                dur = row.get("duration_sec", 0.0)
+                eng = row.get("stt_engine") or row.get("source") or "mic"
+                tag = " [CORRECTED]" if row.get("corrected") else ""
+                txt = row.get("normalized_transcript") or row.get("raw_transcript") or "(unlabeled audio)"
+                self._clips_list.addItem(f"[{lbl}] {dur:.1f}s ({eng}){tag}  •  “{txt}”")
+
+        self._corr_list.clear()
+        corrs = self._collector.load_corrections()
+        if not corrs:
+            self._corr_list.addItem("(No personal phrase corrections saved yet)")
+        else:
+            for src, dst in sorted(corrs.items()):
+                it = QListWidgetItem(f"“{src}”  →  “{dst}”")
+                it.setData(256, src)
+                self._corr_list.addItem(it)
+
+    def _toggle_auto_record(self, checked: bool) -> None:
+        self._collector.enabled = bool(checked)
+
+    def _record_sample_clicked(self) -> None:
+        if self._recording_active:
+            return
+        if self._voice_listener is None or not self._voice_listener.is_available:
+            QMessageBox.information(self, "Microphone Unavailable", "No microphone audio stream is currently available.")
+            return
+
+        label = str(self._rec_label_combo.currentData() or "sirva")
+        dur = 5.0 if label == "commands" else 2.8
+        default_text = "SIRVA" if label == "sirva" else ("Hey SIRVA" if label == "hey_sirva" else "")
+        transcript, ok = QInputDialog.getText(
+            self,
+            "Record Voice Dataset Sample",
+            f"What phrase will you speak for this {dur:.1f}s '{label}' clip?\n(Click OK, then speak clearly right away!)",
+            text=default_text,
+        )
+        if not ok:
+            return
+
+        self._recording_active = True
+        self._record_btn.setEnabled(False)
+        self._rec_status.setText(f"Recording {dur:.1f}s audio clip ({label}) — speak now...")
+
+        def _worker() -> None:
+            path, err = self._voice_listener.record_dataset_sample(
+                duration_sec=dur,
+                label=label,
+                transcript=transcript.strip(),
+            )
+            if path is not None:
+                extra = " + enrolled in live Neural Wake detector!" if label in ("sirva", "hey_sirva") else "!"
+                self._sig_record_done.emit(True, f"Saved {path.name} ({dur:.1f}s){extra}")
+            else:
+                self._sig_record_done.emit(False, err or "Failed to record audio sample.")
+
+        threading.Thread(target=_worker, name="SirvaDatasetRecord", daemon=True).start()
+
+    def _on_record_finished(self, ok: bool, message: str) -> None:
+        self._recording_active = False
+        self._record_btn.setEnabled(True)
+        self._rec_status.setText(message if ok else f"Recording error: {message}")
+        self._refresh()
+
+    def _teach_correction_clicked(self) -> None:
+        default_heard = ""
+        if self._voice_listener is not None:
+            default_heard = str(getattr(self._voice_listener, "last_raw_transcript", "") or "")
+        if not default_heard:
+            default_heard = self._collector.last_raw_transcript
+
+        heard, ok1 = QInputDialog.getText(
+            self,
+            "Teach Voice Correction (Step 1/2)",
+            "What wrong text did SIRVA hear?",
+            text=default_heard,
+        )
+        if not ok1 or not heard.strip():
+            return
+        corrected, ok2 = QInputDialog.getText(
+            self,
+            "Teach Voice Correction (Step 2/2)",
+            f"What did you actually say instead of:\n“{heard.strip()}”?",
+        )
+        if not ok2 or not corrected.strip():
+            return
+        if self._collector.save_correction(heard.strip(), corrected.strip()):
+            self._rec_status.setText(f"Learned: “{heard.strip()}” → “{corrected.strip()}” (manifest updated!)")
+            self._refresh()
+
+    def _delete_selected_correction(self) -> None:
+        item = self._corr_list.currentItem()
+        if item is not None:
+            key = item.data(256)
+            if key and self._collector.delete_correction(str(key)):
+                self._refresh()
+
+    def _open_dataset_folder(self) -> None:
+        folder = self._collector.root_dir
+        folder.mkdir(parents=True, exist_ok=True)
+        try:
+            if platform.system() == "Windows":
+                os.startfile(str(folder))  # type: ignore[attr-defined]
+            elif platform.system() == "Darwin":
+                subprocess.Popen(["open", str(folder)])
+            else:
+                subprocess.Popen(["xdg-open", str(folder)])
+        except Exception as exc:
+            QMessageBox.information(self, "Dataset Folder", f"Folder path:\n{folder}\n\n({exc})")
+
+    def _export_dataset_zip(self) -> None:
+        default_name = str(Path.home() / "Desktop" / "SIRVA-My-Voice-Dataset.zip")
+        dest, _ = QFileDialog.getSaveFileName(
+            self,
+            "Export Voice Audio Dataset ZIP",
+            default_name,
+            "ZIP Archives (*.zip)",
+        )
+        if not dest:
+            return
+        count, out_path = self._collector.export_zip(Path(dest))
+        QMessageBox.information(
+            self,
+            "Dataset Exported",
+            f"Exported {count} WAV audio clip(s) + manifest.jsonl + corrections.json to:\n{out_path}\n\n"
+            "You can upload this ZIP to Google Drive or pass the unzipped folder to scripts/train_voice_models.py!",
+        )
+
+    def _add_custom_routine(self) -> None:
         trig, ok1 = QInputDialog.getText(self, "Train New Preset", "Trigger phrase (e.g. 'gaming mode', 'chill mode'):")
         if not ok1 or not trig.strip():
             return

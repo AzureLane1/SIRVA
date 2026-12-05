@@ -39,7 +39,7 @@ _net_lock = threading.Lock()
 _net_cached_online: bool | None = None
 _net_checked_at: float = 0.0
 _NET_CACHE_TTL_ONLINE = 20.0
-_NET_CACHE_TTL_OFFLINE = 12.0
+_NET_CACHE_TTL_OFFLINE = 4.0
 
 
 def mark_offline() -> None:
@@ -58,8 +58,8 @@ def mark_online() -> None:
         _net_checked_at = time.monotonic()
 
 
-def is_internet_available(force_check: bool = False, timeout: float = 0.65) -> bool:
-    """Quick, non-blocking-style cached TCP reachability check (<650ms worst case, <0.01ms cached)."""
+def is_internet_available(force_check: bool = False, timeout: float = 1.2) -> bool:
+    """Quick cached TCP reachability check across DNS IPs, Google, and SIRVA's cloud worker."""
     global _net_cached_online, _net_checked_at
     now = time.monotonic()
     if not force_check:
@@ -70,7 +70,13 @@ def is_internet_available(force_check: bool = False, timeout: float = 0.65) -> b
                     return _net_cached_online
 
     online = False
-    for host, port in (("1.1.1.1", 443), ("8.8.8.8", 53)):
+    targets = (
+        ("1.1.1.1", 443),
+        ("8.8.8.8", 53),
+        ("www.google.com", 443),
+        ("tuffy-cloud-backend.michaelaraneta457.workers.dev", 443),
+    )
+    for host, port in targets:
         try:
             with socket.create_connection((host, port), timeout=timeout):
                 online = True

@@ -136,6 +136,8 @@ class SirvaController(QObject):
             on_level=self._emit_audio_level,
             on_error=lambda err: logger.warning("VoiceListener: %s", err),
         )
+        self.voice_listener.set_cloud_audio_transcriber(self.brain.transcribe_audio_pcm)
+        self._last_voice_raw_text: str = ""
 
         self._turn_lock = threading.Lock()
         self._turn_id: int = 0
@@ -474,12 +476,40 @@ class SirvaController(QObject):
                                 return
                             transcript = follow_txt
 
+                    spoken_corr = self._extract_user_correction(transcript)
+                    if spoken_corr and self._last_voice_raw_text:
+                        if self.voice_listener.dataset_collector.save_correction(
+                            self._last_voice_raw_text,
+                            spoken_corr,
+                        ):
+                            self.sig_sirva_msg.emit(
+                                turn_id,
+                                f"Got it — saved voice dataset correction: “{spoken_corr}”. Running it now!",
+                                ["🎙️ Learned Voice Correction"],
+                            )
+                            transcript = spoken_corr
+                        self._last_voice_raw_text = ""
+                    else:
+                        self._last_voice_raw_text = self.voice_listener.last_raw_transcript or transcript
+
                     self._run_conversation_chain(turn_id, cancel_ev, transcript, force_vision=False)
                 finally:
                     if self.config.wake_word_enabled and self._is_current_turn(turn_id):
                         self.voice_listener.resume()
 
         threading.Thread(target=_worker, name=f"SirvaVoiceTurn-{turn_id}", daemon=True).start()
+
+    @staticmethod
+    def _extract_user_correction(text: str) -> str:
+        """Detect phrases like 'I said open youtube' or 'no, I meant check battery'."""
+        import re as _re
+
+        m = _re.match(
+            r"^(?:no[, ]+)?(?:actually[, ]+)?(?:i\s+(?:said|meant)|not\s+that[, ]+i\s+(?:said|meant))[:,\s]+[\"']?(.+?)[\"']?$",
+            (text or "").strip(),
+            _re.I,
+        )
+        return m.group(1).strip() if m else ""
 
     def handle_text_command(self, text: str, force_vision: bool = False) -> None:
         """Process a typed or chained voice command inside the ongoing conversation (never resets)."""
@@ -492,7 +522,22 @@ class SirvaController(QObject):
             with windows_com_context():
                 try:
                     self.sig_show_overlay.emit()
-                    self._run_conversation_chain(turn_id, cancel_ev, cleaned, force_vision=force_vision)
+                    target_text = cleaned
+                    corrected = self._extract_user_correction(cleaned)
+                    if corrected and self._last_voice_raw_text:
+                        saved = self.voice_listener.dataset_collector.save_correction(
+                            self._last_voice_raw_text,
+                            corrected,
+                        )
+                        self._last_voice_raw_text = ""
+                        if saved:
+                            self.sig_sirva_msg.emit(
+                                turn_id,
+                                f"Got it — saved voice dataset correction: “{corrected}”. Running it now!",
+                                ["🎙️ Learned Voice Correction"],
+                            )
+                            target_text = corrected
+                    self._run_conversation_chain(turn_id, cancel_ev, target_text, force_vision=force_vision)
                 finally:
                     if self.config.wake_word_enabled and self._is_current_turn(turn_id):
                         self.voice_listener.resume()
@@ -692,7 +737,7 @@ class SirvaController(QObject):
         sync_startup_registration(enabled)
 
     def open_memory_dialog(self) -> None:
-        dlg = MemoryDialog(self.memory, parent=self.jarvis_hud)
+        dlg = MemoryDialog(self.memory, voice_listener=self.voice_listener, parent=self.jarvis_hud)
         dlg.exec()
 
     def open_settings(self) -> None:
