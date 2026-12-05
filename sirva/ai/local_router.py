@@ -156,7 +156,11 @@ class LocalIntentRouter:
         # In fast_path mode (when Gemini AI is online), skip multi-step chained prompts so Gemini runs all steps
         if fast_path and re.search(r"\b(?:and\s+then|then|also)\b", cleaned_no_q):
             return LocalRouteResult(handled=False, text="")
-        if fast_path and " and " in cleaned_no_q and not re.search(r"\b(random number|pick a number|between \d+ and \d+)\b", cleaned_no_q):
+        _chained_verb = re.search(
+            r"\band\s+(?:open|close|quit|set|turn|dim|brighten|mute|unmute|pause|play|resume|stop|skip|check|create|place|add|make|search|find|lock|sleep|take|save|show|tell|define|convert|calculate|write|type|snap|sync|run|start|launch|update)\b",
+            cleaned_no_q,
+        )
+        if fast_path and _chained_verb and not re.search(r"\b(random number|pick a number|between \d+ and \d+)\b", cleaned_no_q):
             return LocalRouteResult(handled=False, text="")
 
         # 1. Creator & identity
@@ -666,6 +670,27 @@ class LocalIntentRouter:
             res, log = self._run("save_desktop_screenshot")
             return self._ok(res, log)
 
+        # 16a. Instant (<25ms) explicit web searches & Google Scholar / journal searches (works online & offline!)
+        m_web = re.match(r"^search\s+(google|youtube|wikipedia|scholar|github)\s+(?:for\s+)?(.+)$", cleaned_no_q)
+        if m_web and "file" not in cleaned and "folder" not in cleaned:
+            site = m_web.group(1)
+            q = m_web.group(2).strip()
+            res, log = self._run("search_web", query=q, site=site)
+            return self._ok(res, log)
+
+        if re.search(r"\b(google\s+scholar|journal|journals|research\s+papers?|academic\s+papers?)\b", cleaned_no_q) and re.search(
+            r"\b(look\s+for|find|search|show|get|open|check)\b", cleaned_no_q
+        ):
+            q = re.sub(
+                r"\b(can\s+we|could\s+we|can\s+you|please|let'?s|i\s+want\s+to|look\s+for|find|search(?:\s+for|\s+about)?|show\s+me|get\s+me|some|any|related\s+to|about|on\s+the\s+cast|on|for|in|that\s+has|that\s+have|with|as\s+well|google\s+scholar|or\s+any\s+journal\s+platform|journal\s+platforms?|journals?|research\s+papers?|academic\s+papers?|articles?|studies|or)\b",
+                " ",
+                cleaned_no_q,
+            )
+            q = re.sub(r"\s+", " ", q).strip(" ,.-?")
+            if q:
+                res, log = self._run("search_web", query=q, site="scholar")
+                return self._ok(res, log)
+
         # 16b. Pre-Trained + Continuously Self-Trained Online Intent Classifier!
         #      Understands natural everyday phrasings (e.g. "my eyes hurt from brightness",
         #      "why is my laptop lagging") AND learns every new phrasing the user uses!
@@ -732,27 +757,6 @@ class LocalIntentRouter:
             else:
                 res, log = self._run("type_text_into_app", text=text_to_type, target_app=target)
             return self._ok(res, log)
-
-        # 20. Explicit browser search (google/youtube/wikipedia/scholar/github) + natural Google Scholar journal lookups
-        m_web = re.match(r"^search\s+(google|youtube|wikipedia|scholar|github)\s+(?:for\s+)?(.+)$", cleaned_no_q)
-        if m_web and "file" not in cleaned and "folder" not in cleaned:
-            site = m_web.group(1)
-            q = m_web.group(2).strip()
-            res, log = self._run("search_web", query=q, site=site)
-            return self._ok(res, log)
-
-        if re.search(r"\b(google\s+scholar|journal|journals|research\s+papers?|academic\s+papers?)\b", cleaned_no_q) and re.search(
-            r"\b(look\s+for|find|search|show|get|open|check)\b", cleaned_no_q
-        ):
-            q = re.sub(
-                r"\b(can\s+we|could\s+we|can\s+you|please|let'?s|i\s+want\s+to|look\s+for|find|search(?:\s+for)?|show\s+me|get\s+me|some|any|related\s+to|about|on|for|in|that\s+has|that\s+have|with|as\s+well|google\s+scholar|or\s+any\s+journal\s+platform|journal\s+platforms?|journals?|research\s+papers?|academic\s+papers?|articles?|studies)\b",
-                " ",
-                cleaned_no_q,
-            )
-            q = re.sub(r"\s+", " ", q).strip(" ,.-?")
-            if q:
-                res, log = self._run("search_web", query=q, site="scholar")
-                return self._ok(res, log)
 
         # 21. Search laptop files
         m_find = re.match(r"^(?:find|search\s+files?\s+for|locate)\s+(.+)$", cleaned_no_q)

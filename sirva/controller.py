@@ -626,17 +626,20 @@ class SirvaController(QObject):
 
             if self.config.tts_enabled and reply.text:
                 if speech_session is not None and speech_session.spoken_any:
+                    self.sig_state.emit(turn_id, WaveState.SPEAKING, "Speaking...")
                     speech_session.finish_and_wait()
                 else:
-                    if speech_session is not None:
-                        speech_session.abort()
                     self.voice_listener.pause()
                     self.sig_state.emit(turn_id, WaveState.SPEAKING, "Speaking...")
+                    if speech_session is not None:
+                        speech_session.abort()
                     self.tts.speak(reply.text)
                 if cancel_ev.is_set():
                     return
-            elif speech_session is not None:
-                speech_session.abort()
+            else:
+                self.sig_state.emit(turn_id, WaveState.IDLE, f"Say '{self.config.wake_word.title()}' anytime")
+                if speech_session is not None:
+                    speech_session.abort()
 
             # If Sirva asked a follow-up question ("Do you want me to open this?"), automatically
             # listen for the user's answer right away — just like Siri!

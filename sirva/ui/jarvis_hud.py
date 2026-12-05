@@ -513,7 +513,7 @@ class JarvisHudWindow(QWidget):
         self.setFixedSize(950, 568)
 
         self._anim_timer = QTimer(self)
-        self._anim_timer.setInterval(20)  # ~50 FPS smooth 3D holographic rotation
+        self._anim_timer.setInterval(28)  # ~36 FPS smooth low-CPU 3D holographic rotation
         self._anim_timer.timeout.connect(self._on_anim_tick)
 
         self._telemetry_timer = QTimer(self)

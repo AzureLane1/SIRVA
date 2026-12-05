@@ -330,11 +330,11 @@ def test_missing_flac_and_timeout_never_poison_offline_flag(monkeypatch):
     )
     out2 = vl._transcribe_google(b"\x01\x00" * (SAMPLE_RATE * 10))
     assert out2 == ""
-    assert vl._recognizer.operation_timeout >= 16.0
+    assert 10.0 <= vl._recognizer.operation_timeout <= 12.0
     assert offline_stt.is_internet_available() is True
 
 
-def test_long_query_prefers_gemini_audio_and_short_query_prefers_google(monkeypatch):
+def test_online_stt_uses_fast_google_first_and_gemini_audio_backup(monkeypatch):
     vl = VoiceListener(wake_word="sirva")
     monkeypatch.setattr(stt_mod, "is_internet_available", lambda force_check=False: True)
     calls: list[str] = []
@@ -350,28 +350,74 @@ def test_long_query_prefers_gemini_audio_and_short_query_prefers_google(monkeypa
     vl.set_cloud_audio_transcriber(fake_gemini)
     monkeypatch.setattr(vl, "_transcribe_google", fake_google)
 
-    # 4-second utterance (>= 2.2s) -> Gemini multimodal audio FIRST
+    # Online queries ALWAYS use fast Google STT first (immune to Gemini 503 spikes!)
     long_pcm = b"\x02\x00" * (SAMPLE_RATE * 4)
-    res_long = vl._transcribe_pcm(long_pcm, predecoded_offline="in kenya little or journal berlin")
-    assert "microgreens" in res_long.lower()
-    assert vl.last_stt_engine == "gemini_audio"
-    assert calls == ["gemini"]
-
-    # 1-second command (< 2.2s) -> Google STT FIRST
-    calls.clear()
-    short_pcm = b"\x02\x00" * SAMPLE_RATE
-    res_short = vl._transcribe_pcm(short_pcm, predecoded_offline="oh you choose")
-    assert res_short == "open youtube"
+    res_fast = vl._transcribe_pcm(long_pcm, predecoded_offline="in kenya little or journal berlin")
+    assert res_fast == "open youtube"
     assert vl.last_stt_engine == "google_stt"
     assert calls == ["google"]
 
-    # Long utterance falls back cleanly to Google STT if Gemini audio returns empty
+    # If Google STT returns empty, seamlessly backs up to Gemini Flash-Lite multimodal audio!
     calls.clear()
-    vl.set_cloud_audio_transcriber(lambda _p, _sr: (calls.append("gemini_empty") or ""))
+    monkeypatch.setattr(vl, "_transcribe_google", lambda _p: (calls.append("google_empty") or ""))
     res_fb = vl._transcribe_pcm(long_pcm, predecoded_offline="garbled vosk")
-    assert res_fb == "open youtube"
-    assert vl.last_stt_engine == "google_stt"
-    assert calls == ["gemini_empty", "google"]
+    assert "microgreens" in res_fb.lower()
+    assert vl.last_stt_engine == "gemini_audio"
+    assert calls == ["google_empty", "gemini"]
+
+
+def test_streaming_503_inside_chunk_loop_fails_over_immediately_and_cools_down(tmp_path: Path):
+    from sirva.ai.brain import SirvaBrain
+
+    models_tried: list[str] = []
+
+    class FakeStreamingModels:
+        def generate_content_stream(self, model, contents, config):
+            models_tried.append(model)
+            if model == "gemini-4-hydrogen":
+                # Lazy generator: raises 503 UNAVAILABLE INSIDE iteration (exact google-genai behavior!)
+                def _bad_gen():
+                    raise RuntimeError("503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand.'}}")
+                    yield  # pragma: no cover
+
+                return _bad_gen()
+
+            def _good_gen():
+                yield SimpleNamespace(candidates=[], function_calls=[], text="Recovered cleanly via fallback model.")
+
+            return _good_gen()
+
+    store = StickyNoteStore(storage_path=tmp_path / "s_notes.json")
+    cfg = SirvaConfig(gemini_api_key="test-key", model="gemini-4-hydrogen")
+    brain = SirvaBrain(cfg, store, client=SimpleNamespace(models=FakeStreamingModels()))
+
+    streamed: list[str] = []
+    r1 = brain.ask("Explain hydroponics briefly", on_stream_text=streamed.append)
+    assert r1.error is None
+    assert "Recovered cleanly" in r1.text
+    assert models_tried == ["gemini-4-hydrogen", "gemini-3.8-flash"]
+
+    # Second turn immediately skips cooled-down gemini-4-hydrogen -> zero delay!
+    models_tried.clear()
+    r2 = brain.ask("Explain vertical farming briefly", on_stream_text=streamed.append)
+    assert r2.error is None
+    assert models_tried == ["gemini-3.8-flash"]
+
+
+def test_all_models_503_never_leaks_raw_json_and_falls_back_cleanly(tmp_path: Path):
+    from sirva.ai.brain import SirvaBrain
+
+    class Always503Models:
+        def generate_content(self, model, contents, config):
+            raise RuntimeError("503 UNAVAILABLE. {'error': {'code': 503, 'message': 'high demand'}}")
+
+    store = StickyNoteStore(storage_path=tmp_path / "b503.json")
+    cfg = SirvaConfig(gemini_api_key="test-key", model="gemini-4-hydrogen")
+    brain = SirvaBrain(cfg, store, client=SimpleNamespace(models=Always503Models()))
+
+    reply = brain.ask("Write a short haiku about stars")
+    assert "{'error'" not in reply.text
+    assert "traffic spike" in reply.text.lower() or "try again" in reply.text.lower()
 
 
 def test_brain_transcribe_audio_pcm_wraps_wav_and_handles_unsupported_mime(tmp_path: Path):
@@ -381,6 +427,7 @@ def test_brain_transcribe_audio_pcm_wraps_wav_and_handles_unsupported_mime(tmp_p
 
     class FakeModels:
         def generate_content(self, model, contents, config):
+            seen_wav["model"] = model
             audio_part = contents[0].parts[1]
             seen_wav["mime"] = audio_part.inline_data.mime_type
             seen_wav["data"] = audio_part.inline_data.data
@@ -390,6 +437,7 @@ def test_brain_transcribe_audio_pcm_wraps_wav_and_handles_unsupported_mime(tmp_p
     brain = SirvaBrain(SirvaConfig(gemini_api_key="test-key"), store, client=SimpleNamespace(models=FakeModels()))
     txt = brain.transcribe_audio_pcm(b"\x01\x00" * 8000, sample_rate=16000)
     assert txt == "Look for microgreens journals on Google Scholar"
+    assert seen_wav["model"] == "gemini-3.5-flash-lite"
     assert seen_wav["mime"] == "audio/wav"
     assert seen_wav["data"][:4] == b"RIFF"
 
@@ -402,7 +450,7 @@ def test_brain_transcribe_audio_pcm_wraps_wav_and_handles_unsupported_mime(tmp_p
     assert brain2._audio_stt_supported is False
 
 
-def test_local_router_routes_natural_google_scholar_journal_query(tmp_path: Path, monkeypatch):
+def test_local_router_routes_natural_google_scholar_journal_query_in_fast_path(tmp_path: Path, monkeypatch):
     captured = {}
     store = StickyNoteStore(storage_path=tmp_path / "notes.json")
     ctx = ToolExecutionContext(sticky_store=store)
@@ -413,14 +461,15 @@ def test_local_router_routes_natural_google_scholar_journal_query(tmp_path: Path
         lambda query, site="google": (captured.update({"query": query, "site": site}) or {"ok": True, "message": f"Searched {site} for {query}"}),
     )
     router = LocalIntentRouter(toolset)
+    # Must execute directly in fast_path=True (<25ms, zero Gemini wait!) even with "michael greens" & "AI and automation"
     res = router.handle(
-        "can we look for journals related to microgreens that has AI and automation as well in Google Scholar or any journal platform?",
-        fast_path=False,
+        "can you search about michael greens on the cast ai and automation in google scholar or any journal platform",
+        fast_path=True,
     )
     assert res.handled is True
     assert captured["site"] == "scholar"
-    assert "microgreens" in captured["query"]
-    assert "automation" in captured["query"]
+    assert "microgreens" in captured["query"].lower()
+    assert "automation" in captured["query"].lower()
 
 
 def test_voice_dataset_collector_full_length_corrections_and_zip_export(tmp_path: Path):

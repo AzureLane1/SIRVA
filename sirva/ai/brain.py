@@ -91,6 +91,9 @@ TOOL_STATUS_LABELS: dict[str, str] = {
 }
 
 FALLBACK_MODEL = "gemini-3.5-flash-lite"
+FALLBACK_MODELS: tuple[str, ...] = ("gemini-3.8-flash", "gemini-3.5-flash-lite")
+MODEL_COOLDOWN_SECONDS = 90.0
+CLOUD_TIMEOUT_MS = 10_000
 
 
 @dataclass
@@ -130,6 +133,7 @@ class SirvaBrain:
         self._history_lock = threading.Lock()
         self._history: list[types.Content] = []
         self._audio_stt_supported: bool = True
+        self._model_cooldown_until: dict[str, float] = {}
         self._hydrate_recent_history()
 
     def _matches_custom_routine(self, text: str) -> bool:
@@ -167,6 +171,46 @@ class SirvaBrain:
             )
         )
 
+    @staticmethod
+    def _is_transient_model_error(exc: Exception) -> bool:
+        msg = str(exc)
+        low = msg.lower()
+        if "limit: 0" in low:
+            return False
+        return any(
+            tok in low
+            for tok in (
+                "503",
+                "504",
+                "429",
+                "unavailable",
+                "overloaded",
+                "high demand",
+                "resource_exhausted",
+                "deadline_exceeded",
+                "timed out",
+                "timeout",
+            )
+        )
+
+    def _candidate_models(self, preferred: str | None = None) -> list[str]:
+        """Return ordered model fallback chain, prioritizing healthy (non-cooled-down) models first."""
+        import time as _time
+
+        raw: list[str] = []
+        for m in (preferred, self.config.model, *FALLBACK_MODELS):
+            if m and m not in raw:
+                raw.append(m)
+        now = _time.monotonic()
+        healthy = [m for m in raw if now >= self._model_cooldown_until.get(m, 0.0)]
+        cooled = [m for m in raw if m not in healthy]
+        return healthy + cooled
+
+    def _mark_model_overloaded(self, model_id: str) -> None:
+        import time as _time
+
+        self._model_cooldown_until[model_id] = _time.monotonic() + MODEL_COOLDOWN_SECONDS
+
     def _hydrate_recent_history(self) -> None:
         """Restore recent conversation turns from SQLite so Sirva remembers across restarts."""
         if self.memory is None:
@@ -189,15 +233,24 @@ class SirvaBrain:
     def _get_client(self) -> Any | None:
         if self._client is not None:
             return self._client
+        # Fast-fail HTTP options: 10s timeout + 1 attempt so 503 cascades to a healthy model in <1s
+        # instead of hanging 18+ seconds inside google-genai's hidden 5-attempt exponential backoff!
+        retry_opt = types.HttpRetryOptions(attempts=1) if hasattr(types, "HttpRetryOptions") else None
         if self.config.has_api_key:
             key = self.config.gemini_api_key.strip()
-            self._client = genai.Client(api_key=key, vertexai=self.config.use_vertex_ai)
+            http_opts = types.HttpOptions(timeout=CLOUD_TIMEOUT_MS, retry_options=retry_opt)
+            self._client = genai.Client(api_key=key, vertexai=self.config.use_vertex_ai, http_options=http_opts)
             return self._client
         if self.config.has_cloud_backend:
+            http_opts = types.HttpOptions(
+                base_url=self.config.backend_url.strip().rstrip("/"),
+                timeout=CLOUD_TIMEOUT_MS,
+                retry_options=retry_opt,
+            )
             self._client = genai.Client(
                 api_key="tuffy-cloud-client",
                 vertexai=False,
-                http_options=types.HttpOptions(base_url=self.config.backend_url.strip().rstrip("/")),
+                http_options=http_opts,
             )
             return self._client
         return None
@@ -208,13 +261,13 @@ class SirvaBrain:
         self._client = None
         self._injected_client = False
         self._audio_stt_supported = True
+        self._model_cooldown_until.clear()
 
     def transcribe_audio_pcm(self, pcm_bytes: bytes, sample_rate: int = 16000) -> str:
-        """Transcribe recorded 16-bit mono PCM audio using Gemini's native multimodal audio encoder.
+        """Transcribe recorded 16-bit mono PCM audio using Gemini's fastest multimodal audio model.
 
-        Dramatically outperforms offline Vosk and legacy Web Speech on long, accented, Taglish,
-        and technical/academic sentences (e.g. 'microgreens', 'Google Scholar', 'AI and automation').
-        Never raises and never flips the global offline flag on transient errors.
+        Uses ``gemini-3.5-flash-lite`` first (low latency, immune to Hydrogen 503 spikes), cascading
+        cleanly across fallback models. Never raises and never flips the global offline flag.
         """
         if not self._audio_stt_supported or not pcm_bytes or len(pcm_bytes) < 3200:
             return ""
@@ -255,7 +308,7 @@ class SirvaBrain:
         ]
         gen_cfg = types.GenerateContentConfig(temperature=0.0, max_output_tokens=220)
         try:
-            resp = self._call_model_with_fallback(client, contents, gen_cfg)
+            resp = self._call_model_with_fallback(client, contents, gen_cfg, preferred_model=FALLBACK_MODEL)
             txt = (getattr(resp, "text", None) or "").strip()
             txt = txt.strip("\"'“”").strip()
             low = txt.lower()
@@ -292,25 +345,34 @@ class SirvaBrain:
         client: Any,
         contents: list[types.Content],
         gen_config: types.GenerateContentConfig,
+        *,
+        preferred_model: str | None = None,
     ) -> Any:
-        """Call the configured model, gracefully falling back to flash-lite on transient 429/503."""
-        try:
-            return client.models.generate_content(
-                model=self.config.model,
-                contents=contents,
-                config=gen_config,
-            )
-        except Exception as exc:
-            msg = str(exc)
-            is_transient = ("429" in msg or "503" in msg or "UNAVAILABLE" in msg) and "limit: 0" not in msg
-            if is_transient and self.config.model != FALLBACK_MODEL:
-                logger.warning("Primary model %s hit transient error; retrying with %s", self.config.model, FALLBACK_MODEL)
+        """Call Gemini across healthy fallback models (Hydrogen -> 3.8-flash -> 3.5-flash-lite) on 503/429."""
+        candidates = self._candidate_models(preferred=preferred_model)
+        last_exc: Exception | None = None
+        for idx, model_id in enumerate(candidates):
+            try:
                 return client.models.generate_content(
-                    model=FALLBACK_MODEL,
+                    model=model_id,
                     contents=contents,
                     config=gen_config,
                 )
-            raise
+            except Exception as exc:
+                last_exc = exc
+                if self._is_transient_model_error(exc):
+                    self._mark_model_overloaded(model_id)
+                    if idx + 1 < len(candidates):
+                        logger.warning(
+                            "Model %s returned transient error (%s); failing over to %s",
+                            model_id,
+                            type(exc).__name__,
+                            candidates[idx + 1],
+                        )
+                        continue
+                raise
+        assert last_exc is not None
+        raise last_exc
 
     def _call_model_streaming_or_fallback(
         self,
@@ -322,10 +384,11 @@ class SirvaBrain:
         on_stream_sentence: Callable[[str], None] | None = None,
         cancel_event: threading.Event | None = None,
     ) -> tuple[str, list[Any], Any]:
-        """Stream tokens & sentences in real time via generate_content_stream when available.
+        """Stream tokens & sentences in real time with full 503/429 failover INSIDE chunk iteration!
 
-        Falls back seamlessly to synchronous generate_content when streaming isn't available
-        (e.g. unit-test mocks) and cleanly collects tool calls if Gemini invokes tools.
+        In ``google-genai``, ``generate_content_stream()`` is lazy — HTTP 503 UNAVAILABLE often
+        fires on the first ``next(stream_iter)`` rather than when creating the generator. Wrapping
+        the entire stream consumption inside the model cascade guarantees instant failover.
         """
         stream_fn = getattr(client.models, "generate_content_stream", None)
         if not callable(stream_fn) or (on_stream_text is None and on_stream_sentence is None):
@@ -337,92 +400,105 @@ class SirvaBrain:
             return txt, f_calls, m_content
 
         import re as _re
-
-        def _open_stream(model_id: str):
-            return stream_fn(model=model_id, contents=contents, config=gen_config)
-
-        try:
-            stream_iter = _open_stream(self.config.model)
-        except Exception as exc:
-            msg = str(exc)
-            is_transient = ("429" in msg or "503" in msg or "UNAVAILABLE" in msg) and "limit: 0" not in msg
-            if is_transient and self.config.model != FALLBACK_MODEL:
-                stream_iter = _open_stream(FALLBACK_MODEL)
-            else:
-                raise
-
-        acc_text_parts: list[str] = []
-        sent_buf = ""
-        all_fcs: list[Any] = []
-        all_parts: list[Any] = []
-        last_ui_emit = 0.0
         import time as _time
 
-        for chunk in stream_iter:
+        candidates = self._candidate_models()
+        last_exc: Exception | None = None
+
+        for idx, model_id in enumerate(candidates):
             if cancel_event is not None and cancel_event.is_set():
                 return "", [], None
 
-            fcs = getattr(chunk, "function_calls", None) or []
-            if fcs:
-                all_fcs.extend(fcs)
+            acc_text_parts: list[str] = []
+            sent_buf = ""
+            all_fcs: list[Any] = []
+            all_parts: list[Any] = []
+            last_ui_emit = 0.0
 
-            cands = getattr(chunk, "candidates", None) or []
-            if cands and getattr(cands[0], "content", None) is not None:
-                c_parts = getattr(cands[0].content, "parts", None) or []
-                all_parts.extend(c_parts)
-
-            chunk_txt = ""
             try:
-                chunk_txt = getattr(chunk, "text", None) or ""
-            except Exception:
-                chunk_txt = ""
+                stream_iter = stream_fn(model=model_id, contents=contents, config=gen_config)
+                for chunk in stream_iter:
+                    if cancel_event is not None and cancel_event.is_set():
+                        return "", [], None
 
-            if chunk_txt and not all_fcs:
-                acc_text_parts.append(chunk_txt)
-                full_so_far = "".join(acc_text_parts)
-                now = _time.monotonic()
-                if on_stream_text is not None and (now - last_ui_emit >= 0.045):
-                    last_ui_emit = now
+                    fcs = getattr(chunk, "function_calls", None) or []
+                    if fcs:
+                        all_fcs.extend(fcs)
+
+                    cands = getattr(chunk, "candidates", None) or []
+                    if cands and getattr(cands[0], "content", None) is not None:
+                        c_parts = getattr(cands[0].content, "parts", None) or []
+                        all_parts.extend(c_parts)
+
+                    chunk_txt = ""
                     try:
-                        on_stream_text(full_so_far)
+                        chunk_txt = getattr(chunk, "text", None) or ""
                     except Exception:
-                        pass
+                        chunk_txt = ""
 
-                if on_stream_sentence is not None:
-                    sent_buf += chunk_txt
-                    # Emit complete sentences immediately while Gemini is still generating!
-                    while True:
-                        m = _re.search(r"([.!?](?=\s)|\n)", sent_buf)
-                        if not m:
-                            break
-                        cut = m.end()
-                        candidate_s = sent_buf[:cut].strip()
-                        sent_buf = sent_buf[cut:].lstrip()
-                        if len(candidate_s) >= 10:
+                    if chunk_txt and not all_fcs:
+                        acc_text_parts.append(chunk_txt)
+                        full_so_far = "".join(acc_text_parts)
+                        now = _time.monotonic()
+                        if on_stream_text is not None and (now - last_ui_emit >= 0.045):
+                            last_ui_emit = now
                             try:
-                                on_stream_sentence(candidate_s)
+                                on_stream_text(full_so_far)
                             except Exception:
                                 pass
-                        elif candidate_s:
-                            sent_buf = f"{candidate_s} {sent_buf}".strip()
-                            break
 
-        if all_fcs:
-            merged = types.Content(role="model", parts=all_parts) if all_parts else None
-            return "", all_fcs, merged
+                        if on_stream_sentence is not None:
+                            sent_buf += chunk_txt
+                            # Emit complete sentences immediately while Gemini is still generating!
+                            while True:
+                                m = _re.search(r"([.!?](?=\s)|\n)", sent_buf)
+                                if not m:
+                                    break
+                                cut = m.end()
+                                candidate_s = sent_buf[:cut].strip()
+                                sent_buf = sent_buf[cut:].lstrip()
+                                if len(candidate_s) >= 10:
+                                    try:
+                                        on_stream_sentence(candidate_s)
+                                    except Exception:
+                                        pass
+                                elif candidate_s:
+                                    sent_buf = f"{candidate_s} {sent_buf}".strip()
+                                    break
 
-        final_txt = "".join(acc_text_parts).strip()
-        if on_stream_text is not None and final_txt:
-            try:
-                on_stream_text(final_txt)
-            except Exception:
-                pass
-        if on_stream_sentence is not None and sent_buf.strip():
-            try:
-                on_stream_sentence(sent_buf.strip())
-            except Exception:
-                pass
-        return final_txt, [], None
+                if all_fcs:
+                    merged = types.Content(role="model", parts=all_parts) if all_parts else None
+                    return "", all_fcs, merged
+
+                final_txt = "".join(acc_text_parts).strip()
+                if on_stream_text is not None and final_txt:
+                    try:
+                        on_stream_text(final_txt)
+                    except Exception:
+                        pass
+                if on_stream_sentence is not None and sent_buf.strip():
+                    try:
+                        on_stream_sentence(sent_buf.strip())
+                    except Exception:
+                        pass
+                return final_txt, [], None
+
+            except Exception as exc:
+                last_exc = exc
+                if not acc_text_parts and not all_fcs and self._is_transient_model_error(exc):
+                    self._mark_model_overloaded(model_id)
+                    if idx + 1 < len(candidates):
+                        logger.warning(
+                            "Streaming model %s hit transient error; switching immediately to %s: %s",
+                            model_id,
+                            candidates[idx + 1],
+                            exc,
+                        )
+                        continue
+                raise
+
+        assert last_exc is not None
+        raise last_exc
 
     def ask(
         self,
@@ -772,14 +848,26 @@ class SirvaBrain:
                 local_res = LocalIntentRouter(toolset).handle(cleaned_input, fast_path=False)
                 if not local_res.handled and still_online:
                     local_res.text = (
-                        "Your internet is connected, but SIRVA couldn't reach the Cloud AI server just now "
-                        f"({type(exc).__name__}). Running in offline / local fallback for this turn — please try again in a moment."
+                        "Your internet is connected, but SIRVA couldn't reach the Cloud AI server just now. "
+                        "Running in offline / local fallback for this turn — please try again in a moment."
                     )
                 return _finalize_local(local_res)
 
+            if self._is_transient_model_error(exc):
+                logger.warning("All Gemini models temporarily busy (%s); trying local router fallback.", exc)
+                local_res = LocalIntentRouter(toolset).handle(cleaned_input, fast_path=False)
+                if local_res.handled:
+                    return _finalize_local(local_res)
+                busy_msg = (
+                    "Cloud AI servers are experiencing a brief traffic spike right now — "
+                    "please try again in a few seconds."
+                )
+                return BrainResponse(text=busy_msg, badges=ctx.badges, used_vision=used_vision, error="transient_503")
+
             logger.exception("Gemini request failed")
             err_msg = str(exc)
-            friendly = f"Sorry, I ran into an issue reaching Gemini: {err_msg}"
+            clean_err = err_msg.split("{", 1)[0].strip(" .:") or "temporary server error"
+            friendly = f"Sorry, I ran into an issue reaching Cloud AI ({clean_err}). Please try again."
             if self.memory is not None and self.config.learning_enabled:
                 try:
                     self.memory.record_interaction(

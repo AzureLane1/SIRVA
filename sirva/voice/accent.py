@@ -30,6 +30,9 @@ ACCENT_COMMAND_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\b(?:row\s+blocks|road\s+blocks|raw\s+blocks)\b", re.I), "roblox"),
     (re.compile(r"\b(?:what's\s+app|whats\s+app)\b", re.I), "whatsapp"),
     (re.compile(r"\b(?:google\s+comb|google\s+crumble)\b", re.I), "google chrome"),
+    (re.compile(r"\b(?:michael\s+greens?|my\s+core\s+group|my\s+core\s+greens?|micro\s+greens?)\b", re.I), "microgreens"),
+    (re.compile(r"\b(?:a\s+i)\b", re.I), "AI"),
+    (re.compile(r"\b(?:journal\s+cloud\s+or)\b", re.I), "journal platform"),
     (re.compile(r"^(?:hope\s+and|up\s+and|o\s+pen)\s+", re.I), "open "),
     # Philippine / Southeast Asian English (f/p, v/b, th/t, vowel shifts)
     (re.compile(r"\b(?:turn\s+op|switch\s+op)\b", re.I), "turn off"),

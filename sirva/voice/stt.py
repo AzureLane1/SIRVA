@@ -411,7 +411,7 @@ class VoiceListener:
         if not is_internet_available():
             return ""
         dur_sec = len(pcm_bytes) / float(SAMPLE_RATE * 2)
-        req_timeout = max(6.0, min(18.0, dur_sec * 1.4 + 4.5))
+        req_timeout = max(5.0, min(12.0, dur_sec * 1.1 + 3.5))
         self._recognizer.operation_timeout = req_timeout
         audio_data = sr.AudioData(pcm_bytes, SAMPLE_RATE, 2)
         try:
@@ -458,12 +458,10 @@ class VoiceListener:
         return text.strip()
 
     def _transcribe_pcm(self, pcm_bytes: bytes, predecoded_offline: str = "") -> str:
-        """Accuracy-first hybrid transcription:
-        - Online long/complex queries (>= 2.2s): Gemini native multimodal audio FIRST (best accuracy
-          for accents, Taglish, and academic/technical terms like 'microgreens' & 'Google Scholar'),
-          falling back to Google Web Speech (`en-US`, dynamic 6–18s timeout + L16 fallback).
-        - Online crisp short commands (< 2.2s): Google Web Speech FIRST (fast, saves AI quota),
-          falling back to Gemini native audio if empty/unavailable.
+        """Fast, accuracy-first hybrid transcription:
+        - Online: Google Web Speech (`en-US`, bundled `flac-win32.exe` + L16 fallback) FIRST (~0.6s,
+          immune to Gemini 503 spikes & zero AI rate-limit usage), falling back to Gemini Flash-Lite
+          native multimodal audio if Google returns empty.
         - Offline fallback: faster-whisper -> streamed Vosk -> one-shot Vosk.
         """
         offline_clean = self._dedupe_repeated_phrase(predecoded_offline)
@@ -472,26 +470,15 @@ class VoiceListener:
             return offline_clean
 
         if is_internet_available():
-            dur_sec = len(pcm_bytes) / float(SAMPLE_RATE * 2)
-            if self._cloud_audio_transcriber is not None and dur_sec >= 2.2:
+            google_text = self._transcribe_google(pcm_bytes)
+            if google_text:
+                self.last_stt_engine = "google_stt"
+                return self._dedupe_repeated_phrase(google_text)
+            if self._cloud_audio_transcriber is not None:
                 gem_text = self._transcribe_gemini_audio(pcm_bytes)
                 if gem_text:
                     self.last_stt_engine = "gemini_audio"
                     return self._dedupe_repeated_phrase(gem_text)
-                google_text = self._transcribe_google(pcm_bytes)
-                if google_text:
-                    self.last_stt_engine = "google_stt"
-                    return self._dedupe_repeated_phrase(google_text)
-            else:
-                google_text = self._transcribe_google(pcm_bytes)
-                if google_text:
-                    self.last_stt_engine = "google_stt"
-                    return self._dedupe_repeated_phrase(google_text)
-                if self._cloud_audio_transcriber is not None:
-                    gem_text = self._transcribe_gemini_audio(pcm_bytes)
-                    if gem_text:
-                        self.last_stt_engine = "gemini_audio"
-                        return self._dedupe_repeated_phrase(gem_text)
 
         # Offline high-accuracy faster-whisper tier when installed
         if self.whisper_engine.is_available:

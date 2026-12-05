@@ -67,7 +67,7 @@ class SirvaConfig:
     ambient_noise_duration: float = 0.45
     listen_timeout: float = 9.0
     phrase_time_limit: float = 25.0
-    post_speech_silence: float = 1.35
+    post_speech_silence: float = 1.1
     wake_responses: list[str] = field(
         default_factory=lambda: [
             "At your service. What can I do for you?",
@@ -119,9 +119,9 @@ class SirvaConfig:
         if cfg.energy_threshold == 300:
             cfg.energy_threshold = 90
 
-        # Auto-upgrade old default post-speech pauses (0.9s cut off long questions; 2.0s felt slow) -> 1.35s
-        if abs(float(cfg.post_speech_silence) - 2.0) < 0.05 or abs(float(cfg.post_speech_silence) - 0.9) < 0.05:
-            cfg.post_speech_silence = 1.35
+        # Auto-upgrade old default post-speech pauses -> balanced crisp 1.1s
+        if any(abs(float(cfg.post_speech_silence) - old) < 0.05 for old in (0.9, 1.35, 2.0)):
+            cfg.post_speech_silence = 1.1
 
         # Ensure empty saved backend_url upgrades to the hosted SIRVA Cloud backend
         if not cfg.backend_url.strip() and DEFAULT_BACKEND_URL:

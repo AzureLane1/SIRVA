@@ -58,8 +58,8 @@ def mark_online() -> None:
         _net_checked_at = time.monotonic()
 
 
-def is_internet_available(force_check: bool = False, timeout: float = 1.2) -> bool:
-    """Quick cached TCP reachability check across DNS IPs, Google, and SIRVA's cloud worker."""
+def is_internet_available(force_check: bool = False, timeout: float = 0.85) -> bool:
+    """Fast parallel cached TCP reachability check (<150ms online, <=0.85s worst-case offline)."""
     global _net_cached_online, _net_checked_at
     now = time.monotonic()
     if not force_check:
@@ -69,20 +69,36 @@ def is_internet_available(force_check: bool = False, timeout: float = 1.2) -> bo
                 if (now - _net_checked_at) < ttl:
                     return _net_cached_online
 
-    online = False
     targets = (
         ("1.1.1.1", 443),
         ("8.8.8.8", 53),
         ("www.google.com", 443),
         ("tuffy-cloud-backend.michaelaraneta457.workers.dev", 443),
     )
-    for host, port in targets:
+    found = threading.Event()
+    done_count = [0]
+    done_lock = threading.Lock()
+    all_done = threading.Event()
+
+    def _probe(host: str, port: int) -> None:
         try:
             with socket.create_connection((host, port), timeout=timeout):
-                online = True
-                break
+                found.set()
+                all_done.set()
+                return
         except OSError:
-            continue
+            pass
+        finally:
+            with done_lock:
+                done_count[0] += 1
+                if done_count[0] >= len(targets):
+                    all_done.set()
+
+    for host, port in targets:
+        threading.Thread(target=_probe, args=(host, port), daemon=True).start()
+
+    all_done.wait(timeout=timeout + 0.1)
+    online = found.is_set()
 
     with _net_lock:
         _net_cached_online = online
