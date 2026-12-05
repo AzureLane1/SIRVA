@@ -122,4 +122,128 @@ Keep spoken answers crisp (1 to 3 sentences unless the user asks for details).
         if (history.size > 16) history.subList(0, history.size - 16).clear()
         return reply
     }
+
+    /**
+     * Real-time Gemini Live-style SSE streaming (`streamGenerateContent?alt=sse`):
+     * Emits progressive text to the UI AND fires complete sentences immediately to Android TTS!
+     */
+    fun askStreaming(
+        userText: String,
+        memoryContext: String = "",
+        voiceProfile: VoiceToneProfile? = null,
+        accentHint: String = "",
+        onPartialText: (String) -> Unit = {},
+        onSentence: (String) -> Unit = {}
+    ): String {
+        val model = config.model
+        val personalKey = config.geminiApiKey
+        val endpoint = if (personalKey.isNotBlank()) {
+            "https://generativelanguage.googleapis.com/v1beta/models/$model:streamGenerateContent?alt=sse&key=$personalKey"
+        } else {
+            val base = config.backendUrl.trimEnd('/')
+            "$base/v1beta/models/$model:streamGenerateContent?alt=sse"
+        }
+
+        val promptBuilder = StringBuilder()
+        if (memoryContext.isNotBlank()) {
+            promptBuilder.append("[ADAPTIVE MEMORY]\n").append(memoryContext).append("\n\n")
+        }
+        val voiceNotes = ArrayList<String>()
+        if (voiceProfile != null) {
+            voiceNotes.add("Detected Voice Tone: ${voiceProfile.tone} (${voiceProfile.promptHint})")
+        }
+        if (accentHint.isNotBlank()) {
+            voiceNotes.add("Detected Dialect/Accent: $accentHint")
+        }
+        if (voiceNotes.isNotEmpty()) {
+            promptBuilder.append("[VOICE PROSODY & ACCENT]\n").append(voiceNotes.joinToString("\n")).append("\n\n")
+        }
+        promptBuilder.append(userText)
+
+        val contents = JSONArray()
+        for ((role, text) in history.takeLast(8)) {
+            contents.put(
+                JSONObject()
+                    .put("role", role)
+                    .put("parts", JSONArray().put(JSONObject().put("text", text)))
+            )
+        }
+        contents.put(
+            JSONObject()
+                .put("role", "user")
+                .put("parts", JSONArray().put(JSONObject().put("text", promptBuilder.toString())))
+        )
+
+        val payload = JSONObject()
+            .put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", SYSTEM_PROMPT.trim()))))
+            .put("generationConfig", JSONObject().put("maxOutputTokens", 480))
+            .put("contents", contents)
+
+        val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 7000
+            readTimeout = 20000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json")
+            if (personalKey.isBlank()) {
+                setRequestProperty("x-goog-api-key", "tuffy-cloud-client")
+            }
+        }
+
+        OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(payload.toString()) }
+        val code = conn.responseCode
+        if (code !in 200..299) {
+            val err = BufferedReader(InputStreamReader(conn.errorStream)).use { it.readText() }
+            throw RuntimeException("Gemini Stream HTTP $code: ${err.take(180)}")
+        }
+
+        val full = StringBuilder()
+        var sentBuf = ""
+        val sentSplitRegex = Regex("([.!?](?=\\s)|\\n)")
+
+        BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { reader ->
+            var line: String?
+            while (reader.readLine().also { line = it } != null) {
+                val trimmed = line?.trim() ?: continue
+                if (!trimmed.startsWith("data:")) continue
+                val jsonStr = trimmed.removePrefix("data:").trim()
+                if (jsonStr.isEmpty() || jsonStr == "[DONE]") continue
+                try {
+                    val obj = JSONObject(jsonStr)
+                    val parts = obj.optJSONArray("candidates")
+                        ?.optJSONObject(0)
+                        ?.optJSONObject("content")
+                        ?.optJSONArray("parts") ?: continue
+                    for (i in 0 until parts.length()) {
+                        val chunk = parts.optJSONObject(i)?.optString("text", "") ?: ""
+                        if (chunk.isNotEmpty()) {
+                            full.append(chunk)
+                            onPartialText(full.toString())
+                            sentBuf += chunk
+                            while (true) {
+                                val m = sentSplitRegex.find(sentBuf) ?: break
+                                val cut = m.range.last + 1
+                                val cand = sentBuf.substring(0, cut).trim()
+                                sentBuf = sentBuf.substring(cut).trimStart()
+                                if (cand.length >= 10) {
+                                    onSentence(cand)
+                                } else if (cand.isNotEmpty()) {
+                                    sentBuf = "$cand $sentBuf".trim()
+                                    break
+                                }
+                            }
+                        }
+                    }
+                } catch (_: Exception) {
+                }
+            }
+        }
+        if (sentBuf.isNotBlank()) onSentence(sentBuf.trim())
+
+        val reply = full.toString().trim().ifEmpty { "Done!" }
+        history.add("user" to userText)
+        history.add("model" to reply)
+        if (history.size > 16) history.subList(0, history.size - 16).clear()
+        return reply
+    }
 }

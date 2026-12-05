@@ -447,19 +447,38 @@ class TuffyOverlay(QWidget):
         cleaned = text.strip()
         if not cleaned:
             return
+        self._streaming_active = False
         self._messages.append(("user", cleaned))
         if len(self._messages) > 40:
             self._messages = self._messages[-40:]
         self._transcript_label.hide()
         self._render_messages()
 
+    def update_streaming_assistant_message(self, text: str) -> None:
+        """Render live streaming Gemini tokens into the active assistant bubble without duplicates."""
+        cleaned = text.strip()
+        if not cleaned:
+            return
+        if getattr(self, "_streaming_active", False) and self._messages and self._messages[-1][0] == "tuffy":
+            self._messages[-1] = ("tuffy", cleaned)
+        else:
+            self._streaming_active = True
+            self._messages.append(("tuffy", cleaned))
+            if len(self._messages) > 40:
+                self._messages = self._messages[-40:]
+        self._render_messages()
+
     def append_assistant_message(self, text: str) -> None:
         cleaned = text.strip()
         if not cleaned:
             return
-        self._messages.append(("tuffy", cleaned))
-        if len(self._messages) > 40:
-            self._messages = self._messages[-40:]
+        if getattr(self, "_streaming_active", False) and self._messages and self._messages[-1][0] == "tuffy":
+            self._messages[-1] = ("tuffy", cleaned)
+            self._streaming_active = False
+        else:
+            self._messages.append(("tuffy", cleaned))
+            if len(self._messages) > 40:
+                self._messages = self._messages[-40:]
         self._render_messages()
 
     def set_rich_card(self, card: dict | None) -> None:
@@ -471,6 +490,7 @@ class TuffyOverlay(QWidget):
 
     def reset_conversation(self) -> None:
         """Explicitly start a brand-new conversation thread."""
+        self._streaming_active = False
         self._messages.clear()
         self._transcript_label.hide()
         self.rich_card.clear_card()

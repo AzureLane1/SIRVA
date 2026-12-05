@@ -26,6 +26,7 @@ from tuffy.voice.dsp import HighPassFilter, boost_frame_to_pcm16, clean_and_norm
 from tuffy.voice.neural_wake import NeuralWakeWordDetector
 from tuffy.voice.offline_stt import (
     OfflineVoskEngine,
+    OfflineWhisperEngine,
     extract_confident_vosk_text,
     is_internet_available,
     mark_offline,
@@ -140,6 +141,7 @@ class VoiceListener:
             self._recognizer.operation_timeout = 1.5
 
         self.offline_engine = OfflineVoskEngine(sample_rate=SAMPLE_RATE)
+        self.whisper_engine = OfflineWhisperEngine()
         self.neural_wake = NeuralWakeWordDetector(sample_rate=SAMPLE_RATE, frame_samples=FRAME_SAMPLES)
         self.last_voice_profile: VoiceToneProfile | None = None
         self.last_accent_hint: str = ""
@@ -350,6 +352,12 @@ class VoiceListener:
             google_text = self._transcribe_google(pcm_bytes)
             if google_text:
                 return self._dedupe_repeated_phrase(google_text)
+
+        # Offline high-accuracy faster-whisper tier for longer dictation when installed
+        if self.whisper_engine.is_available:
+            w_text = self._dedupe_repeated_phrase(self.whisper_engine.transcribe_pcm(pcm_bytes))
+            if w_text:
+                return w_text
 
         # Instant offline fallback (0ms if already streamed via Vosk!)
         if offline_clean:

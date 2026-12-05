@@ -242,6 +242,118 @@ class TuffyBrain:
                 )
             raise
 
+    def _call_model_streaming_or_fallback(
+        self,
+        client: Any,
+        contents: list[types.Content],
+        gen_config: types.GenerateContentConfig,
+        *,
+        on_stream_text: Callable[[str], None] | None = None,
+        on_stream_sentence: Callable[[str], None] | None = None,
+        cancel_event: threading.Event | None = None,
+    ) -> tuple[str, list[Any], Any]:
+        """Stream tokens & sentences in real time via generate_content_stream when available.
+
+        Falls back seamlessly to synchronous generate_content when streaming isn't available
+        (e.g. unit-test mocks) and cleanly collects tool calls if Gemini invokes tools.
+        """
+        stream_fn = getattr(client.models, "generate_content_stream", None)
+        if not callable(stream_fn) or (on_stream_text is None and on_stream_sentence is None):
+            resp = self._call_model_with_fallback(client, contents, gen_config)
+            cands = getattr(resp, "candidates", None) or []
+            m_content = cands[0].content if cands else None
+            f_calls = list(getattr(resp, "function_calls", None) or [])
+            txt = (getattr(resp, "text", None) or "").strip() if not f_calls else ""
+            return txt, f_calls, m_content
+
+        import re as _re
+
+        def _open_stream(model_id: str):
+            return stream_fn(model=model_id, contents=contents, config=gen_config)
+
+        try:
+            stream_iter = _open_stream(self.config.model)
+        except Exception as exc:
+            msg = str(exc)
+            is_transient = ("429" in msg or "503" in msg or "UNAVAILABLE" in msg) and "limit: 0" not in msg
+            if is_transient and self.config.model != FALLBACK_MODEL:
+                stream_iter = _open_stream(FALLBACK_MODEL)
+            else:
+                raise
+
+        acc_text_parts: list[str] = []
+        sent_buf = ""
+        all_fcs: list[Any] = []
+        all_parts: list[Any] = []
+        last_ui_emit = 0.0
+        import time as _time
+
+        for chunk in stream_iter:
+            if cancel_event is not None and cancel_event.is_set():
+                return "", [], None
+
+            fcs = getattr(chunk, "function_calls", None) or []
+            if fcs:
+                all_fcs.extend(fcs)
+
+            cands = getattr(chunk, "candidates", None) or []
+            if cands and getattr(cands[0], "content", None) is not None:
+                c_parts = getattr(cands[0].content, "parts", None) or []
+                all_parts.extend(c_parts)
+
+            chunk_txt = ""
+            try:
+                chunk_txt = getattr(chunk, "text", None) or ""
+            except Exception:
+                chunk_txt = ""
+
+            if chunk_txt and not all_fcs:
+                acc_text_parts.append(chunk_txt)
+                full_so_far = "".join(acc_text_parts)
+                now = _time.monotonic()
+                if on_stream_text is not None and (now - last_ui_emit >= 0.045):
+                    last_ui_emit = now
+                    try:
+                        on_stream_text(full_so_far)
+                    except Exception:
+                        pass
+
+                if on_stream_sentence is not None:
+                    sent_buf += chunk_txt
+                    # Emit complete sentences immediately while Gemini is still generating!
+                    while True:
+                        m = _re.search(r"([.!?](?=\s)|\n)", sent_buf)
+                        if not m:
+                            break
+                        cut = m.end()
+                        candidate_s = sent_buf[:cut].strip()
+                        sent_buf = sent_buf[cut:].lstrip()
+                        if len(candidate_s) >= 10:
+                            try:
+                                on_stream_sentence(candidate_s)
+                            except Exception:
+                                pass
+                        elif candidate_s:
+                            sent_buf = f"{candidate_s} {sent_buf}".strip()
+                            break
+
+        if all_fcs:
+            merged = types.Content(role="model", parts=all_parts) if all_parts else None
+            return "", all_fcs, merged
+
+        final_txt = "".join(acc_text_parts).strip()
+        if on_stream_text is not None and final_txt:
+            try:
+                on_stream_text(final_txt)
+            except Exception:
+                pass
+        if on_stream_sentence is not None and sent_buf.strip():
+            try:
+                on_stream_sentence(sent_buf.strip())
+            except Exception:
+                pass
+        return final_txt, [], None
+
     def ask(
         self,
         user_text: str,
@@ -251,6 +363,8 @@ class TuffyBrain:
         after_capture: Callable[[], None] | None = None,
         before_type: Callable[[], None] | None = None,
         on_status: Callable[[str], None] | None = None,
+        on_stream_text: Callable[[str], None] | None = None,
+        on_stream_sentence: Callable[[str], None] | None = None,
         cancel_event: threading.Event | None = None,
         voice_profile: Any = None,
         accent_hint: str = "",
@@ -425,7 +539,14 @@ class TuffyBrain:
                     return BrainResponse(text="", badges=ctx.badges, used_vision=used_vision, cancelled=True)
 
                 try:
-                    response = self._call_model_with_fallback(client, working_contents, gen_config)
+                    streamed_text, function_calls, model_content = self._call_model_streaming_or_fallback(
+                        client,
+                        working_contents,
+                        gen_config,
+                        on_stream_text=on_stream_text,
+                        on_stream_sentence=on_stream_sentence,
+                        cancel_event=cancel_event,
+                    )
                 except Exception as req_exc:
                     err_s = str(req_exc)
                     if ("400" in err_s or "INVALID_ARGUMENT" in err_s) and (
@@ -434,19 +555,22 @@ class TuffyBrain:
                         gen_kwargs.pop("thinking_config", None)
                         gen_kwargs.pop("max_output_tokens", None)
                         gen_config = types.GenerateContentConfig(**gen_kwargs)
-                        response = self._call_model_with_fallback(client, working_contents, gen_config)
+                        streamed_text, function_calls, model_content = self._call_model_streaming_or_fallback(
+                            client,
+                            working_contents,
+                            gen_config,
+                            on_stream_text=on_stream_text,
+                            on_stream_sentence=on_stream_sentence,
+                            cancel_event=cancel_event,
+                        )
                     else:
                         raise
 
                 if cancel_event is not None and cancel_event.is_set():
                     return BrainResponse(text="", badges=ctx.badges, used_vision=used_vision, cancelled=True)
 
-                candidates = getattr(response, "candidates", None) or []
-                model_content = candidates[0].content if candidates else None
-                function_calls = getattr(response, "function_calls", None) or []
-
                 if not function_calls:
-                    final_text = (getattr(response, "text", None) or "").strip()
+                    final_text = streamed_text.strip()
                     break
 
                 if model_content is not None:

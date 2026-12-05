@@ -63,6 +63,7 @@ class TuffyController(QObject):
     sig_state = pyqtSignal(int, object, str)  # turn_id, WaveState, status_text
     sig_audio_level = pyqtSignal(float)
     sig_user_msg = pyqtSignal(int, str)  # turn_id, user_text
+    sig_stream_text = pyqtSignal(int, str)  # turn_id, live streamed assistant text
     sig_tuffy_msg = pyqtSignal(int, str, list)  # turn_id, assistant_text, badges
     sig_rich_card = pyqtSignal(int, object)  # turn_id, rich_card dict | None
     sig_wake_notice = pyqtSignal(int, str)  # turn_id, greeting (non-destructive!)
@@ -149,6 +150,7 @@ class TuffyController(QObject):
         self.sig_state.connect(self._apply_state)
         self.sig_audio_level.connect(self.overlay.set_audio_level)
         self.sig_user_msg.connect(self._apply_user_msg)
+        self.sig_stream_text.connect(self._apply_stream_text)
         self.sig_tuffy_msg.connect(self._apply_tuffy_msg)
         self.sig_rich_card.connect(self._apply_rich_card)
         self.sig_wake_notice.connect(self._apply_wake_notice)
@@ -212,6 +214,11 @@ class TuffyController(QObject):
         if not self._is_current_turn(turn_id):
             return
         self.overlay.append_user_message(text)
+
+    def _apply_stream_text(self, turn_id: int, text: str) -> None:
+        if not self._is_current_turn(turn_id):
+            return
+        self.overlay.update_streaming_assistant_message(text)
 
     def _apply_tuffy_msg(self, turn_id: int, text: str, badges: list[str]) -> None:
         if turn_id != 0 and not self._is_current_turn(turn_id):
@@ -498,6 +505,23 @@ class TuffyController(QObject):
                 else:
                     self.sig_state.emit(turn_id, WaveState.THINKING, status)
 
+            speech_session = self.tts.start_streaming_session() if self.config.tts_enabled else None
+            stream_spoke = False
+
+            def _on_stream_text(live_text: str) -> None:
+                if not cancel_ev.is_set():
+                    self.sig_stream_text.emit(turn_id, live_text)
+
+            def _on_stream_sentence(sentence: str) -> None:
+                nonlocal stream_spoke
+                if cancel_ev.is_set() or speech_session is None:
+                    return
+                if not stream_spoke:
+                    stream_spoke = True
+                    self.voice_listener.pause()
+                    self.sig_state.emit(turn_id, WaveState.SPEAKING, "Speaking...")
+                speech_session.push_sentence(sentence)
+
             reply = self.brain.ask(
                 current_text,
                 force_vision=current_force_vision,
@@ -505,23 +529,34 @@ class TuffyController(QObject):
                 after_capture=self._after_screen_capture,
                 before_type=self._before_typing_into_app,
                 on_status=_on_status,
+                on_stream_text=_on_stream_text,
+                on_stream_sentence=_on_stream_sentence,
                 cancel_event=cancel_ev,
                 voice_profile=getattr(self.voice_listener, "last_voice_profile", None),
                 accent_hint=getattr(self.voice_listener, "last_accent_hint", ""),
             )
 
             if reply.cancelled or cancel_ev.is_set():
+                if speech_session is not None:
+                    speech_session.abort()
                 return
 
             self.sig_rich_card.emit(turn_id, reply.rich_card)
             self.sig_tuffy_msg.emit(turn_id, reply.text, reply.badges)
 
             if self.config.tts_enabled and reply.text:
-                self.voice_listener.pause()
-                self.sig_state.emit(turn_id, WaveState.SPEAKING, "Speaking...")
-                self.tts.speak(reply.text)
+                if speech_session is not None and speech_session.spoken_any:
+                    speech_session.finish_and_wait()
+                else:
+                    if speech_session is not None:
+                        speech_session.abort()
+                    self.voice_listener.pause()
+                    self.sig_state.emit(turn_id, WaveState.SPEAKING, "Speaking...")
+                    self.tts.speak(reply.text)
                 if cancel_ev.is_set():
                     return
+            elif speech_session is not None:
+                speech_session.abort()
 
             # If Tuffy asked a follow-up question ("Do you want me to open this?"), automatically
             # listen for the user's answer right away — just like Siri!

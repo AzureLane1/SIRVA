@@ -289,3 +289,62 @@ def extract_confident_vosk_text(raw_json: str, min_conf: float = 0.55) -> str:
             kept.pop()
         return " ".join(kept).strip()
     return str(data.get("text") or "").strip()
+
+
+class OfflineWhisperEngine:
+    """Optional high-accuracy local `faster-whisper` offline STT tier (auto-used when installed).
+
+    Pairs with 0ms streaming Vosk: Vosk handles instant short commands, while faster-whisper
+    (tiny.en int8 CPU) upgrades long offline dictation whenever installed!
+    """
+
+    def __init__(self, model_size: str = "tiny.en") -> None:
+        self.model_size = model_size
+        self._model: Any = None
+        self._lock = threading.Lock()
+        try:
+            import faster_whisper  # type: ignore  # noqa: F401
+
+            self._installed = True
+        except Exception:
+            self._installed = False
+
+    @property
+    def is_available(self) -> bool:
+        return self._installed
+
+    def _ensure_loaded(self) -> Any | None:
+        if not self._installed:
+            return None
+        if self._model is not None:
+            return self._model
+        with self._lock:
+            if self._model is not None:
+                return self._model
+            try:
+                from faster_whisper import WhisperModel  # type: ignore
+
+                self._model = WhisperModel(self.model_size, device="cpu", compute_type="int8")
+                return self._model
+            except Exception as exc:
+                logger.debug("faster-whisper load skipped: %s", exc)
+                self._installed = False
+                return None
+
+    def transcribe_pcm(self, pcm16_bytes: bytes) -> str:
+        """Transcribe 16 kHz mono int16 PCM bytes using local faster-whisper with VAD filtering."""
+        if not pcm16_bytes or not self._installed:
+            return ""
+        model = self._ensure_loaded()
+        if model is None:
+            return ""
+        try:
+            import numpy as np
+
+            audio = np.frombuffer(pcm16_bytes, dtype="<i2").astype(np.float32) / 32768.0
+            segments, _info = model.transcribe(audio, language="en", beam_size=1, vad_filter=True)
+            return " ".join(seg.text.strip() for seg in segments if getattr(seg, "text", "").strip()).strip()
+        except Exception as exc:
+            logger.debug("faster-whisper transcription skipped: %s", exc)
+            return ""
+

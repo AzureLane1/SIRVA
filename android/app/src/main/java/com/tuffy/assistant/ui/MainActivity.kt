@@ -426,21 +426,69 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 return@launch
             }
 
-            // 2. Gemini 4 Hydrogen Cloud AI -> Automatic Offline Fallback
+            // 2. Real-time Streaming Gemini 4 Hydrogen (words type live + speaks sentence-by-sentence!)
+            var streamBubble: TextView? = null
+            var spokeStreaming = false
             val aiOutcome = withContext(Dispatchers.IO) {
                 try {
-                    val reply = gemini.ask(
+                    val reply = gemini.askStreaming(
                         userText = acc.normalized,
                         memoryContext = memory.buildPromptContext(),
-                        accentHint = acc.accentHint
+                        accentHint = acc.accentHint,
+                        onPartialText = { liveText ->
+                            runOnUiThread {
+                                if (streamBubble == null) {
+                                    streamBubble = TextView(this@MainActivity).apply {
+                                        setTextColor(Color.parseColor("#F1F5F9"))
+                                        textSize = 14.5f
+                                        setPadding(dp(12), dp(9), dp(12), dp(9))
+                                        background = pillDrawable("#161E31", "#28354E", 16)
+                                        layoutParams = LinearLayout.LayoutParams(
+                                            LinearLayout.LayoutParams.MATCH_PARENT,
+                                            LinearLayout.LayoutParams.WRAP_CONTENT
+                                        ).apply { bottomMargin = dp(8) }
+                                    }
+                                    chatColumn.addView(streamBubble)
+                                }
+                                streamBubble?.text = "Tuffy: $liveText"
+                                chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+                            }
+                        },
+                        onSentence = { sentence ->
+                            if (config.ttsEnabled && sentence.isNotBlank()) {
+                                val mode = if (!spokeStreaming) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+                                spokeStreaming = true
+                                runOnUiThread {
+                                    soundWave.waveState = WaveState.SPEAKING
+                                    statusLabel.text = "Speaking..."
+                                    tts?.speak(sentence, mode, null, "tuffy_s_${System.nanoTime()}")
+                                }
+                            }
+                        }
                     )
-                    Triple(reply, listOf("✨ Gemini 4"), null as RichCardData?)
+                    Triple(reply, listOf("⚡ Live Gemini 4"), null as RichCardData?)
                 } catch (_: Exception) {
                     val off = localRouter.handle(acc.normalized, fastPath = false)
                     Triple(off.text, off.badges + "📴 Offline", off.card)
                 }
             }
-            applyReply(aiOutcome.first, aiOutcome.second, aiOutcome.third)
+
+            if (aiOutcome.second.isNotEmpty()) setBadges(aiOutcome.second)
+            showRichCard(aiOutcome.third)
+            if (streamBubble != null) {
+                streamBubble?.text = "Tuffy: ${aiOutcome.first}"
+            } else {
+                appendMessage("Tuffy", aiOutcome.first, isUser = false)
+            }
+            statusLabel.text = "Ready • Say \"Hey Tuffy\" anytime"
+            if (!spokeStreaming) {
+                soundWave.waveState = WaveState.IDLE
+                speakText(aiOutcome.first)
+            } else {
+                statusLabel.postDelayed({
+                    if (soundWave.waveState == WaveState.SPEAKING) soundWave.waveState = WaveState.IDLE
+                }, 2500L)
+            }
         }
     }
 
