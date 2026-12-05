@@ -76,11 +76,15 @@ def boost_frame_to_pcm16(frame, noise_floor_rms: float, target_rms: float = 0.12
 
     if rms < gate_high:
         ramp = (rms - gate_low) / max(1e-6, gate_high - gate_low)
-        gain = min(8.0, max(0.5, (target_rms / max(rms, 1e-4)) * ramp))
-        scaled = np.tanh(audio * gain) * 0.85
+        gain = min(5.5, max(0.6, (target_rms / max(rms, 1e-4)) * ramp))
+        scaled = audio * gain
     else:
-        gain = min(14.0, max(1.0, target_rms / max(rms, 1e-4)))
-        scaled = np.tanh(audio * gain * 1.05) * 0.88
+        gain = min(7.5, max(1.0, target_rms / max(rms, 1e-4)))
+        scaled = audio * gain
+    # Gentle soft-knee limiter ONLY above 0.72 so normal speech has zero harmonic distortion
+    peak = float(np.max(np.abs(scaled)))
+    if peak > 0.72:
+        scaled = np.tanh(scaled / max(0.72, peak) * 1.1) * 0.88
     np.clip(scaled, -1.0, 1.0, out=scaled)
     return (scaled * 32767.0).astype("<i2").tobytes()
 
@@ -89,13 +93,13 @@ def clean_and_normalize_speech(
     samples,
     noise_floor_rms: float,
     sample_rate: int = 16000,
-    target_peak: float = 0.76,
+    target_peak: float = 0.78,
 ) -> bytes:
-    """Apply DC removal, strict silence noise gate, and capped AGC -> 16-bit PCM bytes.
+    """Apply DC removal, consonant-safe noise gate, and capped AGC -> 16-bit PCM bytes.
 
-    * Real conversational speech gets clean AGC (up to 14x) so you never have to shout.
-    * Steady fan/room noise below ``1.35x noise_floor_rms`` is gated down to near-zero so
-      neither Vosk nor Google STT hallucinates trailing ghost words in silence.
+    * Real conversational speech gets clean linear AGC (up to 11x) with zero clipping distortion.
+    * Steady fan/room noise below ``1.28x noise_floor_rms`` is softly gated down while attack/release
+      smoothing keeps voiceless consonants ('p' in 'open', 't'/'b' in 'youtube') crisp!
     """
     if np is None:
         return b""
@@ -110,8 +114,8 @@ def clean_and_normalize_speech(
     # 2. Frame-wise silence noise gate (20ms frames with smooth attack/release)
     frame_len = max(1, int(sample_rate * 0.02))
     n_frames = (audio.size + frame_len - 1) // frame_len
-    gate_low = max(0.0012, float(noise_floor_rms) * 1.35)
-    gate_high = max(gate_low * 1.55, float(noise_floor_rms) * 2.05)
+    gate_low = max(0.0011, float(noise_floor_rms) * 1.28)
+    gate_high = max(gate_low * 1.48, float(noise_floor_rms) * 1.92)
 
     gains = np.ones(n_frames, dtype=np.float32)
     for idx in range(n_frames):
@@ -119,20 +123,20 @@ def clean_and_normalize_speech(
         e = min(audio.size, s + frame_len)
         rms = compute_rms(audio[s:e])
         if rms <= gate_low:
-            gains[idx] = 0.015  # Suppress background fan/room hiss to near-silence
+            gains[idx] = 0.025  # Suppress background fan/room hiss without harsh syllable cuts
         elif rms >= gate_high:
             gains[idx] = 1.0
         else:
             frac = (rms - gate_low) / max(1e-6, gate_high - gate_low)
-            gains[idx] = 0.015 + 0.985 * frac
+            gains[idx] = 0.025 + 0.975 * frac
 
     # Smooth attack/release across adjacent 20ms frames so consonant starts & tails stay natural
     for idx in range(1, n_frames):
         if gains[idx] < gains[idx - 1]:
-            gains[idx] = gains[idx - 1] * 0.62 + gains[idx] * 0.38
+            gains[idx] = gains[idx - 1] * 0.72 + gains[idx] * 0.28
     for idx in range(n_frames - 2, -1, -1):
         if gains[idx] < gains[idx + 1]:
-            gains[idx] = gains[idx + 1] * 0.55 + gains[idx] * 0.45
+            gains[idx] = gains[idx + 1] * 0.65 + gains[idx] * 0.35
 
     for idx in range(n_frames):
         s = idx * frame_len

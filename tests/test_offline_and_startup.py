@@ -38,12 +38,13 @@ def test_conversational_mic_sensitivity_no_shouting():
     out = hpf.process(male_voice)
     assert compute_rms(out) > compute_rms(male_voice) * 0.78
 
-    # Live frame booster amplifies quiet normal speech cleanly for Vosk without clipping
+    # Live frame booster amplifies quiet normal speech cleanly without gain-pumping distortion
     quiet_frame = (0.003 * np.sin(2.0 * np.pi * 400.0 * t[:480])).astype(np.float32)
     pcm = boost_frame_to_pcm16(quiet_frame, noise_floor_rms=0.001)
     assert len(pcm) == 480 * 2
     boosted = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32767.0
-    assert compute_rms(boosted) > compute_rms(quiet_frame) * 10.0
+    assert compute_rms(quiet_frame) * 5.0 < compute_rms(boosted) <= compute_rms(quiet_frame) * 8.0
+    assert float(np.max(np.abs(boosted))) < 0.90
 
 
 def test_brain_fast_path_skips_cloud_for_instant_commands(tmp_path: Path):
@@ -141,11 +142,11 @@ def test_offline_vosk_engine_and_voice_listener_offline_fallback(monkeypatch):
 
 def test_wake_confidence_blocks_mumbled_false_positives():
     """Word-level Vosk confidence filter blocks low-confidence random background sounds."""
-    low_conf = json.dumps({"text": "taffy", "result": [{"word": "taffy", "conf": 0.31}]})
-    high_conf = json.dumps({"text": "hey taffy", "result": [{"word": "hey", "conf": 0.90}, {"word": "taffy", "conf": 0.86}]})
+    low_conf = json.dumps({"text": "sirva", "result": [{"word": "sirva", "conf": 0.31}]})
+    high_conf = json.dumps({"text": "hey sirva", "result": [{"word": "hey", "conf": 0.90}, {"word": "sirva", "conf": 0.86}]})
 
-    assert VoiceListener._vosk_wake_confidence_ok(low_conf, "taffy") is False
-    assert VoiceListener._vosk_wake_confidence_ok(high_conf, "taffy") is True
+    assert VoiceListener._vosk_wake_confidence_ok(low_conf, "sirva") is False
+    assert VoiceListener._vosk_wake_confidence_ok(high_conf, "sirva") is True
 
 
 def test_fast_green_vision_file_search_and_clickable_files_card(tmp_path: Path, monkeypatch):

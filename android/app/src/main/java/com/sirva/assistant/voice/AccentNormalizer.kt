@@ -12,9 +12,7 @@ data class AccentResult(
 object AccentNormalizer {
     private val wakePatterns = listOf(
         Regex("\\b(?:hey|hay|hi|ok|okay)\\s+(?:serva|silva|sirba|cerva|surva|sirvah|servah|zirva|zurva|selva|salva|sirfa|serfa|sir\\s+va|sir\\s+ba|siri\\s+va)\\b", RegexOption.IGNORE_CASE) to "hey sirva",
-        Regex("\\b(?:serva|silva|sirba|cerva|surva|sirvah|servah|zirva|zurva|selva|salva|sirfa|serfa|sir\\s+va|sir\\s+ba|siri\\s+va)\\b", RegexOption.IGNORE_CASE) to "sirva",
-        Regex("\\b(?:hey|hay|hi|ok|okay)\\s+(?:taffy|toffee|toughie|teffy|taffi|tufi|tofi|tophi|daffy|duffy|puffy)\\b", RegexOption.IGNORE_CASE) to "hey sirva",
-        Regex("\\b(?:taffy|toffee|toughie|teffy|taffi|tufi|tofi|tophi)\\b", RegexOption.IGNORE_CASE) to "sirva"
+        Regex("\\b(?:serva|silva|sirba|cerva|surva|sirvah|servah|zirva|zurva|selva|salva|sirfa|serfa|sir\\s+va|sir\\s+ba|siri\\s+va)\\b", RegexOption.IGNORE_CASE) to "sirva"
     )
 
     private val confusedWakeTokens = setOf(
@@ -30,6 +28,18 @@ object AccentNormalizer {
     )
 
     private val commandPatterns = listOf(
+        // Common ASR mishearings of everyday open/app/site commands
+        Regex("^oh\\s+(?:you\\s+choose|you\\s+tube|your\\s+tube|youtube)\\b", RegexOption.IGNORE_CASE) to "open youtube",
+        Regex("^(?:open|hope\\s+and|up\\s+and|o\\s+pen)\\s+(?:you\\s+choose|you\\s+tube|your\\s+tube|you\\s+to|you\\s+too|youtube)\\b", RegexOption.IGNORE_CASE) to "open youtube",
+        Regex("^(?:hope\\s+and|up\\s+and|o\\s+pen)\\s+", RegexOption.IGNORE_CASE) to "open ",
+        Regex("\\byou\\s+tube\\b", RegexOption.IGNORE_CASE) to "youtube",
+        Regex("\\bspot\\s+if\\s+i\\b", RegexOption.IGNORE_CASE) to "spotify",
+        Regex("\\bpower\\s+point\\b", RegexOption.IGNORE_CASE) to "powerpoint",
+        Regex("\\bnote\\s+pad\\b", RegexOption.IGNORE_CASE) to "notepad",
+        Regex("\\bthis\\s+cord\\b", RegexOption.IGNORE_CASE) to "discord",
+        Regex("\\brow\\s+blocks\\b", RegexOption.IGNORE_CASE) to "roblox",
+        Regex("\\bwhat'?s\\s+app\\b", RegexOption.IGNORE_CASE) to "whatsapp",
+        Regex("\\bgoogle\\s+comb\\b", RegexOption.IGNORE_CASE) to "google chrome",
         Regex("\\b(?:turn\\s+op|switch\\s+op)\\b", RegexOption.IGNORE_CASE) to "turn off",
         Regex("^op\\s+(study|focus|night|presentation|battery)\\s+mode\\b", RegexOption.IGNORE_CASE) to "off $1 mode",
         Regex("\\bstady\\s+mode\\b", RegexOption.IGNORE_CASE) to "study mode",

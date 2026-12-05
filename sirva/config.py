@@ -106,9 +106,14 @@ class SirvaConfig:
         if cfg.model.strip().lower() in DEPRECATED_MODELS:
             cfg.model = DEFAULT_MODEL
 
-        # Auto-migrate legacy default wake word "sirva" -> easier-to-pronounce "sirva"
-        if cfg.wake_word.strip().lower() == "sirva":
+        # Auto-migrate legacy/blank wake word -> "sirva"
+        if cfg.wake_word.strip().lower() in ("", "tuffy", "taffy"):
             cfg.wake_word = "sirva"
+
+        # Enforce consistent female neural voice (never drift back to a male voice from old configs)
+        from sirva.voice.tts import enforce_female_voice
+
+        cfg.tts_voice = enforce_female_voice(cfg.tts_voice)
 
         # Upgrade old high default (300) to far-field sensitive threshold (90)
         if cfg.energy_threshold == 300:

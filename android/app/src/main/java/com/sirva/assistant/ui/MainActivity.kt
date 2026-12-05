@@ -149,7 +149,39 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
             tts?.language = Locale.US
-            tts?.setSpeechRate(1.06f)
+            selectFemaleAndroidVoice(tts)
+            tts?.setPitch(1.04f)
+            tts?.setSpeechRate(1.04f)
+        }
+    }
+
+    private fun selectFemaleAndroidVoice(engine: TextToSpeech?) {
+        val voices = try { engine?.voices } catch (_: Exception) { null } ?: return
+        val maleMarkers = listOf(
+            "male", "iom", "iog", "iol-network-male", "tpd", "tpc", "sfb", "sfd",
+            "david", "mark", "guy", "ryan", "james", "daniel", "alex", "andrew", "george"
+        )
+        val femalePriority = listOf(
+            "en-us-x-sfg", "en-us-x-tpf", "en-us-x-iob", "en-us-x-iol",
+            "en-us-x-iog-female", "en-us-x-sfh", "female", "aria", "jenny", "samantha", "zira"
+        )
+        val best = voices
+            .filter { v ->
+                val lang = v.locale?.language?.lowercase().orEmpty()
+                val name = v.name.lowercase()
+                val isMale = ("male" in name && "female" !in name) ||
+                    maleMarkers.any { m -> m != "male" && (name.contains("-$m") || name.contains("_$m") || name.contains("#$m")) }
+                lang == "en" && !isMale
+            }
+            .minByOrNull { v ->
+                val name = v.name.lowercase()
+                val countryBonus = if (v.locale?.country.equals("US", ignoreCase = true)) -50 else 0
+                val localBonus = if (!v.isNetworkConnectionRequired) -10 else 0
+                val prio = femalePriority.indexOfFirst { name.contains(it) }.let { if (it >= 0) it else 100 }
+                prio + countryBonus + localBonus
+            }
+        if (best != null) {
+            try { engine?.voice = best } catch (_: Exception) {}
         }
     }
 
@@ -579,8 +611,13 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
                 setWaveState(WaveState.IDLE)
                 if (heard.isNotBlank()) {
-                    val (_, trailing) = AccentNormalizer.isWakePhrase(heard)
-                    submitCommand(trailing.ifBlank { heard })
+                    val (isWake, trailing) = AccentNormalizer.isWakePhrase(heard)
+                    val targetText = when {
+                        trailing.isNotBlank() -> AccentNormalizer.normalize(trailing, includeWake = false).normalized
+                        isWake -> "SIRVA"
+                        else -> AccentNormalizer.normalize(heard, includeWake = false).normalized
+                    }
+                    submitCommand(targetText.ifBlank { heard })
                 } else {
                     statusLabel.text = if (jarvisModeActive) "J.A.R.V.I.S. OS ONLINE" else "Ready"
                 }
@@ -594,6 +631,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "en-US")
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2000L)
         }

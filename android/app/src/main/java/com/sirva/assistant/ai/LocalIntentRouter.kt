@@ -34,7 +34,7 @@ class LocalIntentRouter(
         if (norm.isBlank()) return RouteResult(false, "")
 
         val cleaned = norm.lowercase()
-            .replace(Regex("^(?:please|can you|could you|hey sirva|sirva|taffy)\\s*,?\\s*"), "")
+            .replace(Regex("^(?:please|can you|could you|hey sirva|sirva|serva|silva|sirba)\\s*,?\\s*"), "")
             .trim()
         val noQ = cleaned.trimEnd('?', '!', '.', ' ')
 

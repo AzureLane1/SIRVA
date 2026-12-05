@@ -20,7 +20,7 @@ import threading
 import time
 from typing import Any, Callable
 
-from sirva.personality import DEFAULT_WAKE_ALIASES, SIRVA_WAKE_ALIASES, WAKE_PREFIXES, WakeMatch, WakePhraseDetector
+from sirva.personality import SIRVA_WAKE_ALIASES, WAKE_PREFIXES, WakeMatch, WakePhraseDetector
 from sirva.voice.accent import normalize_accented_transcript
 from sirva.voice.dsp import HighPassFilter, boost_frame_to_pcm16, clean_and_normalize_speech, compute_rms
 from sirva.voice.neural_wake import NeuralWakeWordDetector
@@ -55,6 +55,22 @@ except ImportError:  # pragma: no cover
 SAMPLE_RATE = 16000
 FRAME_MS = 30
 FRAME_SAMPLES = int(SAMPLE_RATE * FRAME_MS / 1000)  # 480 samples (30ms)
+
+
+def _resample_to_16k(mono, src_rate: int):
+    """Linearly resample a 1D float32 audio buffer from *src_rate* Hz to 16000 Hz."""
+    if np is None:
+        return mono
+    arr = np.asarray(mono, dtype=np.float32).reshape(-1)
+    n_in = len(arr)
+    if n_in == 0 or src_rate <= 0 or int(src_rate) == SAMPLE_RATE:
+        return arr
+    out_len = max(1, int(round(n_in * SAMPLE_RATE / float(src_rate))))
+    if n_in == 1:
+        return np.full(out_len, float(arr[0]), dtype=np.float32)
+    x_old = np.arange(n_in, dtype=np.float64)
+    x_new = np.linspace(0.0, float(n_in - 1), out_len, dtype=np.float64)
+    return np.interp(x_new, x_old, arr.astype(np.float64, copy=False)).astype(np.float32)
 
 
 def list_input_microphones() -> list[tuple[int | None, str]]:
@@ -97,17 +113,13 @@ def _build_wake_grammar_phrases(wake_word: str) -> list[str]:
     aliases = [base]
     if base == "sirva":
         aliases.extend(SIRVA_WAKE_ALIASES)
-    elif base == "sirva":
-        aliases.extend(DEFAULT_WAKE_ALIASES)
     phrases: set[str] = set(aliases)
     for prefix in WAKE_PREFIXES[:5]:  # hey, hi, hello, ok, okay
         phrases.add(f"{prefix} {base}")
         if base == "sirva":
             phrases.add(f"{prefix} serva")
             phrases.add(f"{prefix} silva")
-        elif base == "sirva":
-            phrases.add(f"{prefix} taffy")
-            phrases.add(f"{prefix} toffee")
+            phrases.add(f"{prefix} sirba")
     return sorted(phrases)
 
 
@@ -130,6 +142,7 @@ class VoiceListener:
         self.detector = WakePhraseDetector(wake_word=wake_word)
         self._wake_grammar = _build_wake_grammar_phrases(wake_word)
         self.device_index = device_index
+        self._active_samplerate: int = SAMPLE_RATE
         self.energy_threshold = max(25, int(energy_threshold))
         self.ambient_duration = ambient_duration
         self.listen_timeout = listen_timeout
@@ -142,8 +155,8 @@ class VoiceListener:
         self._snr_mult, self._min_abs_rms = _sensitivity_params(self.energy_threshold)
         self._recognizer = sr.Recognizer() if sr is not None else None
         if self._recognizer is not None:
-            # Tight 1.5s cap so cloud STT never stalls responsiveness
-            self._recognizer.operation_timeout = 1.5
+            # 2.8s timeout gives reliable Google STT accuracy over normal Wi-Fi without stalling
+            self._recognizer.operation_timeout = 2.8
 
         self.offline_engine = OfflineVoskEngine(sample_rate=SAMPLE_RATE)
         self.whisper_engine = OfflineWhisperEngine()
@@ -261,35 +274,71 @@ class VoiceListener:
         if sd is None or np is None:
             return False
 
-        def _sd_callback(indata, _frames, _time_info, _status) -> None:
-            if self._stop_event.is_set():
-                return
-            try:
-                mono = indata[:, 0].copy() if indata.ndim > 1 else indata.copy()
-                self._frame_queue.put_nowait(mono)
-            except queue.Full:
-                pass
-
         candidates = [self.device_index] if self.device_index is not None else [None]
         if self.device_index is not None:
             candidates.append(None)
 
         last_err: Exception | None = None
         for dev in candidates:
+            sr_candidates: list[int] = [SAMPLE_RATE]
             try:
-                stream = sd.InputStream(
-                    device=dev,
-                    samplerate=SAMPLE_RATE,
-                    channels=1,
-                    dtype="float32",
-                    blocksize=FRAME_SAMPLES,
-                    callback=_sd_callback,
-                )
-                stream.start()
-                self._stream = stream
-                return True
-            except Exception as exc:
-                last_err = exc
+                info = sd.query_devices(dev, "input") if dev is not None else sd.query_devices(kind="input")
+                default_sr = int(round(float(info.get("default_samplerate", 0) or 0)))
+                if default_sr >= 8000 and default_sr not in sr_candidates:
+                    sr_candidates.append(default_sr)
+            except Exception:
+                pass
+            for fallback_sr in (48000, 44100):
+                if fallback_sr not in sr_candidates:
+                    sr_candidates.append(fallback_sr)
+
+            for sr_cand in sr_candidates:
+                block_sz = max(1, int(round(sr_cand * FRAME_MS / 1000.0)))
+                resample_buf = [np.empty(0, dtype=np.float32)]
+
+                def _sd_callback(indata, _frames, _time_info, _status, _sr: int = sr_cand, _buf=resample_buf) -> None:
+                    if self._stop_event.is_set():
+                        return
+                    try:
+                        mono = indata[:, 0].copy() if indata.ndim > 1 else indata.copy()
+                        if _sr != SAMPLE_RATE:
+                            mono = _resample_to_16k(mono, _sr)
+                        else:
+                            mono = np.asarray(mono, dtype=np.float32).reshape(-1)
+                        if len(_buf[0]) == 0 and len(mono) == FRAME_SAMPLES:
+                            self._frame_queue.put_nowait(mono)
+                            return
+                        combined = mono if len(_buf[0]) == 0 else np.concatenate((_buf[0], mono))
+                        pos = 0
+                        total = len(combined)
+                        while pos + FRAME_SAMPLES <= total:
+                            self._frame_queue.put_nowait(combined[pos : pos + FRAME_SAMPLES].copy())
+                            pos += FRAME_SAMPLES
+                        _buf[0] = combined[pos:].copy()
+                    except queue.Full:
+                        pass
+
+                try:
+                    stream = sd.InputStream(
+                        device=dev,
+                        samplerate=sr_cand,
+                        channels=1,
+                        dtype="float32",
+                        blocksize=block_sz,
+                        callback=_sd_callback,
+                    )
+                    stream.start()
+                    self._stream = stream
+                    self._active_samplerate = sr_cand
+                    logger.info(
+                        "Opened microphone stream (device=%s, native_sr=%d Hz -> %d Hz)",
+                        dev,
+                        sr_cand,
+                        SAMPLE_RATE,
+                    )
+                    return True
+                except Exception as exc:
+                    last_err = exc
 
         if last_err is not None and self._on_error:
             self._on_error(f"Microphone error: {last_err}")
@@ -322,7 +371,7 @@ class VoiceListener:
             return ""
         audio_data = sr.AudioData(pcm_bytes, SAMPLE_RATE, 2)
         try:
-            text = str(self._recognizer.recognize_google(audio_data)).strip()
+            text = str(self._recognizer.recognize_google(audio_data, language="en-US")).strip()
             mark_online()
             return text
         except sr.UnknownValueError:
@@ -348,18 +397,13 @@ class VoiceListener:
         return text.strip()
 
     def _transcribe_pcm(self, pcm_bytes: bytes, predecoded_offline: str = "") -> str:
-        """Ultra-fast hybrid transcription:
-        - Instant 0ms local streaming Vosk for crisp short utterances (1–6 words) so Sirva NEVER
-          stalls 2+ seconds on Google STT for everyday commands!
-        - Fast Google STT (1.5s cap) with instant Vosk fallback for longer/complex free-form dictation.
+        """Accuracy-first hybrid transcription:
+        - When online: ALWAYS query Google Cloud STT first (high multi-accent accuracy, 2.8s cap)
+          so compact offline Vosk never mishears e.g. 'open youtube' as 'oh you choose'.
+        - When offline (or Google returns empty): faster-whisper -> streamed Vosk -> offline Vosk.
         """
         offline_clean = self._dedupe_repeated_phrase(predecoded_offline)
         if not pcm_bytes:
-            return offline_clean
-
-        # 0ms Instant Local Fast-Path when streaming Vosk already decoded a clear 1–6 word utterance!
-        offline_words = offline_clean.split()
-        if 1 <= len(offline_words) <= 6 and all(len(w) >= 2 or w.lower() in ("i", "a") for w in offline_words):
             return offline_clean
 
         if is_internet_available():
@@ -367,7 +411,7 @@ class VoiceListener:
             if google_text:
                 return self._dedupe_repeated_phrase(google_text)
 
-        # Offline high-accuracy faster-whisper tier for longer dictation when installed
+        # Offline high-accuracy faster-whisper tier when installed
         if self.whisper_engine.is_available:
             w_text = self._dedupe_repeated_phrase(self.whisper_engine.transcribe_pcm(pcm_bytes))
             if w_text:
@@ -505,8 +549,8 @@ class VoiceListener:
                 cal_rms.sort()
                 self._noise_floor = max(0.0008, min(0.035, cal_rms[len(cal_rms) // 4]))
 
-            # Rolling 450ms pre-roll buffer (15 x 30ms frames) so start of words is never clipped
-            pre_roll: collections.deque = collections.deque(maxlen=15)
+            # Rolling 600ms pre-roll buffer (20 x 30ms frames) so soft opening consonants ('open') are never clipped
+            pre_roll: collections.deque = collections.deque(maxlen=20)
 
             # Full-vocabulary Vosk wake recognizer (zero constrained-grammar false triggers!)
             vosk_wake_rec: Any = None
@@ -570,6 +614,7 @@ class VoiceListener:
                             cmd_speech_streak = 0
                             cmd_silence_frames = 0
                             cmd_frames = []
+                            pre_roll.clear()
                             vosk_cmd_parts = []
                             vosk_cmd_rec = (
                                 self.offline_engine.create_command_recognizer()
@@ -845,6 +890,7 @@ class VoiceListener:
         self._cmd_audio_result = None
         self._cmd_error = None
         self._cmd_done_event.clear()
+        self._drain_queue()
 
         with self._mode_lock:
             self._mode = "command"

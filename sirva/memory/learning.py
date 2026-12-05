@@ -30,7 +30,7 @@ _STOP_WORDS: frozenset[str] = frozenset(
     {
         "a", "an", "and", "are", "as", "at", "be", "by", "can", "could", "do", "for",
         "from", "hey", "hi", "how", "i", "in", "is", "it", "me", "my", "of", "on",
-        "or", "please", "put", "sirva", "taffy", "toffee", "the", "this", "that",
+        "or", "please", "put", "sirva", "serva", "silva", "the", "this", "that",
         "to", "up", "you", "your", "what", "when", "with", "would",
     }
 )

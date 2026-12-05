@@ -92,13 +92,13 @@ class SiriEdgeGlowOverlay(QWidget):
 
         grad = QConicalGradient(cx, cy, self._angle)
         if self._state == WaveState.VISION:
-            colors = ["#00F0FF", "#34D399", "#7DD3FC", "#0EA5E9", "#00F0FF"]
+            colors = ["#34D399", "#FFB81C", "#6EE7B7", "#0EA5E9", "#34D399"]
         elif self._state == WaveState.THINKING:
-            colors = ["#00F0FF", "#FFB020", "#38BDF8", "#0284C7", "#00F0FF"]
+            colors = ["#FFB81C", "#FFE066", "#F59E0B", "#D97706", "#FFB81C"]
         elif self._state == WaveState.LISTENING:
-            colors = ["#FFB020", "#00F0FF", "#7DD3FC", "#FFB020"]
+            colors = ["#FFB81C", "#00F0FF", "#FFE066", "#FFB81C"]
         else:
-            colors = ["#00F0FF", "#38BDF8", "#7DD3FC", "#0284C7", "#00F0FF"]
+            colors = ["#FFB81C", "#FFE066", "#F59E0B", "#B45309", "#FFB81C"]
 
         n = len(colors) - 1
         for i, hex_col in enumerate(colors):
@@ -122,7 +122,12 @@ class SiriEdgeGlowOverlay(QWidget):
 
         # Iron Man helmet visor L-shaped corner targeting brackets
         painter.setOpacity(min(1.0, self._alpha * 0.78 * breath))
-        bracket_col = QColor("#FFB020") if self._state == WaveState.LISTENING else QColor("#00F0FF")
+        if self._state == WaveState.VISION:
+            bracket_col = QColor("#34D399")
+        elif self._state == WaveState.LISTENING:
+            bracket_col = QColor("#00F0FF")
+        else:
+            bracket_col = QColor("#FFB81C")
         painter.setPen(QPen(bracket_col, 2.6))
         m = 16.0
         arm = 42.0

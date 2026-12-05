@@ -81,10 +81,18 @@ def test_fast_stt_dedupe_zero_ms_vosk_briefing_close_app_and_tool_pruning(tmp_pa
     assert VoiceListener._dedupe_repeated_phrase("good morning good morning") == "good morning"
     assert VoiceListener._dedupe_repeated_phrase("check battery health") == "check battery health"
 
-    # 2. 0ms streaming Vosk fast-path skips slow Google STT for crisp 1-6 word commands!
+    # 2. Accuracy-first hybrid STT: uses Google STT when online, instant deduped Vosk when offline!
+    from sirva.voice import stt as stt_mod
+
     vl = VoiceListener(wake_word="sirva")
     google_called = {"n": 0}
-    monkeypatch.setattr(vl, "_transcribe_google", lambda _pcm: (google_called.__setitem__("n", google_called["n"] + 1) or "google"))
+    monkeypatch.setattr(vl, "_transcribe_google", lambda _pcm: (google_called.__setitem__("n", google_called["n"] + 1) or "open youtube"))
+    monkeypatch.setattr(stt_mod, "is_internet_available", lambda force_check=False: True)
+    assert vl._transcribe_pcm(b"\x01\x02" * 1000, predecoded_offline="oh you choose") == "open youtube"
+    assert google_called["n"] == 1
+
+    google_called["n"] = 0
+    monkeypatch.setattr(stt_mod, "is_internet_available", lambda force_check=False: False)
     out = vl._transcribe_pcm(b"\x01\x02" * 1000, predecoded_offline="good morning good morning")
     assert out == "good morning"
     assert google_called["n"] == 0

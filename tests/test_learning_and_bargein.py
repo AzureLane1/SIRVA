@@ -124,7 +124,7 @@ def test_brain_barge_in_cancellation_while_thinking(tmp_path: Path):
 
     class SlowModels:
         def generate_content(self, model, contents, config):
-            # Simulate user calling out "Sirva!" / "Taffy!" while Gemini is thinking
+            # Simulate user calling out "SIRVA!" while Gemini is thinking
             cancel_ev.set()
             return SimpleNamespace(
                 function_calls=[],

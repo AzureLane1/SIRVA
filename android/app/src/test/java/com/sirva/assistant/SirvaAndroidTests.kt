@@ -69,10 +69,12 @@ class SirvaAndroidTests {
 
     @Test
     fun accentNormalizerHandlesAccentedWakeAndTaglishCommands() {
-        assertEquals("hey sirva", AccentNormalizer.normalize("hey taffy", true).normalized)
+        assertEquals("hey sirva", AccentNormalizer.normalize("hey serva", true).normalized)
+        assertEquals("open youtube", AccentNormalizer.normalize("oh you choose", false).normalized)
+        assertEquals("open youtube", AccentNormalizer.normalize("open you tube", false).normalized)
         assertEquals("off study mode", AccentNormalizer.normalize("op study mode", false).normalized)
         assertEquals("what time is it", AccentNormalizer.normalize("anong oras na", false).normalized)
-        val (wake, trailing) = AccentNormalizer.isWakePhrase("hey toffee check battery health")
+        val (wake, trailing) = AccentNormalizer.isWakePhrase("hey silva check battery health")
         assertTrue(wake)
         assertEquals("check battery health", trailing)
 

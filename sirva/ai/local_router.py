@@ -150,7 +150,7 @@ class LocalIntentRouter:
 
     def _handle_single(self, raw: str, *, fast_path: bool = False) -> LocalRouteResult:
         lower = raw.lower()
-        cleaned = re.sub(r"^(?:please|can you|could you|hey sirva|sirva|taffy)\s*,?\s*", "", lower).strip()
+        cleaned = re.sub(r"^(?:please|can you|could you|hey sirva|sirva|serva|silva|sirba)\s*,?\s*", "", lower).strip()
         cleaned_no_q = cleaned.rstrip("?!. ")
 
         # In fast_path mode (when Gemini AI is online), skip multi-step chained prompts so Gemini runs all steps
@@ -550,7 +550,44 @@ class LocalIntentRouter:
             target = m_open.group(1).strip()
             ambiguous_pronouns = {"it", "that", "this", "them", "the first one", "first one", "second one", "the file", "that file"}
             if not (fast_path and target in ambiguous_pronouns):
-                # 15a. Explicit website URL
+                # 15a. Explicit website URL or popular web service shortcut ("open youtube", "open gmail")
+                _popular_sites = {
+                    "youtube": "https://www.youtube.com",
+                    "yt": "https://www.youtube.com",
+                    "youtube music": "https://music.youtube.com",
+                    "google": "https://www.google.com",
+                    "gmail": "https://mail.google.com",
+                    "google mail": "https://mail.google.com",
+                    "google drive": "https://drive.google.com",
+                    "google docs": "https://docs.google.com",
+                    "google sheets": "https://sheets.google.com",
+                    "google slides": "https://slides.google.com",
+                    "google maps": "https://maps.google.com",
+                    "google calendar": "https://calendar.google.com",
+                    "google translate": "https://translate.google.com",
+                    "github": "https://github.com",
+                    "facebook": "https://www.facebook.com",
+                    "fb": "https://www.facebook.com",
+                    "messenger": "https://www.messenger.com",
+                    "instagram": "https://www.instagram.com",
+                    "ig": "https://www.instagram.com",
+                    "twitter": "https://x.com",
+                    "x": "https://x.com",
+                    "reddit": "https://www.reddit.com",
+                    "tiktok": "https://www.tiktok.com",
+                    "netflix": "https://www.netflix.com",
+                    "chatgpt": "https://chatgpt.com",
+                    "chat gpt": "https://chatgpt.com",
+                    "gemini": "https://gemini.google.com",
+                    "wikipedia": "https://www.wikipedia.org",
+                    "amazon": "https://www.amazon.com",
+                    "linkedin": "https://www.linkedin.com",
+                    "twitch": "https://www.twitch.tv",
+                    "pinterest": "https://www.pinterest.com",
+                }
+                if target in _popular_sites:
+                    res, log = self._run("open_website", url=_popular_sites[target])
+                    return self._ok(res, log)
                 if re.search(r"\.(com|org|net|edu|io|gov|ai)\b", target) or target.startswith(("http://", "https://")):
                     res, log = self._run("open_website", url=target)
                     return self._ok(res, log)

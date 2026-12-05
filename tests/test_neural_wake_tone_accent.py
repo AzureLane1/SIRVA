@@ -106,7 +106,7 @@ def test_voice_prosody_detects_whisper_vs_energetic_voice():
 
 def test_multi_accent_and_taglish_normalization_routes_cleanly(tmp_path: Path):
     """Accented wake words and Taglish/multi-accent commands normalize into clean Sirva intents."""
-    w = normalize_accented_transcript("hey taffy", include_wake=True)
+    w = normalize_accented_transcript("hey serva", include_wake=True)
     assert w.normalized == "hey sirva"
 
     c1 = normalize_accented_transcript("op study mode", include_wake=False)

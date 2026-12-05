@@ -29,11 +29,12 @@ GEMINI_MODELS: tuple[str, ...] = (
 )
 
 EDGE_VOICES: tuple[tuple[str, str], ...] = (
-    ("Aria — US Natural (Recommended)", "en-US-AriaNeural"),
-    ("Jenny — US Friendly", "en-US-JennyNeural"),
-    ("Guy — US Warm Male", "en-US-GuyNeural"),
-    ("Sonia — UK Natural", "en-GB-SoniaNeural"),
-    ("Natasha — AU Friendly", "en-AU-NatashaNeural"),
+    ("Aria — US Natural Female (Recommended)", "en-US-AriaNeural"),
+    ("Jenny — US Friendly Female", "en-US-JennyNeural"),
+    ("Ava — US Expressive Female", "en-US-AvaNeural"),
+    ("Sonia — UK Natural Female", "en-GB-SoniaNeural"),
+    ("Natasha — AU Friendly Female", "en-AU-NatashaNeural"),
+    ("Rosa — PH English Female", "en-PH-RosaNeural"),
 )
 
 

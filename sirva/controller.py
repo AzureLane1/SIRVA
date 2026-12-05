@@ -433,6 +433,8 @@ class SirvaController(QObject):
                         self.sig_state.emit(turn_id, WaveState.SPEAKING, greeting)
                         self.sig_wake_notice.emit(turn_id, greeting)
                         self.tts.speak(greeting)
+                        if self.config.tts_enabled and not cancel_ev.is_set():
+                            time.sleep(0.18)
                         if cancel_ev.is_set():
                             return
 
@@ -460,6 +462,8 @@ class SirvaController(QObject):
                             if self.config.tts_enabled:
                                 self.sig_state.emit(turn_id, WaveState.SPEAKING, "Speaking...")
                                 self.tts.speak(reply_text)
+                                if not cancel_ev.is_set():
+                                    time.sleep(0.18)
                             if cancel_ev.is_set():
                                 return
                             # Immediately listen for the user's actual request!
@@ -521,7 +525,7 @@ class SirvaController(QObject):
             self.sig_user_msg.emit(turn_id, current_text)
             self.sig_state.emit(turn_id, WaveState.THINKING, "Thinking...")
 
-            # Keep wake-word listener ACTIVE while Sirva is thinking so calling "Sirva" / "Taffy"
+            # Keep wake-word listener ACTIVE while SIRVA is thinking so calling "SIRVA"
             # interrupts immediately!
             if self.config.wake_word_enabled:
                 self.voice_listener.resume()
@@ -598,6 +602,8 @@ class SirvaController(QObject):
                 and not cancel_ev.is_set()
             ):
                 self.voice_listener.pause()
+                if self.config.tts_enabled:
+                    time.sleep(0.18)
                 self.sig_state.emit(turn_id, WaveState.LISTENING, "Listening...")
                 follow_up, _err = self.voice_listener.listen_for_command()
 

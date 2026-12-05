@@ -30,6 +30,76 @@ logger = logging.getLogger(__name__)
 TTS_CACHE_DIR = APP_DATA_DIR / "tts_cache"
 PIPER_MODELS_DIR = APP_DATA_DIR / "models" / "piper"
 
+DEFAULT_FEMALE_VOICE = "en-US-AriaNeural"
+
+_MALE_VOICE_TOKENS: tuple[str, ...] = (
+    "guy", "christopher", "ryan", "william", "prabhat", "andrew", "steffan",
+    "brian", "eric", "roger", "tony", "davis", "jason", "brandon", "james",
+    "liam", "sam", "david", "mark", "george", "richard", "sean", "ravi",
+    "joe", "alan", "danny", "bryce", "john", "norman", "kusal", "jacob",
+    "adam", "alex", "daniel", "male",
+)
+
+_FEMALE_VOICE_PRIORITY: tuple[str, ...] = (
+    "zira", "aria", "jenny", "ava", "eva", "hazel", "susan", "catherine",
+    "linda", "heera", "sabina", "sonia", "natasha", "rosa", "clara", "luna",
+    "emily", "amy", "lessac", "kathleen", "kristin", "cori", "alba", "ljspeech",
+    "samantha", "victoria", "karen", "moira", "tessa", "veena", "female", "woman",
+)
+
+
+def is_male_voice_name(name: str) -> bool:
+    """Return True when a TTS voice identifier/name represents a male voice."""
+    low = (name or "").lower()
+    if "female" in low:
+        return False
+    tokens = re.findall(r"[a-z]+", low)
+    return any(tok in _MALE_VOICE_TOKENS for tok in tokens) or any(
+        f"-{m}neural" in low for m in _MALE_VOICE_TOKENS if m != "male"
+    )
+
+
+def enforce_female_voice(voice: str | None) -> str:
+    """Always keep SIRVA's neural TTS locked to a consistent female voice."""
+    cleaned = (voice or "").strip()
+    if not cleaned or is_male_voice_name(cleaned):
+        return DEFAULT_FEMALE_VOICE
+    return cleaned
+
+
+def _select_female_sapi_voice(engine: object) -> str | None:
+    """Pick the best installed female Windows SAPI5 voice (e.g. Microsoft Zira), never David/Mark."""
+    try:
+        voices = engine.getProperty("voices") or []  # type: ignore[attr-defined]
+    except Exception:
+        return None
+    best_id: str | None = None
+    best_rank = 9999
+    for v in voices:
+        vid = str(getattr(v, "id", "") or "")
+        vname = str(getattr(v, "name", "") or "")
+        vgender = str(getattr(v, "gender", "") or "")
+        combined = f"{vname} {vid} {vgender}".lower()
+        if is_male_voice_name(vname) or ("male" in vgender.lower() and "female" not in vgender.lower()):
+            continue
+        rank = 500
+        for idx, kw in enumerate(_FEMALE_VOICE_PRIORITY):
+            if kw in combined:
+                rank = idx
+                break
+        # Strongly prefer English female voices
+        if any(tag in combined for tag in ("en_us", "en-us", "english", "zira", "hazel", "eva")):
+            rank -= 50
+        if rank < best_rank:
+            best_rank = rank
+            best_id = vid
+    if best_id:
+        try:
+            engine.setProperty("voice", best_id)  # type: ignore[attr-defined]
+        except Exception:
+            pass
+    return best_id
+
 
 def clean_text_for_speech(text: str) -> str:
     """Strip markdown formatting and noisy symbols so Sirva sounds natural aloud."""
@@ -64,7 +134,7 @@ def split_into_sentences(text: str) -> list[str]:
 
 
 def locate_piper_voice() -> tuple[str, Path] | None:
-    """Locate an installed Piper offline neural TTS binary + .onnx voice model, if available."""
+    """Locate an installed FEMALE Piper offline neural TTS binary + .onnx voice model."""
     piper_bin = shutil.which("piper") or shutil.which("piper.exe")
     search_dirs: list[Path] = [PIPER_MODELS_DIR]
     meipass = getattr(sys, "_MEIPASS", None)
@@ -87,18 +157,21 @@ def locate_piper_voice() -> tuple[str, Path] | None:
 
     for d in search_dirs:
         if d.is_dir():
-            models = sorted(d.glob("*.onnx"))
+            models = [m for m in sorted(d.glob("*.onnx")) if not is_male_voice_name(m.stem)]
             if models:
+                # Prefer known crisp female Piper voices first
+                models.sort(
+                    key=lambda p: next(
+                        (i for i, kw in enumerate(_FEMALE_VOICE_PRIORITY) if kw in p.stem.lower()),
+                        999,
+                    )
+                )
                 return (piper_bin, models[0])
     return None
 
 
 class StreamingSpeechSession:
-    """Pipelined sentence-by-sentence TTS player (Gemini Live / Siri style).
-
-    Synthesizes Sentence N+1 in a background thread while Sentence N is playing aloud,
-    cutting time-to-first-word by 2–4x with zero inter-sentence pauses!
-    """
+    """Pipelined sentence-by-sentence TTS player with consistent per-reply female voice lock."""
 
     def __init__(self, engine: "SpeechEngine") -> None:
         self._engine = engine
@@ -106,6 +179,7 @@ class StreamingSpeechSession:
         self._audio_q: queue.Queue[tuple[str, str, bool] | None] = queue.Queue(maxsize=4)
         self._closed = False
         self._spoken_any = False
+        self._locked_to_sapi = False
         self._synth_thread = threading.Thread(target=self._synth_worker, name="SirvaTTSSynth", daemon=True)
         self._play_thread = threading.Thread(target=self._play_worker, name="SirvaTTSPlay", daemon=True)
         self._synth_thread.start()
@@ -147,7 +221,8 @@ class StreamingSpeechSession:
                 sentence = self._text_q.get()
                 if sentence is None or self._engine._stop_event.is_set():
                     break
-                audio_item = self._engine._synthesize_to_file(sentence)
+                # Keep one consistent voice engine throughout the entire reply (no mid-reply switch!)
+                audio_item = None if self._locked_to_sapi else self._engine._synthesize_to_file(sentence)
                 if self._engine._stop_event.is_set():
                     if audio_item and audio_item[2]:
                         self._engine._safe_unlink(audio_item[1])
@@ -155,6 +230,7 @@ class StreamingSpeechSession:
                 if audio_item is not None:
                     self._audio_q.put(audio_item)
                 else:
+                    self._locked_to_sapi = True
                     self._audio_q.put(("sapi", sentence, False))
         finally:
             self._audio_q.put(None)
@@ -178,16 +254,16 @@ class StreamingSpeechSession:
 
 
 class SpeechEngine:
-    """Speaks Sirva's responses with Pipelined Streaming TTS: Piper Offline Neural -> Edge Neural -> SAPI5."""
+    """Speaks SIRVA's responses with a consistent FEMALE voice (Edge Neural -> Piper -> Female SAPI5)."""
 
     def __init__(
         self,
-        voice: str = "en-US-AriaNeural",
+        voice: str = DEFAULT_FEMALE_VOICE,
         rate: str = "+4%",
         enabled: bool = True,
         on_amplitude: Callable[[float], None] | None = None,
     ) -> None:
-        self.voice = voice
+        self.voice = enforce_female_voice(voice)
         self.rate = rate
         self.enabled = enabled
         self._on_amplitude = on_amplitude
@@ -195,16 +271,18 @@ class SpeechEngine:
         self._lock = threading.Lock()
         self._pygame_ready = False
         self._edge_offline_until: float = 0.0
+        self._edge_consec_failures: int = 0
+        self._active_sapi_engine: object | None = None
         self._piper_info: tuple[str, Path] | None = locate_piper_voice()
 
     @property
     def active_backend_name(self) -> str:
         if self._piper_info is not None:
-            return f"Piper Offline Neural ({self._piper_info[1].stem}) + Edge Neural"
-        return "Edge Neural TTS + Offline SAPI5"
+            return f"Edge Neural ({self.voice}) + Piper Female ({self._piper_info[1].stem})"
+        return f"Edge Neural ({self.voice}) + Female SAPI5"
 
     def configure(self, voice: str, rate: str, enabled: bool) -> None:
-        self.voice = voice
+        self.voice = enforce_female_voice(voice)
         self.rate = rate
         self.enabled = enabled
 
@@ -218,6 +296,12 @@ class SpeechEngine:
                 pygame.mixer.music.stop()
         except Exception:
             pass
+        sapi = self._active_sapi_engine
+        if sapi is not None:
+            try:
+                sapi.stop()  # type: ignore[attr-defined]
+            except Exception:
+                pass
 
     def start_streaming_session(self) -> StreamingSpeechSession:
         """Start a pipelined streaming speech session for real-time sentence playback."""
@@ -373,7 +457,7 @@ class SpeechEngine:
             return None
 
     def _synthesize_to_file(self, text: str) -> tuple[str, str, bool] | None:
-        """Synthesize speech to an audio file via Cached -> Edge Neural -> Offline Piper Neural."""
+        """Synthesize speech to an audio file via Cached -> Edge Neural -> Offline Female Piper."""
         use_cache = len(text) <= 90
         if use_cache:
             cached = self._cache_path_for(text)
@@ -393,41 +477,66 @@ class SpeechEngine:
             except ImportError:
                 return self._synthesize_piper(text)
 
-            tmp_path: str | None = None
-            try:
-                if use_cache:
-                    TTS_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-                    target = self._cache_path_for(text)
-                    tmp = target.with_suffix(".tmp.mp3")
-
-                    async def _synth_cache() -> None:
-                        comm = edge_tts.Communicate(text=text, voice=self.voice, rate=self.rate)
-                        await asyncio.wait_for(comm.save(str(tmp)), timeout=3.0)
-
-                    asyncio.run(_synth_cache())
-                    if self._stop_event.is_set():
-                        self._safe_unlink(str(tmp))
-                        return None
-                    os.replace(tmp, target)
-                    return ("file", str(target), False)
-
-                fd, tmp_path = tempfile.mkstemp(prefix="sirva_tts_", suffix=".mp3")
-                os.close(fd)
-
-                async def _synth() -> None:
-                    communicate = edge_tts.Communicate(text=text, voice=self.voice, rate=self.rate)
-                    await asyncio.wait_for(communicate.save(tmp_path), timeout=3.0)
-
-                asyncio.run(_synth())
+            voice_name = enforce_female_voice(self.voice)
+            self.voice = voice_name
+            last_exc: Exception | None = None
+            for attempt in range(2):
                 if self._stop_event.is_set():
-                    self._safe_unlink(tmp_path)
                     return None
-                return ("file", tmp_path, True)
-            except Exception as exc:
-                logger.debug("edge-tts failed/timed out, switching to offline voice: %s", exc)
-                self._edge_offline_until = time.monotonic() + 45.0
-                if tmp_path:
+                tmp_path: str | None = None
+                try:
+                    if use_cache:
+                        TTS_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+                        target = self._cache_path_for(text)
+                        tmp = target.with_suffix(".tmp.mp3")
+                        tmp_path = str(tmp)
+
+                        async def _synth_cache(out: str = tmp_path, v: str = voice_name) -> None:
+                            comm = edge_tts.Communicate(text=text, voice=v, rate=self.rate)
+                            await asyncio.wait_for(comm.save(out), timeout=6.0)
+
+                        asyncio.run(_synth_cache())
+                        if self._stop_event.is_set():
+                            self._safe_unlink(tmp_path)
+                            return None
+                        if tmp.exists() and tmp.stat().st_size > 200:
+                            os.replace(tmp, target)
+                            self._edge_consec_failures = 0
+                            return ("file", str(target), False)
+                        self._safe_unlink(tmp_path)
+                        raise RuntimeError("edge-tts wrote empty audio cache file")
+
+                    fd, tmp_path = tempfile.mkstemp(prefix="sirva_tts_", suffix=".mp3")
+                    os.close(fd)
+
+                    async def _synth(out: str = tmp_path, v: str = voice_name) -> None:
+                        communicate = edge_tts.Communicate(text=text, voice=v, rate=self.rate)
+                        await asyncio.wait_for(communicate.save(out), timeout=6.0)
+
+                    asyncio.run(_synth())
+                    if self._stop_event.is_set():
+                        self._safe_unlink(tmp_path)
+                        return None
+                    if os.path.exists(tmp_path) and os.path.getsize(tmp_path) > 200:
+                        self._edge_consec_failures = 0
+                        return ("file", tmp_path, True)
                     self._safe_unlink(tmp_path)
+                    raise RuntimeError("edge-tts wrote empty audio file")
+                except Exception as exc:
+                    last_exc = exc
+                    if tmp_path:
+                        self._safe_unlink(tmp_path)
+                    if attempt == 0 and not self._stop_event.is_set():
+                        time.sleep(0.18)
+
+            self._edge_consec_failures += 1
+            logger.debug(
+                "edge-tts failed after retry (%d consecutive): %s",
+                self._edge_consec_failures,
+                last_exc,
+            )
+            if self._edge_consec_failures >= 2:
+                self._edge_offline_until = time.monotonic() + 20.0
 
         if self._piper_info is not None:
             return self._synthesize_piper(text)
@@ -441,7 +550,11 @@ class SpeechEngine:
 
             with windows_com_context():
                 engine = pyttsx3.init()
-                engine.setProperty("rate", 195)
+                self._active_sapi_engine = engine
+                chosen_id = _select_female_sapi_voice(engine)
+                if chosen_id:
+                    logger.debug("Using female SAPI5 fallback voice: %s", chosen_id)
+                engine.setProperty("rate", 182)
                 if self._on_amplitude:
                     self._on_amplitude(0.55)
                 engine.say(text)
@@ -453,5 +566,6 @@ class SpeechEngine:
         except Exception as exc:
             logger.debug("pyttsx3 fallback failed: %s", exc)
         finally:
+            self._active_sapi_engine = None
             if self._on_amplitude:
                 self._on_amplitude(0.0)
