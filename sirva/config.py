@@ -70,9 +70,9 @@ class SirvaConfig:
     mic_device_index: int | None = None
     energy_threshold: int = 70
     ambient_noise_duration: float = 0.45
-    listen_timeout: float = 9.0
-    phrase_time_limit: float = 25.0
-    post_speech_silence: float = 1.1
+    listen_timeout: float = 8.0
+    phrase_time_limit: float = 18.0
+    post_speech_silence: float = 0.85
     wake_responses: list[str] = field(
         default_factory=lambda: [
             "At your service. What can I do for you?",

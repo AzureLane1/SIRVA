@@ -123,6 +123,109 @@ def _build_wake_grammar_phrases(wake_word: str) -> list[str]:
     return sorted(phrases)
 
 
+class _CommandEndpointTracker:
+    """Adaptive end-of-speech (VAD) tracker immune to laptop fan hum and Windows mic AGC drift.
+
+    Tracks the utterance's real peak speech RMS and continuously adapts a quiet-frame noise floor
+    so steady background noise ramping up after a short phrase like 'Good morning' NEVER holds
+    the mic open for 20+ seconds, while still preserving natural mid-sentence pauses (~0.4–0.7s).
+    """
+
+    def __init__(
+        self,
+        *,
+        base_noise_floor: float,
+        speech_thresh: float,
+        post_silence_frames: int,
+        max_frames: int,
+    ) -> None:
+        self.base_noise_floor = max(0.0008, float(base_noise_floor))
+        self.speech_thresh = max(0.0012, float(speech_thresh))
+        self.post_silence_frames = max(14, int(post_silence_frames))
+        self.max_frames = max(30, int(max_frames))
+
+        self.peak_rms: float = self.speech_thresh
+        self.recent_floor: float = self.base_noise_floor
+        self.silence_frames: int = 0
+        self.retrigger_streak: int = 0
+        self.low_energy_frames: int = 0
+        self.total_frames: int = 0
+        self.vosk_stall_frames: int = 0
+
+    def feed(
+        self,
+        rms: float,
+        *,
+        vosk_has_text: bool = False,
+        vosk_text_changed: bool = False,
+    ) -> bool:
+        """Process one 30ms frame RMS and return True when the user has finished speaking."""
+        self.total_frames += 1
+        level = max(0.0, float(rms))
+
+        if level > self.peak_rms:
+            self.peak_rms = level
+        else:
+            # Very gentle peak decay so long multi-clause sentences stay well calibrated
+            self.peak_rms = max(self.speech_thresh, self.peak_rms * 0.9985)
+
+        # Keep adapting the background noise floor during non-peak frames so Windows mic AGC
+        # boosting fan hum after speech finishes doesn't fake continuous speech!
+        if level < self.peak_rms * 0.48:
+            self.recent_floor = max(
+                self.base_noise_floor,
+                min(0.06, self.recent_floor * 0.92 + level * 0.08),
+            )
+
+        end_thresh = max(
+            self.speech_thresh * 1.08,
+            self.peak_rms * 0.25,
+            self.recent_floor * 1.38,
+        )
+        strong_thresh = max(
+            self.speech_thresh * 1.35,
+            self.peak_rms * 0.36,
+            self.recent_floor * 1.55,
+        )
+
+        # Require >= 2 consecutive frames (60ms) above end_thresh to reset silence so a single
+        # 30ms desk click, breath pop, or fan spike cannot reset the silence timer!
+        if level >= end_thresh:
+            self.retrigger_streak += 1
+            if self.retrigger_streak >= 2:
+                self.silence_frames = 0
+            else:
+                self.silence_frames += 1
+        else:
+            self.retrigger_streak = 0
+            self.silence_frames += 1
+
+        if level >= strong_thresh:
+            self.low_energy_frames = 0
+        else:
+            self.low_energy_frames += 1
+
+        if vosk_has_text:
+            if vosk_text_changed:
+                self.vosk_stall_frames = 0
+            elif level < strong_thresh:
+                self.vosk_stall_frames += 1
+            else:
+                self.vosk_stall_frames = 0
+        else:
+            self.vosk_stall_frames = 0
+
+        if self.silence_frames >= self.post_silence_frames:
+            return True
+        if self.total_frames >= self.max_frames:
+            return True
+        if self.total_frames >= 18 and self.low_energy_frames >= max(self.post_silence_frames + 10, 38):
+            return True
+        if vosk_has_text and self.vosk_stall_frames >= max(self.post_silence_frames + 4, 30):
+            return True
+        return False
+
+
 class VoiceListener:
     """Single-stream noise-filtered, offline-capable wake-word & command speech recognizer."""
 
@@ -132,9 +235,9 @@ class VoiceListener:
         device_index: int | None = None,
         energy_threshold: int = 70,
         ambient_duration: float = 0.45,
-        listen_timeout: float = 9.0,
-        phrase_time_limit: float = 25.0,
-        post_speech_silence: float = 0.9,
+        listen_timeout: float = 8.0,
+        phrase_time_limit: float = 18.0,
+        post_speech_silence: float = 0.85,
         on_wake: Callable[[WakeMatch], None] | None = None,
         on_level: Callable[[float], None] | None = None,
         on_error: Callable[[str], None] | None = None,
@@ -148,6 +251,7 @@ class VoiceListener:
         self.listen_timeout = listen_timeout
         self.phrase_time_limit = phrase_time_limit
         self.post_speech_silence = max(0.5, min(5.0, float(post_speech_silence)))
+        self._active_listen_timeout: float = listen_timeout
         self._on_wake = on_wake
         self._on_level = on_level
         self._on_error = on_error
@@ -653,10 +757,11 @@ class VoiceListener:
             cmd_started_at = 0.0
             cmd_speech_seen = False
             cmd_speech_streak = 0
-            cmd_silence_frames = 0
+            cmd_tracker: _CommandEndpointTracker | None = None
             cmd_frames: list = []
             vosk_cmd_rec: Any = None
             vosk_cmd_parts: list[str] = []
+            vosk_last_partial: str = ""
 
             try:
                 while not self._stop_event.is_set():
@@ -666,7 +771,7 @@ class VoiceListener:
                         with self._mode_lock:
                             in_cmd = self._mode == "command"
                         if in_cmd and cmd_initialized and not cmd_speech_seen:
-                            if (time.monotonic() - cmd_started_at) >= self.listen_timeout:
+                            if (time.monotonic() - cmd_started_at) >= self._active_listen_timeout:
                                 self._finish_command(None, "Didn't hear anything — say 'Sirva' or press Ctrl+Space again.")
                                 cmd_initialized = False
                         continue
@@ -698,10 +803,11 @@ class VoiceListener:
                             cmd_started_at = time.monotonic()
                             cmd_speech_seen = False
                             cmd_speech_streak = 0
-                            cmd_silence_frames = 0
+                            cmd_tracker = None
                             cmd_frames = []
                             pre_roll.clear()
                             vosk_cmd_parts = []
+                            vosk_last_partial = ""
                             vosk_cmd_rec = (
                                 self.offline_engine.create_command_recognizer()
                                 if self.offline_engine.is_ready
@@ -716,7 +822,7 @@ class VoiceListener:
                             vosk_wake_silence = 0
                             vosk_wake_frames_fed = 0
 
-                        post_silence_frames = max(15, int(self.post_speech_silence * 1000 / FRAME_MS))
+                        post_silence_frames = max(14, int(self.post_speech_silence * 1000 / FRAME_MS))
                         cmd_max_frames = int(self.phrase_time_limit * 1000 / FRAME_MS)
 
                         if not cmd_speech_seen:
@@ -725,7 +831,12 @@ class VoiceListener:
                                 cmd_speech_streak += 1
                                 if cmd_speech_streak >= 2:  # >= 60ms real speech
                                     cmd_speech_seen = True
-                                    cmd_silence_frames = 0
+                                    cmd_tracker = _CommandEndpointTracker(
+                                        base_noise_floor=self._noise_floor,
+                                        speech_thresh=speech_thresh,
+                                        post_silence_frames=post_silence_frames,
+                                        max_frames=cmd_max_frames,
+                                    )
                                     cmd_frames = list(pre_roll)
                                     if vosk_cmd_rec is not None:
                                         for pf in pre_roll:
@@ -737,23 +848,21 @@ class VoiceListener:
                             else:
                                 cmd_speech_streak = 0
                                 self._noise_floor = max(0.0008, min(0.035, self._noise_floor * 0.96 + rms * 0.04))
-                                if (time.monotonic() - cmd_started_at) >= self.listen_timeout:
+                                if (time.monotonic() - cmd_started_at) >= self._active_listen_timeout:
                                     self._finish_command(
                                         None,
                                         "Didn't hear anything — say 'Sirva' or press Ctrl+Space again.",
                                     )
                                     cmd_initialized = False
+                                    cmd_tracker = None
                                     vosk_cmd_rec = None
                         else:
-                            if rms >= speech_thresh * 0.88:
-                                cmd_silence_frames = 0
-                            else:
-                                cmd_silence_frames += 1
-
+                            assert cmd_tracker is not None
                             cmd_frames.append(clean_f)
+                            vosk_text_changed = False
                             if vosk_cmd_rec is not None:
                                 # Only feed real speech (+120ms tail); feed true zeros in silence so Vosk NEVER hallucinates!
-                                if cmd_silence_frames <= 4:
+                                if cmd_tracker.silence_frames <= 4:
                                     fpcm = boost_frame_to_pcm16(clean_f, self._noise_floor)
                                 else:
                                     fpcm = bytes(FRAME_SAMPLES * 2)
@@ -761,10 +870,28 @@ class VoiceListener:
                                     t = extract_confident_vosk_text(vosk_cmd_rec.Result())
                                     if t:
                                         vosk_cmd_parts.append(t)
+                                        vosk_text_changed = True
+                                else:
+                                    p_txt = self._extract_vosk_text(vosk_cmd_rec.PartialResult(), "partial")
+                                    if p_txt and p_txt != vosk_last_partial:
+                                        vosk_last_partial = p_txt
+                                        vosk_text_changed = True
 
-                            if cmd_silence_frames >= post_silence_frames or len(cmd_frames) >= cmd_max_frames:
+                            vosk_has_text = bool(vosk_cmd_parts or vosk_last_partial)
+                            should_finish = cmd_tracker.feed(
+                                rms,
+                                vosk_has_text=vosk_has_text,
+                                vosk_text_changed=vosk_text_changed,
+                            )
+
+                            if should_finish or len(cmd_frames) >= cmd_max_frames:
+                                # Gently update global noise floor if room baseline drifted
+                                self._noise_floor = max(
+                                    0.0008,
+                                    min(0.035, self._noise_floor * 0.7 + cmd_tracker.recent_floor * 0.3),
+                                )
                                 # Trim trailing dead silence so cloud STT uploads stay tiny & clean
-                                keep_frames = max(1, len(cmd_frames) - max(0, cmd_silence_frames - 4))
+                                keep_frames = max(1, len(cmd_frames) - max(0, cmd_tracker.silence_frames - 4))
                                 combined = np.concatenate(cmd_frames[:keep_frames])
                                 pcm = clean_and_normalize_speech(
                                     combined,
@@ -780,8 +907,10 @@ class VoiceListener:
                                     vosk_cmd_rec = None
                                 self._finish_command((pcm, self._noise_floor, offline_text), None)
                                 cmd_initialized = False
+                                cmd_tracker = None
                                 cmd_frames = []
                                 vosk_cmd_parts = []
+                                vosk_last_partial = ""
                                 if self._on_level:
                                     try:
                                         self._on_level(0.0)
@@ -790,6 +919,7 @@ class VoiceListener:
                         continue
 
                     cmd_initialized = False
+                    cmd_tracker = None
                     vosk_cmd_rec = None
 
                     # ---- PAUSED OR POST-SPEECH ECHO COOLDOWN ----
@@ -964,12 +1094,13 @@ class VoiceListener:
         self,
         *,
         on_processing: Callable[[], None] | None = None,
+        initial_timeout: float | None = None,
     ) -> tuple[str | None, str | None]:
         """Actively listen for a spoken command using the ALREADY-OPEN clean mic stream.
 
-        Waits ``post_speech_silence`` seconds (default 1.1s) after the user stops speaking,
-        analyzes vocal tone/prosody & accent, and transcribes via Gemini Flash-Lite multimodal
-        audio -> Google Web Speech -> Whisper/Vosk offline fallback!
+        Waits ``post_speech_silence`` seconds (default 0.85s) after the user stops speaking
+        using adaptive peak/floor endpointing, analyzes vocal tone/prosody & accent, and
+        transcribes via Gemini Flash-Lite multimodal audio -> Google Web Speech -> Whisper/Vosk!
         """
         if not self.is_available:
             return None, "Microphone audio libraries are unavailable. You can type below."
@@ -983,10 +1114,13 @@ class VoiceListener:
         self._cmd_done_event.clear()
         self._drain_queue()
 
+        eff_timeout = max(2.0, float(initial_timeout)) if initial_timeout is not None else self.listen_timeout
+        self._active_listen_timeout = eff_timeout
+
         with self._mode_lock:
             self._mode = "command"
 
-        max_wait = self.listen_timeout + self.phrase_time_limit + self.post_speech_silence + 2.0
+        max_wait = eff_timeout + self.phrase_time_limit + self.post_speech_silence + 2.0
         completed = self._cmd_done_event.wait(timeout=max_wait)
         if not completed:
             self._finish_command(None, "Timed out waiting for microphone.")

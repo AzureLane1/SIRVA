@@ -236,15 +236,13 @@ class JarvisCoreView @JvmOverloads constructor(
         val cy = h / 2f
         val baseR = min(w, h) * 0.34f
 
-        val primary = when (waveState) {
-            WaveState.LISTENING -> Color.parseColor("#FFC82C")
-            WaveState.THINKING -> Color.parseColor("#FFA500")
-            WaveState.SPEAKING -> Color.parseColor("#FFB81C")
-            WaveState.IDLE -> Color.parseColor("#FFB81C")
-        }
+        val isCalled = waveState != WaveState.IDLE
+        val primary = if (isCalled) Color.parseColor("#38BDF8") else Color.parseColor("#FFB81C")
         val bright = when (waveState) {
-            WaveState.LISTENING -> Color.parseColor("#00F0FF")
-            else -> Color.parseColor("#FFE580")
+            WaveState.IDLE -> Color.parseColor("#FFE580")
+            WaveState.LISTENING -> Color.parseColor("#00E5FF")
+            WaveState.THINKING -> Color.parseColor("#7DD3FC")
+            WaveState.SPEAKING -> Color.parseColor("#38BDF8")
         }
 
         // 1. Volumetric golden aura
@@ -301,9 +299,10 @@ class JarvisCoreView @JvmOverloads constructor(
         }
 
         // 6. Dark backing disc + crisp SIRVA center label
-        fillPaint.color = Color.argb(168, 12, 8, 2)
+        fillPaint.color = if (isCalled) Color.argb(178, 4, 16, 32) else Color.argb(168, 12, 8, 2)
         canvas.drawOval(cx - baseR * 0.42f, cy - baseR * 0.24f, cx + baseR * 0.42f, cy + baseR * 0.24f, fillPaint)
 
+        textPaint.color = Color.parseColor(if (isCalled) "#F0F9FF" else "#FFFBEB")
         textPaint.textSize = baseR * 0.24f
         val lbl = when (waveState) {
             WaveState.IDLE -> "SIRVA"

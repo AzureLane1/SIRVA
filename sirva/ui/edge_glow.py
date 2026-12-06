@@ -92,11 +92,10 @@ class SiriEdgeGlowOverlay(QWidget):
 
         grad = QConicalGradient(cx, cy, self._angle)
         if self._state == WaveState.VISION:
-            colors = ["#34D399", "#FFB81C", "#6EE7B7", "#0EA5E9", "#34D399"]
-        elif self._state == WaveState.THINKING:
-            colors = ["#FFB81C", "#FFE066", "#F59E0B", "#D97706", "#FFB81C"]
-        elif self._state == WaveState.LISTENING:
-            colors = ["#FFB81C", "#00F0FF", "#FFE066", "#FFB81C"]
+            colors = ["#00E5FF", "#38BDF8", "#34D399", "#7DD3FC", "#00E5FF"]
+        elif self._state in (WaveState.LISTENING, WaveState.THINKING, WaveState.SPEAKING):
+            # Called / Active -> Futuristic Light Blue Technology J.A.R.V.I.S. aura
+            colors = ["#00E5FF", "#38BDF8", "#7DD3FC", "#0EA5E9", "#00E5FF"]
         else:
             colors = ["#FFB81C", "#FFE066", "#F59E0B", "#B45309", "#FFB81C"]
 
@@ -122,12 +121,10 @@ class SiriEdgeGlowOverlay(QWidget):
 
         # Iron Man helmet visor L-shaped corner targeting brackets
         painter.setOpacity(min(1.0, self._alpha * 0.78 * breath))
-        if self._state == WaveState.VISION:
-            bracket_col = QColor("#34D399")
-        elif self._state == WaveState.LISTENING:
-            bracket_col = QColor("#00F0FF")
-        else:
+        if self._state == WaveState.IDLE:
             bracket_col = QColor("#FFB81C")
+        else:
+            bracket_col = QColor("#38BDF8")
         painter.setPen(QPen(bracket_col, 2.6))
         m = 16.0
         arm = 42.0

@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import sys
 
+from PyQt6.QtCore import Qt
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 from PyQt6.QtWidgets import QApplication
 
@@ -38,6 +39,10 @@ def main() -> int:
 
     launched_at_startup = "--startup" in sys.argv
 
+    # Prevent Qt 6 fractional DPI rounding (125%/150% -> 200%) that clips frameless Windows HUDs
+    QApplication.setHighDpiScaleFactorRoundingPolicy(
+        Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
+    )
     app = QApplication(sys.argv)
     app.setApplicationName("Sirva")
     # Keep running in the Windows System Tray even when the floating wave pop-up is hidden

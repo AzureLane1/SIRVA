@@ -71,6 +71,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
     private var speechRecognizer: SpeechRecognizer? = null
 
+    private lateinit var rootLayout: LinearLayout
+    private lateinit var headerTitle: TextView
     private lateinit var badgesRow: LinearLayout
     private lateinit var chatScroll: ScrollView
     private lateinit var chatColumn: LinearLayout
@@ -214,8 +216,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             setBackgroundColor(Color.parseColor("#0A0702"))
             setPadding(dp(14), dp(16), dp(14), dp(14))
         }
+        rootLayout = root
 
-        // Top 3D Golden SIRVA OS HUD Header Bar
+        // Top 3D SIRVA OS HUD Header Bar
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -227,6 +230,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
+        headerTitle = title
         val hudBtn = makeSmallButton("⚡ 3D") { toggleJarvisHud() }
         val memBtn = makeSmallButton("Mem") { openMemoryDialog() }
         val newBtn = makeSmallButton("New") { resetConversation() }
@@ -519,6 +523,24 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun setWaveState(state: WaveState) {
         soundWave.waveState = state
         jarvisCore.waveState = state
+        val isCalled = state != WaveState.IDLE
+        if (::rootLayout.isInitialized) {
+            rootLayout.setBackgroundColor(Color.parseColor(if (isCalled) "#04101E" else "#0A0702"))
+        }
+        if (::headerTitle.isInitialized) {
+            headerTitle.setTextColor(Color.parseColor(if (isCalled) "#38BDF8" else "#FFB81C"))
+        }
+        if (::statusLabel.isInitialized) {
+            statusLabel.setTextColor(Color.parseColor(if (isCalled) "#7DD3FC" else "#FFE066"))
+        }
+        if (::inputBox.isInitialized) {
+            inputBox.background = pillDrawable(
+                if (isCalled) "#06182C" else "#140E04",
+                if (isCalled) "#38BDF8" else "#FFB81C",
+                10
+            )
+            inputBox.setHintTextColor(Color.parseColor(if (isCalled) "#38BDF8" else "#D97706"))
+        }
     }
 
     private fun speakText(text: String) {

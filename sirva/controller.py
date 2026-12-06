@@ -699,13 +699,14 @@ class SirvaController(QObject):
             ):
                 self.voice_listener.pause()
                 if self.config.tts_enabled:
-                    time.sleep(0.18)
+                    time.sleep(0.30)
                 self.sig_state.emit(turn_id, WaveState.LISTENING, "Listening...")
                 follow_up, _err = self.voice_listener.listen_for_command(
+                    initial_timeout=5.0,
                     on_processing=lambda: (
                         not cancel_ev.is_set()
                         and self.sig_state.emit(turn_id, WaveState.THINKING, "Transcribing audio...")
-                    )
+                    ),
                 )
 
                 if cancel_ev.is_set():
