@@ -326,8 +326,9 @@ class SirvaController(QObject):
         threading.Thread(target=index_all_windows_start_apps, name="SirvaAppIndexWarm", daemon=True).start()
         threading.Thread(target=refresh_quick_file_index, name="SirvaFileIndexWarm", daemon=True).start()
 
-        # Non-blocking background Google Drive / Cloud sync on launch (merges data from other laptops!)
+        # Non-blocking background Google Drive / Cloud sync + Cloudflare edge TLS pre-warm!
         self.cloud_sync.schedule_background_sync(delay_sec=2.0)
+        self.brain.prewarm_cloud_connection()
 
         if self.config.wake_word_enabled:
             self.voice_listener.start()
@@ -433,6 +434,7 @@ class SirvaController(QObject):
         """Wake Sirva, keep existing conversation intact, greet naturally, and listen."""
         turn_id, cancel_ev = self._begin_new_turn()
         self.voice_listener.pause()
+        self.brain.prewarm_cloud_connection()
 
         def _worker() -> None:
             with windows_com_context():
@@ -445,17 +447,23 @@ class SirvaController(QObject):
                         self.sig_wake_notice.emit(turn_id, greeting)
                         self.tts.speak(greeting)
                         if self.config.tts_enabled and not cancel_ev.is_set():
-                            time.sleep(0.18)
+                            time.sleep(0.14)
                         if cancel_ev.is_set():
                             return
 
-                    # Actively listen via the single unified DSP stream (drives sound wave directly!)
+                    def _emit_live_partial(partial_text: str) -> None:
+                        if not cancel_ev.is_set() and partial_text:
+                            snippet = partial_text[-68:] if len(partial_text) > 68 else partial_text
+                            self.sig_state.emit(turn_id, WaveState.LISTENING, f"“{snippet}”")
+
+                    # Actively listen via the single unified DSP stream (Siri-style live words + waveform!)
                     self.sig_state.emit(turn_id, WaveState.LISTENING, "Listening...")
                     transcript, err = self.voice_listener.listen_for_command(
+                        on_partial=_emit_live_partial,
                         on_processing=lambda: (
                             not cancel_ev.is_set()
                             and self.sig_state.emit(turn_id, WaveState.THINKING, "Transcribing audio...")
-                        )
+                        ),
                     )
 
                     if cancel_ev.is_set():
@@ -479,16 +487,17 @@ class SirvaController(QObject):
                                 self.sig_state.emit(turn_id, WaveState.SPEAKING, "Speaking...")
                                 self.tts.speak(reply_text)
                                 if not cancel_ev.is_set():
-                                    time.sleep(0.18)
+                                    time.sleep(0.14)
                             if cancel_ev.is_set():
                                 return
                             # Immediately listen for the user's actual request!
                             self.sig_state.emit(turn_id, WaveState.LISTENING, "Listening...")
                             follow_txt, _ferr = self.voice_listener.listen_for_command(
+                                on_partial=_emit_live_partial,
                                 on_processing=lambda: (
                                     not cancel_ev.is_set()
                                     and self.sig_state.emit(turn_id, WaveState.THINKING, "Transcribing audio...")
-                                )
+                                ),
                             )
                             if cancel_ev.is_set() or not follow_txt:
                                 self.sig_state.emit(turn_id, WaveState.IDLE, f"SAY '{self.config.wake_word.upper()}' ANYTIME")
@@ -703,6 +712,11 @@ class SirvaController(QObject):
                 self.sig_state.emit(turn_id, WaveState.LISTENING, "Listening...")
                 follow_up, _err = self.voice_listener.listen_for_command(
                     initial_timeout=5.0,
+                    on_partial=lambda p: (
+                        not cancel_ev.is_set()
+                        and p
+                        and self.sig_state.emit(turn_id, WaveState.LISTENING, f"“{p[-68:]}”")
+                    ),
                     on_processing=lambda: (
                         not cancel_ev.is_set()
                         and self.sig_state.emit(turn_id, WaveState.THINKING, "Transcribing audio...")

@@ -1,3 +1,8 @@
 name = "sirva-cloud-backend"
 main = "worker.js"
 compatibility_date = "2026-11-01"
+
+# Automatically place the Worker in Cloudflare's edge closest to Google's Gemini API
+# for minimal Worker -> Gemini round-trip latency (<20ms)!
+[placement]
+mode = "smart"

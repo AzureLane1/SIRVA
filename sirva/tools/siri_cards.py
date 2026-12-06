@@ -32,20 +32,16 @@ from zoneinfo import ZoneInfo
 USER_AGENT = "SirvaDesktopAI/2.2 (+https://github.com/AzureLane1/SIRVA)"
 
 
-def _http_get_text(url: str, timeout: float = 5.0) -> str:
-    from sirva.voice.offline_stt import is_internet_available, mark_offline, mark_online
+def _http_get_text(url: str, timeout: float = 4.5) -> str:
+    from sirva.voice.offline_stt import is_internet_available, mark_online
 
     if not is_internet_available():
         raise ConnectionError("You're currently offline — connect to the internet for live web cards.")
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            text = resp.read().decode("utf-8", errors="replace")
-            mark_online()
-            return text
-    except OSError:
-        mark_offline()
-        raise
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        text = resp.read().decode("utf-8", errors="replace")
+        mark_online()
+        return text
 
 
 def _http_get_json(url: str, timeout: float = 5.0) -> Any:

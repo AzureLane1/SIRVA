@@ -229,3 +229,64 @@ def test_siri_speed_config_migration_instant_stt_and_zero_tool_chat_fast_lane(tm
     assert seen[-1][0] == "gemini-4-hydrogen"
     assert seen[-1][1] is not None and len(seen[-1][1]) >= 20
 
+
+def test_siri_dynamic_endpointing_captures_full_8_second_deep_speech_without_cutoff():
+    """Short 'Good morning' finishes in ~0.55s, while an 8s deep query survives 0.85s thinking breaths."""
+    # 1. Short phrase (<1.8s spoken) -> finishes in ~0.54s (18 frames)
+    short_tracker = _CommandEndpointTracker(
+        base_noise_floor=0.004,
+        speech_thresh=0.006,
+        post_silence_frames=18,
+        max_frames=833,
+    )
+    for _ in range(25):  # 0.75s speech
+        assert short_tracker.feed(0.06) is False
+    short_end = 0
+    for i in range(40):
+        short_end = i + 1
+        if short_tracker.feed(0.004):
+            break
+    assert short_end <= 20
+
+    # 2. Deep 8-second query (>=4.5s spoken) with a 0.84s (28-frame) thinking pause mid-sentence!
+    deep_tracker = _CommandEndpointTracker(
+        base_noise_floor=0.004,
+        speech_thresh=0.006,
+        post_silence_frames=18,
+        max_frames=833,  # 25s
+    )
+    # 5.5s (184 frames) of continuous deep speech
+    for _ in range(184):
+        assert deep_tracker.feed(0.055) is False
+    # 0.84s (28 frames) thinking breath -> MUST NOT cut off an 8s deep query!
+    for _ in range(28):
+        assert deep_tracker.feed(0.0045) is False
+    # Remaining 2.5s (83 frames) of speech -> resets silence cleanly
+    for _ in range(83):
+        assert deep_tracker.feed(0.052) is False
+    assert deep_tracker.silence_frames == 0
+
+    # User finishes speaking -> completes cleanly in ~1.02s (34 frames)
+    deep_end = 0
+    for i in range(50):
+        deep_end = i + 1
+        if deep_tracker.feed(0.0045):
+            break
+    assert 30 <= deep_end <= 38
+
+
+def test_cloudflare_worker_v2_optimizations_present():
+    """Verify server worker.js includes edge failover, zero-buffering SSE, and Smart Placement."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    worker_js = (root / "backend" / "cloudflare-worker" / "worker.js").read_text(encoding="utf-8")
+    wrangler_toml = (root / "backend" / "cloudflare-worker" / "wrangler.toml").read_text(encoding="utf-8")
+
+    assert "MODEL_FAILOVER_CHAIN" in worker_js
+    assert "X-Accel-Buffering" in worker_js
+    assert "AbortController" in worker_js
+    assert "x-sirva-model-used" in worker_js
+    assert "mode = \"smart\"" in wrangler_toml
+
+

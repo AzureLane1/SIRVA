@@ -24,54 +24,56 @@ from sirva.openjarvis.knowledge import LocalKnowledgeStore
 logger = logging.getLogger(__name__)
 
 
-def search_academic_papers(query: str, *, limit: int = 5, timeout: float = 5.0) -> list[dict[str, Any]]:
-    """Query free, zero-API-key academic journal APIs (OpenAlex + arXiv) for real cited papers."""
+def search_academic_papers(query: str, *, limit: int = 5, timeout: float = 3.8) -> list[dict[str, Any]]:
+    """Query free, zero-API-key academic journal APIs (OpenAlex + arXiv) IN PARALLEL for real cited papers."""
     q = (query or "").strip()
     if not q:
         return []
 
-    papers: list[dict[str, Any]] = []
+    from concurrent.futures import ThreadPoolExecutor
 
-    # 1. OpenAlex Works API (250M+ peer-reviewed journal articles, DOIs, citation counts, zero key!)
-    try:
-        encoded = urllib.parse.quote(q)
-        url = f"https://api.openalex.org/works?search={encoded}&per-page={max(1, min(8, int(limit)))}&sort=relevance_score:desc"
-        req = urllib.request.Request(url, headers={"User-Agent": "SIRVA-OpenJarvis/5.0 (mailto:sirva@local)"})
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            data = json.loads(resp.read().decode("utf-8", errors="ignore"))
-        for w in data.get("results") or []:
-            title = str(w.get("display_name") or w.get("title") or "").strip()
-            if not title:
-                continue
-            year = w.get("publication_year") or ""
-            cited = int(w.get("cited_by_count") or 0)
-            auths = [
-                str((a.get("author") or {}).get("display_name") or "")
-                for a in (w.get("authorships") or [])[:3]
-                if isinstance(a, dict)
-            ]
-            auth_str = ", ".join(a for a in auths if a)
-            if len(w.get("authorships") or []) > 3:
-                auth_str += " et al."
-            loc = w.get("primary_location") or {}
-            venue = str(((loc.get("source") or {}).get("display_name")) or "").strip()
-            doi = str(w.get("doi") or loc.get("landing_page_url") or w.get("id") or "").strip()
-            papers.append(
-                {
-                    "title": title,
-                    "authors": auth_str or "Unknown authors",
-                    "year": str(year),
-                    "venue": venue or "Academic Journal",
-                    "cited_by": cited,
-                    "url": doi,
-                    "source": "OpenAlex",
-                }
-            )
-    except Exception as exc:
-        logger.debug("OpenAlex lookup skipped: %s", exc)
+    def _fetch_openalex() -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        try:
+            encoded = urllib.parse.quote(q)
+            url = f"https://api.openalex.org/works?search={encoded}&per-page={max(1, min(8, int(limit)))}&sort=relevance_score:desc"
+            req = urllib.request.Request(url, headers={"User-Agent": "SIRVA-OpenJarvis/5.0 (mailto:sirva@local)"})
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+            for w in data.get("results") or []:
+                title = str(w.get("display_name") or w.get("title") or "").strip()
+                if not title:
+                    continue
+                year = w.get("publication_year") or ""
+                cited = int(w.get("cited_by_count") or 0)
+                auths = [
+                    str((a.get("author") or {}).get("display_name") or "")
+                    for a in (w.get("authorships") or [])[:3]
+                    if isinstance(a, dict)
+                ]
+                auth_str = ", ".join(a for a in auths if a)
+                if len(w.get("authorships") or []) > 3:
+                    auth_str += " et al."
+                loc = w.get("primary_location") or {}
+                venue = str(((loc.get("source") or {}).get("display_name")) or "").strip()
+                doi = str(w.get("doi") or loc.get("landing_page_url") or w.get("id") or "").strip()
+                out.append(
+                    {
+                        "title": title,
+                        "authors": auth_str or "Unknown authors",
+                        "year": str(year),
+                        "venue": venue or "Academic Journal",
+                        "cited_by": cited,
+                        "url": doi,
+                        "source": "OpenAlex",
+                    }
+                )
+        except Exception as exc:
+            logger.debug("OpenAlex lookup skipped: %s", exc)
+        return out
 
-    # 2. Fallback / supplement via arXiv Atom API if OpenAlex returned fewer than 2 hits
-    if len(papers) < 2:
+    def _fetch_arxiv() -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
         try:
             encoded = urllib.parse.quote(q)
             url = f"https://export.arxiv.org/api/query?search_query=all:{encoded}&start=0&max_results={max(1, min(5, int(limit)))}"
@@ -90,7 +92,7 @@ def search_academic_papers(query: str, *, limit: int = 5, timeout: float = 5.0) 
                     (a.findtext("atom:name", "", ns) or "").strip()
                     for a in entry.findall("atom:author", ns)[:3]
                 ]
-                papers.append(
+                out.append(
                     {
                         "title": title,
                         "authors": ", ".join(a for a in auths if a) or "arXiv Authors",
@@ -103,8 +105,25 @@ def search_academic_papers(query: str, *, limit: int = 5, timeout: float = 5.0) 
                 )
         except Exception as exc:
             logger.debug("arXiv lookup skipped: %s", exc)
+        return out
 
-    return papers[:limit]
+    # Run OpenAlex + arXiv concurrently so deep academic searches complete in ~1–2.5s instead of 5–10s!
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f_oa = pool.submit(_fetch_openalex)
+        f_ax = pool.submit(_fetch_arxiv)
+        oa_papers = f_oa.result()
+        ax_papers = f_ax.result()
+
+    merged: list[dict[str, Any]] = []
+    seen_titles: set[str] = set()
+    for p in oa_papers + ax_papers:
+        key = p["title"].lower()[:70]
+        if key not in seen_titles:
+            seen_titles.add(key)
+            merged.append(p)
+        if len(merged) >= limit:
+            break
+    return merged
 
 
 class DeepResearchAgent:

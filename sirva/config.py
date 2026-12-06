@@ -71,7 +71,7 @@ class SirvaConfig:
     energy_threshold: int = 70
     ambient_noise_duration: float = 0.45
     listen_timeout: float = 8.0
-    phrase_time_limit: float = 18.0
+    phrase_time_limit: float = 25.0
     post_speech_silence: float = 0.55
     wake_responses: list[str] = field(
         default_factory=lambda: [

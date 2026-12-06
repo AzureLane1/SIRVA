@@ -215,13 +215,25 @@ class _CommandEndpointTracker:
         else:
             self.vosk_stall_frames = 0
 
-        if self.silence_frames >= self.post_silence_frames:
+        # Siri-style dynamic utterance-length endpointing:
+        # - Short commands (<1.8s spoken, e.g. 'Good morning'): crisp 0.55s silence -> ~1s reply!
+        # - Medium speech (1.8s–4.5s): ~0.75s silence for natural mid-sentence breath.
+        # - Deep / Long speech (>=4.5s, e.g. 8–20s deep research query): ~1.02s silence so
+        #   SIRVA captures EVERY word without ever cutting you off mid-thought!
+        if self.total_frames >= 150:
+            eff_silence = max(self.post_silence_frames, 34)
+        elif self.total_frames >= 60:
+            eff_silence = max(self.post_silence_frames, 25)
+        else:
+            eff_silence = self.post_silence_frames
+
+        if self.silence_frames >= eff_silence:
             return True
         if self.total_frames >= self.max_frames:
             return True
-        if self.total_frames >= 16 and self.low_energy_frames >= max(self.post_silence_frames + 6, 24):
+        if self.total_frames >= 16 and self.low_energy_frames >= max(eff_silence + 6, 24):
             return True
-        if vosk_has_text and self.vosk_stall_frames >= max(self.post_silence_frames + 1, 16):
+        if vosk_has_text and self.vosk_stall_frames >= max(eff_silence + 1, 16):
             return True
         return False
 
@@ -283,7 +295,7 @@ class VoiceListener:
         energy_threshold: int = 70,
         ambient_duration: float = 0.45,
         listen_timeout: float = 8.0,
-        phrase_time_limit: float = 18.0,
+        phrase_time_limit: float = 25.0,
         post_speech_silence: float = 0.55,
         on_wake: Callable[[WakeMatch], None] | None = None,
         on_level: Callable[[float], None] | None = None,
@@ -302,6 +314,7 @@ class VoiceListener:
         self._on_wake = on_wake
         self._on_level = on_level
         self._on_error = on_error
+        self._on_partial: Callable[[str], None] | None = None
 
         self._snr_mult, self._min_abs_rms = _sensitivity_params(self.energy_threshold)
         self._recognizer = sr.Recognizer() if sr is not None else None
@@ -633,14 +646,68 @@ class VoiceListener:
 
         if is_internet_available():
             if self._cloud_audio_transcriber is not None:
-                gem_text = self._transcribe_gemini_audio(pcm_bytes)
-                if gem_text:
-                    self.last_stt_engine = "gemini_audio"
-                    return self._dedupe_repeated_phrase(gem_text)
-            google_text = self._transcribe_google(pcm_bytes)
-            if google_text:
-                self.last_stt_engine = "google_stt"
-                return self._dedupe_repeated_phrase(google_text)
+                # Staggered Siri-speed hedge: start Gemini multimodal audio immediately;
+                # if it responds in <= 1.7s (normal case), return directly with zero wasted Google call.
+                # If a heavy 8–20s clip or network spike takes > 1.7s, launch Google Web Speech in parallel
+                # so whichever returns a clean transcript first wins without sequential wait!
+                gem_done = threading.Event()
+                gem_box: list[str] = [""]
+
+                def _run_gem() -> None:
+                    try:
+                        gem_box[0] = self._transcribe_gemini_audio(pcm_bytes)
+                    finally:
+                        gem_done.set()
+
+                t_gem = threading.Thread(target=_run_gem, name="SirvaGeminiSTT", daemon=True)
+                t_gem.start()
+                if gem_done.wait(timeout=1.7):
+                    if gem_box[0]:
+                        self.last_stt_engine = "gemini_audio"
+                        return self._dedupe_repeated_phrase(gem_box[0])
+                    # Gemini returned empty fast -> immediate Google fallback
+                    google_text = self._transcribe_google(pcm_bytes)
+                    if google_text:
+                        self.last_stt_engine = "google_stt"
+                        return self._dedupe_repeated_phrase(google_text)
+                else:
+                    # Gemini still in flight after 1.7s -> run Google in parallel as hedged backup!
+                    google_done = threading.Event()
+                    google_box: list[str] = [""]
+
+                    def _run_goog() -> None:
+                        try:
+                            google_box[0] = self._transcribe_google(pcm_bytes)
+                        finally:
+                            google_done.set()
+
+                    threading.Thread(target=_run_goog, name="SirvaGoogleSTTHedge", daemon=True).start()
+                    deadline = time.monotonic() + 3.2
+                    while time.monotonic() < deadline:
+                        if gem_done.is_set() and gem_box[0]:
+                            self.last_stt_engine = "gemini_audio"
+                            return self._dedupe_repeated_phrase(gem_box[0])
+                        if google_done.is_set() and google_box[0]:
+                            # Give Gemini a tiny 0.25s grace if almost done; otherwise take Google right now!
+                            if gem_done.wait(timeout=0.25) and gem_box[0]:
+                                self.last_stt_engine = "gemini_audio"
+                                return self._dedupe_repeated_phrase(gem_box[0])
+                            self.last_stt_engine = "google_stt"
+                            return self._dedupe_repeated_phrase(google_box[0])
+                        if gem_done.is_set() and google_done.is_set():
+                            break
+                        time.sleep(0.03)
+                    if gem_box[0]:
+                        self.last_stt_engine = "gemini_audio"
+                        return self._dedupe_repeated_phrase(gem_box[0])
+                    if google_box[0]:
+                        self.last_stt_engine = "google_stt"
+                        return self._dedupe_repeated_phrase(google_box[0])
+            else:
+                google_text = self._transcribe_google(pcm_bytes)
+                if google_text:
+                    self.last_stt_engine = "google_stt"
+                    return self._dedupe_repeated_phrase(google_text)
 
         # Offline high-accuracy faster-whisper tier when installed
         if self.whisper_engine.is_available:
@@ -929,6 +996,16 @@ class VoiceListener:
                                         vosk_last_partial = p_txt
                                         vosk_text_changed = True
 
+                                if vosk_text_changed and self._on_partial is not None:
+                                    live_preview = " ".join(
+                                        x for x in (" ".join(vosk_cmd_parts), vosk_last_partial) if x
+                                    ).strip()
+                                    if live_preview:
+                                        try:
+                                            self._on_partial(live_preview)
+                                        except Exception:
+                                            pass
+
                             vosk_has_text = bool(vosk_cmd_parts or vosk_last_partial)
                             should_finish = cmd_tracker.feed(
                                 rms,
@@ -1146,13 +1223,14 @@ class VoiceListener:
         self,
         *,
         on_processing: Callable[[], None] | None = None,
+        on_partial: Callable[[str], None] | None = None,
         initial_timeout: float | None = None,
     ) -> tuple[str | None, str | None]:
         """Actively listen for a spoken command using the ALREADY-OPEN clean mic stream.
 
-        Waits ``post_speech_silence`` seconds (default 0.85s) after the user stops speaking
-        using adaptive peak/floor endpointing, analyzes vocal tone/prosody & accent, and
-        transcribes via Gemini Flash-Lite multimodal audio -> Google Web Speech -> Whisper/Vosk!
+        Uses Siri-style dynamic utterance-length endpointing (0.55s short phrases -> 1.02s
+        for deep 8–25s questions), streams live partial words to ``on_partial``, and transcribes
+        via 0ms instant Vosk -> hedged Gemini Flash-Lite multimodal audio / Google Web Speech!
         """
         if not self.is_available:
             return None, "Microphone audio libraries are unavailable. You can type below."
@@ -1168,14 +1246,18 @@ class VoiceListener:
 
         eff_timeout = max(2.0, float(initial_timeout)) if initial_timeout is not None else self.listen_timeout
         self._active_listen_timeout = eff_timeout
+        self._on_partial = on_partial
 
         with self._mode_lock:
             self._mode = "command"
 
-        max_wait = eff_timeout + self.phrase_time_limit + self.post_speech_silence + 2.0
-        completed = self._cmd_done_event.wait(timeout=max_wait)
-        if not completed:
-            self._finish_command(None, "Timed out waiting for microphone.")
+        try:
+            max_wait = eff_timeout + self.phrase_time_limit + self.post_speech_silence + 2.0
+            completed = self._cmd_done_event.wait(timeout=max_wait)
+            if not completed:
+                self._finish_command(None, "Timed out waiting for microphone.")
+        finally:
+            self._on_partial = None
 
         if self._cmd_audio_result is None:
             return None, self._cmd_error

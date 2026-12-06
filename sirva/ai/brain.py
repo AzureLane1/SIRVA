@@ -426,7 +426,7 @@ class SirvaBrain:
                 ],
             )
         ]
-        gen_cfg = types.GenerateContentConfig(temperature=0.0, max_output_tokens=200)
+        gen_cfg = types.GenerateContentConfig(temperature=0.0, max_output_tokens=450)
         try:
             resp = self._call_model_with_fallback(client, contents, gen_cfg, preferred_model=FALLBACK_MODEL)
             txt = (getattr(resp, "text", None) or "").strip()
@@ -449,6 +449,32 @@ class SirvaBrain:
                 self._audio_stt_supported = False
             logger.debug("Gemini multimodal audio transcription skipped: %s", exc)
             return ""
+
+    def prewarm_cloud_connection(self) -> None:
+        """Non-blocking background warmup ping to keep the Cloudflare Worker isolate & TLS socket hot."""
+        if self._injected_client or not self.config.has_cloud_backend:
+            return
+        import time as _tw
+
+        now = _tw.monotonic()
+        if (now - getattr(self, "_last_prewarm_ts", 0.0)) < 45.0:
+            return
+        self._last_prewarm_ts = now
+        base = self.config.backend_url.strip().rstrip("/")
+        if not base:
+            return
+
+        def _ping() -> None:
+            try:
+                from urllib.request import Request, urlopen
+
+                req = Request(f"{base}/health", method="HEAD", headers={"User-Agent": "SIRVA/5.0"})
+                with urlopen(req, timeout=2.5):
+                    pass
+            except Exception:
+                pass
+
+        threading.Thread(target=_ping, name="SirvaEdgePrewarm", daemon=True).start()
 
     def clear_history(self) -> None:
         """Reset in-RAM conversational memory AND persisted active conversation session."""
