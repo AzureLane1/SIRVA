@@ -25,13 +25,33 @@ function sanitizeUserId(raw: string): string {
   return raw.replace(/[^a-zA-Z0-9._-]/g, "").slice(0, 64) || "default";
 }
 
+function resolveKvConfig(): { url: string; token: string } {
+  const directUrl = getEnv("KV_REST_API_URL") || getEnv("UPSTASH_REDIS_REST_URL");
+  const directToken = getEnv("KV_REST_API_TOKEN") || getEnv("UPSTASH_REDIS_REST_TOKEN");
+  if (directUrl && directToken) {
+    return { url: directUrl.replace(/\/+$/, ""), token: directToken };
+  }
+  const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process;
+  const env = proc?.env || {};
+  for (const [key, val] of Object.entries(env)) {
+    if (!val) continue;
+    if (key.endsWith("_KV_REST_API_URL") || key.endsWith("_REDIS_REST_URL")) {
+      const tokenKey = key.replace(/_URL$/, "_TOKEN");
+      const tok = (env[tokenKey] || "").trim();
+      if (tok) {
+        return { url: val.trim().replace(/\/+$/, ""), token: tok };
+      }
+    }
+  }
+  return { url: "", token: "" };
+}
+
 export async function handler(request: Request): Promise<Response> {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: corsHeaders() });
   }
 
-  const kvUrl = (getEnv("KV_REST_API_URL") || getEnv("UPSTASH_REDIS_REST_URL")).replace(/\/+$/, "");
-  const kvToken = getEnv("KV_REST_API_TOKEN") || getEnv("UPSTASH_REDIS_REST_TOKEN");
+  const { url: kvUrl, token: kvToken } = resolveKvConfig();
   if (!kvUrl || !kvToken) {
     return Response.json(
       {

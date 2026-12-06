@@ -156,10 +156,22 @@ export async function handler(request: Request): Promise<Response> {
         creator: "Vivencio Michael Araneta",
         allowed_models: [...ALLOWED_MODELS],
         healthy_models: healthyModels,
-        kv_sync_configured: Boolean(
-          (getEnv("KV_REST_API_URL") || getEnv("UPSTASH_REDIS_REST_URL")) &&
+        kv_sync_configured: (() => {
+          if (
+            (getEnv("KV_REST_API_URL") || getEnv("UPSTASH_REDIS_REST_URL")) &&
             (getEnv("KV_REST_API_TOKEN") || getEnv("UPSTASH_REDIS_REST_TOKEN"))
-        ),
+          ) {
+            return true;
+          }
+          const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process;
+          const env = proc?.env || {};
+          return Object.entries(env).some(
+            ([k, v]) =>
+              Boolean(v) &&
+              (k.endsWith("_KV_REST_API_URL") || k.endsWith("_REDIS_REST_URL")) &&
+              Boolean((env[k.replace(/_URL$/, "_TOKEN")] || "").trim())
+          );
+        })(),
       },
       { headers }
     );
