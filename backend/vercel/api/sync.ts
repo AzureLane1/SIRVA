@@ -1,14 +1,10 @@
 /**
- * SIRVA Optional Cloud Memory & Conversation Sync API (Vercel Edge Runtime + Upstash/Vercel KV REST)
+ * SIRVA Optional Cloud Memory & Conversation Sync API (Vercel Fluid Compute + Upstash/Vercel KV REST)
  *
  * Works with ZERO extra dependencies once KV_REST_API_URL + KV_REST_API_TOKEN are linked in Vercel:
  * - GET  /api/sync?user=<id>  -> Fetch saved SIRVA memory & archived conversations snapshot
  * - POST /api/sync            -> Save/merge SIRVA memory & archived conversations snapshot (<= 2 MB)
  */
-
-export const config = {
-  runtime: "edge",
-};
 
 const MAX_SYNC_BYTES = 2 * 1024 * 1024; // 2 MB
 
@@ -29,7 +25,7 @@ function sanitizeUserId(raw: string): string {
   return raw.replace(/[^a-zA-Z0-9._-]/g, "").slice(0, 64) || "default";
 }
 
-export default async function handler(request: Request): Promise<Response> {
+export async function handler(request: Request): Promise<Response> {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: corsHeaders() });
   }
@@ -116,3 +112,9 @@ export default async function handler(request: Request): Promise<Response> {
 
   return Response.json({ ok: false, error: "Method not allowed." }, { status: 405, headers: corsHeaders() });
 }
+
+export default {
+  fetch(request: Request): Promise<Response> {
+    return handler(request);
+  },
+};

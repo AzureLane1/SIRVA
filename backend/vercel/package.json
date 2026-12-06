@@ -2,7 +2,7 @@
   "name": "sirva-vercel-backend",
   "version": "2.0.0",
   "private": true,
-  "description": "SIRVA Cloud Backend on Vercel Edge Runtime (Gemini 4 Proxy + Edge Failover + Optional KV Sync)",
+  "description": "SIRVA Cloud Backend on Vercel Fluid Compute (Gemini 4 Proxy + Failover + Optional KV Sync)",
   "type": "module",
   "scripts": {
     "dev": "vercel dev",

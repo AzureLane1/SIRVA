@@ -1,20 +1,17 @@
 /**
- * SIRVA Cloud Backend Proxy v2.0 (Vercel Edge Runtime — Siri-Speed Optimized)
+ * SIRVA Cloud Backend Proxy v2.0 (Vercel Fluid Compute — Siri-Speed Optimized)
  * Created by Vivencio Michael Araneta
  *
  * Drop-in replacement for SIRVA's `backend_url` (Windows SIRVA.exe + Android SIRVA-Android.apk):
- * - Zero cold starts & zero-buffering SSE streaming (`X-Accel-Buffering: no`, `no-transform`)
- * - Edge-level automatic failover (`gemini-4-hydrogen` -> `gemini-3.8-flash` -> `gemini-3.5-flash-lite`)
- *   on 404/429/500/502/503/504 with 60s isolate-level cooldown
+ * - Runs on Vercel Fluid Compute (Node.js Web Standard `fetch` handler — fast warm reuse, zero Edge deprecation)
+ * - Zero-buffering SSE streaming (`X-Accel-Buffering: no`, `no-transform`)
+ * - Automatic failover (`gemini-4-hydrogen` -> `gemini-3.8-flash` -> `gemini-3.5-flash-lite`)
+ *   on 404/429/500/502/503/504 with 60s instance-level cooldown
  * - Explicit AbortController upstream timeouts (12s standard / 28s streaming)
  * - 8 MB payload limit (supports 16 kHz WAV audio + HD desktop screenshots)
  * - Memory-safe per-IP rate limiting (60 req/min + automatic bucket pruning)
  * - Fast `GET/HEAD /health` warmup endpoint & full CORS preflight support
  */
-
-export const config = {
-  runtime: "edge",
-};
 
 const ALLOWED_MODELS = new Set<string>([
   "gemini-4-hydrogen",
@@ -114,7 +111,7 @@ async function fetchGeminiWithTimeout(
   }
 }
 
-export default async function handler(request: Request): Promise<Response> {
+export async function handler(request: Request): Promise<Response> {
   const startedAt = Date.now();
   const url = new URL(request.url);
   const effectivePath = url.searchParams.get("__sirva_path") || url.pathname;
@@ -123,7 +120,7 @@ export default async function handler(request: Request): Promise<Response> {
     return new Response(null, { status: 204, headers: corsHeaders() });
   }
 
-  // Fast warmup & health check endpoint (keeps TLS/HTTP2 & Edge isolate warm!)
+  // Fast warmup & health check endpoint (keeps TLS/HTTP2 & Fluid Compute instance warm!)
   if (
     (request.method === "GET" || request.method === "HEAD") &&
     (effectivePath === "/" || effectivePath === "/health" || effectivePath === "/api/proxy")
@@ -133,7 +130,7 @@ export default async function handler(request: Request): Promise<Response> {
     const headers: Record<string, string> = {
       ...corsHeaders(),
       "Cache-Control": "no-store",
-      "x-sirva-backend": "vercel-edge-v2",
+      "x-sirva-backend": "vercel-fluid-v2",
     };
     if (request.method === "HEAD") {
       return new Response(null, { status: 200, headers });
@@ -142,7 +139,7 @@ export default async function handler(request: Request): Promise<Response> {
       {
         ok: true,
         version: "2.0",
-        runtime: "vercel-edge",
+        runtime: "vercel-fluid-node",
         service: "Sirva Cloud Backend",
         creator: "Vivencio Michael Araneta",
         allowed_models: [...ALLOWED_MODELS],
@@ -226,10 +223,11 @@ export default async function handler(request: Request): Promise<Response> {
     return Response.json({ error: "Request payload too large." }, { status: 413, headers: corsHeaders() });
   }
 
-  // Strip internal rewrite param & any client-supplied ?key=... before forwarding upstream
-  const upstreamParams = new URLSearchParams(url.search);
-  upstreamParams.delete("__sirva_path");
-  upstreamParams.delete("key");
+  // Only forward Gemini-supported query params (e.g. `alt=sse`).
+  // Vercel rewrites append named params like `?path=...` and `?__sirva_path=...` which Google's API rejects with 400.
+  const upstreamParams = new URLSearchParams();
+  const altParam = url.searchParams.get("alt");
+  if (altParam) upstreamParams.set("alt", altParam);
   const cleanSearch = upstreamParams.toString() ? `?${upstreamParams.toString()}` : "";
 
   const candidates = buildModelCandidates(requestedModel);
@@ -243,7 +241,7 @@ export default async function handler(request: Request): Promise<Response> {
       const upstreamResp = await fetchGeminiWithTimeout(upstreamUrl, geminiApiKey, bodyBytes, timeoutMs);
       if (upstreamResp.ok) {
         const respHeaders = new Headers(upstreamResp.headers);
-        respHeaders.set("x-sirva-backend", "vercel-edge-v2");
+        respHeaders.set("x-sirva-backend", "vercel-fluid-v2");
         respHeaders.set("x-sirva-model-used", modelId);
         respHeaders.set("x-sirva-edge-ms", String(Date.now() - startedAt));
         respHeaders.set("x-ratelimit-remaining", String(rl.remaining));
@@ -277,7 +275,7 @@ export default async function handler(request: Request): Promise<Response> {
 
   if (lastResp) {
     const respHeaders = new Headers(lastResp.headers);
-    respHeaders.set("x-sirva-backend", "vercel-edge-v2");
+    respHeaders.set("x-sirva-backend", "vercel-fluid-v2");
     for (const [k, v] of Object.entries(corsHeaders())) respHeaders.set(k, v);
     return new Response(lastResp.body, {
       status: lastResp.status,
@@ -290,3 +288,9 @@ export default async function handler(request: Request): Promise<Response> {
     { status: 503, headers: corsHeaders() }
   );
 }
+
+export default {
+  fetch(request: Request): Promise<Response> {
+    return handler(request);
+  },
+};
