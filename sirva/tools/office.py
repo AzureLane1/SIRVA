@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import platform
+import re
 import time
 from typing import Any
 
@@ -17,6 +18,209 @@ OFFICE_WINDOW_HINTS: dict[str, list[str]] = {
     "excel": ["excel", ".xlsx", ".xls", "book"],
     "onenote": ["onenote"],
 }
+
+# Match genuine Windows paths like C:\Users\new_folder\doc.docx without swallowing trailing literal \n\n escapes
+_WIN_PATH_TOKEN_RE = re.compile(
+    r"[A-Za-z]:\\(?:(?!\\[rn](?:\\[rn]|[^A-Za-z0-9_.\-\\]|$))[^\s\"'<>|])+"
+)
+
+# Microsoft Word standard PageSetup dimensions: (wdPaperSize enum, width_pt, height_pt, label)
+# 1 inch = 72.0 pt, 1 mm = 2.83465 pt
+_WORD_PAPER_SIZES: dict[str, tuple[int, float, float, str]] = {
+    "a4": (7, 595.3, 841.9, "A4"),
+    "a3": (6, 841.9, 1190.6, "A3"),
+    "a5": (11, 419.5, 595.3, "A5"),
+    "letter": (2, 612.0, 792.0, "Letter"),
+    "short": (2, 612.0, 792.0, "Letter (Short)"),
+    "short bond": (2, 612.0, 792.0, "Letter (Short)"),
+    "legal": (4, 612.0, 1008.0, "Legal"),
+    "folio": (14, 612.0, 936.0, "Folio (Long)"),
+    "long": (14, 612.0, 936.0, "Folio (Long)"),
+    "long bond": (14, 612.0, 936.0, "Folio (Long)"),
+    "executive": (5, 522.0, 756.0, "Executive"),
+    "tabloid": (3, 792.0, 1224.0, "Tabloid"),
+}
+
+# Microsoft Word standard margin presets: (top_pt, bottom_pt, left_pt, right_pt, label)
+_WORD_MARGINS: dict[str, tuple[float, float, float, float, str]] = {
+    "narrow": (36.0, 36.0, 36.0, 36.0, "Narrow (0.5 in)"),
+    "normal": (72.0, 72.0, 72.0, 72.0, "Normal (1 in)"),
+    "standard": (72.0, 72.0, 72.0, 72.0, "Normal (1 in)"),
+    "default": (72.0, 72.0, 72.0, 72.0, "Normal (1 in)"),
+    "moderate": (72.0, 72.0, 54.0, 54.0, "Moderate"),
+    "wide": (72.0, 72.0, 144.0, 144.0, "Wide"),
+}
+
+
+def _normalize_document_text(text: str) -> str:
+    """Convert literal escaped newlines/tabs (e.g. '\\n\\n' from LLM tool JSON) into real line breaks
+    while preserving genuine Windows file paths like 'C:\\Users\\new_folder\\file.docx'."""
+    if not text:
+        return ""
+    saved_paths: list[str] = []
+
+    def _stash_path(m: re.Match[str]) -> str:
+        idx = len(saved_paths)
+        saved_paths.append(m.group(0))
+        return f"\x00SIRVAPATH{idx}\x00"
+
+    cleaned = _WIN_PATH_TOKEN_RE.sub(_stash_path, str(text))
+    # Unescape double- and single-escaped newline/tab literals produced by JSON tool calls
+    cleaned = cleaned.replace("\\\\r\\\\n", "\n").replace("\\\\n", "\n").replace("\\\\t", "\t")
+    cleaned = cleaned.replace("\\r\\n", "\n").replace("\\n", "\n").replace("\\r", "\n").replace("\\t", "\t")
+    cleaned = cleaned.replace("\r\n", "\n").replace("\r", "\n")
+    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
+    for idx, orig in enumerate(saved_paths):
+        cleaned = cleaned.replace(f"\x00SIRVAPATH{idx}\x00", orig)
+    return cleaned
+
+
+def _parse_word_paper_size(paper_size: str) -> tuple[int, float, float, str] | None:
+    key = re.sub(r"\s+", " ", (paper_size or "").strip().lower())
+    key = re.sub(r"\b(?:paper|size)\b", "", key).strip()
+    if not key:
+        return None
+    if key in _WORD_PAPER_SIZES:
+        return _WORD_PAPER_SIZES[key]
+    for k, spec in _WORD_PAPER_SIZES.items():
+        if k in key:
+            return spec
+    return None
+
+
+def _parse_word_margins(margins: str) -> tuple[float, float, float, float, str] | None:
+    key = re.sub(r"\s+", " ", (margins or "").strip().lower())
+    key = re.sub(r"\b(?:margins?|border)\b", "", key).strip()
+    if not key:
+        return None
+    if key in _WORD_MARGINS:
+        return _WORD_MARGINS[key]
+    for k, spec in _WORD_MARGINS.items():
+        if k in key:
+            return spec
+    m = re.search(r"(\d+(?:\.\d+)?)\s*(in|inch|inches|cm|mm|pt)?", key)
+    if m:
+        val = float(m.group(1))
+        unit = (m.group(2) or "in").lower()
+        if unit in ("cm",):
+            pts = val * 28.3465
+            lbl = f"{val:g} cm"
+        elif unit in ("mm",):
+            pts = val * 2.83465
+            lbl = f"{val:g} mm"
+        elif unit in ("pt",):
+            pts = val
+            lbl = f"{val:g} pt"
+        else:
+            pts = val * 72.0
+            lbl = f"{val:g} in"
+        pts = max(14.0, min(216.0, pts))
+        return (pts, pts, pts, pts, lbl)
+    return None
+
+
+def _apply_word_page_setup(
+    doc: Any,
+    *,
+    paper_size: str = "",
+    margins: str = "",
+    orientation: str = "",
+) -> list[str]:
+    """Apply PageSetup (paper size, margins, orientation) directly to a Word COM Document."""
+    if not (paper_size.strip() or margins.strip() or orientation.strip()):
+        return []
+    applied: list[str] = []
+    try:
+        ps = doc.PageSetup
+    except Exception:
+        return []
+
+    orient_key = (orientation or "").strip().lower()
+    is_landscape = "land" in orient_key
+    is_portrait = "port" in orient_key
+
+    if is_landscape:
+        try:
+            ps.Orientation = 1  # wdOrientLandscape
+            applied.append("Orientation: Landscape")
+        except Exception:
+            pass
+    elif is_portrait:
+        try:
+            ps.Orientation = 0  # wdOrientPortrait
+            applied.append("Orientation: Portrait")
+        except Exception:
+            pass
+
+    paper_spec = _parse_word_paper_size(paper_size)
+    if paper_spec is not None:
+        wd_enum, w_pt, h_pt, label = paper_spec
+        try:
+            ps.PaperSize = wd_enum
+        except Exception:
+            pass
+        try:
+            if is_landscape or (not is_portrait and getattr(ps, "Orientation", 0) == 1):
+                ps.PageWidth = max(w_pt, h_pt)
+                ps.PageHeight = min(w_pt, h_pt)
+            else:
+                ps.PageWidth = min(w_pt, h_pt)
+                ps.PageHeight = max(w_pt, h_pt)
+        except Exception:
+            pass
+        applied.append(f"Paper: {label}")
+
+    margin_spec = _parse_word_margins(margins)
+    if margin_spec is not None:
+        top_pt, bottom_pt, left_pt, right_pt, label = margin_spec
+        ps.TopMargin = top_pt
+        ps.BottomMargin = bottom_pt
+        ps.LeftMargin = left_pt
+        ps.RightMargin = right_pt
+        applied.append(f"Margins: {label}")
+
+    return applied
+
+
+def _apply_word_typography(
+    doc: Any,
+    *,
+    font_name: str = "",
+    font_size: float = 0.0,
+    line_spacing: float = 0.0,
+) -> list[str]:
+    """Apply font family, font size, and line spacing across a Word COM Document."""
+    applied: list[str] = []
+    if font_name.strip():
+        try:
+            doc.Content.Font.Name = font_name.strip()
+            applied.append(f"Font: {font_name.strip()}")
+        except Exception:
+            pass
+    if font_size and float(font_size) > 0:
+        try:
+            sz = max(6.0, min(96.0, float(font_size)))
+            doc.Content.Font.Size = sz
+            applied.append(f"Size: {sz:g}pt")
+        except Exception:
+            pass
+    if line_spacing and float(line_spacing) > 0:
+        try:
+            ls = max(0.8, min(4.0, float(line_spacing)))
+            pf = doc.Content.ParagraphFormat
+            if abs(ls - 1.0) < 0.05:
+                pf.LineSpacingRule = 0  # wdLineSpaceSingle
+            elif abs(ls - 1.5) < 0.05:
+                pf.LineSpacingRule = 1  # wdLineSpace1pt5
+            elif abs(ls - 2.0) < 0.05:
+                pf.LineSpacingRule = 2  # wdLineSpaceDouble
+            else:
+                pf.LineSpacingRule = 5  # wdLineSpaceMultiple
+                pf.LineSpacing = ls * 12.0
+            applied.append(f"Spacing: {ls:g}x")
+        except Exception:
+            pass
+    return applied
 
 
 def _focus_target_or_hint(target_app: str) -> tuple[bool, str]:
@@ -167,6 +371,7 @@ def type_into_app(
     * ``position``: ``'cursor'`` (current cursor), ``'top'`` (start of document via Ctrl+Home),
       ``'bottom'`` (end via Ctrl+End), or ``'replace'`` (select all & replace via Ctrl+A).
     """
+    text = _normalize_document_text(text)
     if not text:
         return {"ok": False, "error": "Text to type cannot be empty."}
     if platform.system() != "Windows":
@@ -277,8 +482,67 @@ def _get_or_create_office_app(prog_id: str, *, retries: int = 2) -> Any:
     return app
 
 
-def write_in_word(content: str, heading: str = "", position: str = "bottom") -> dict[str, Any]:
-    """Write or update text cleanly inside Microsoft Word (auto-opens a blank document if Word isn't open yet!).
+def format_word_document(
+    paper_size: str = "",
+    margins: str = "",
+    orientation: str = "",
+    font_name: str = "",
+    font_size: float = 0.0,
+    line_spacing: float = 0.0,
+) -> dict[str, Any]:
+    """Format the open Microsoft Word document's page setup (paper size, margins, orientation) and typography."""
+    if platform.system() != "Windows":
+        return {"ok": False, "error": "Microsoft Word automation is configured for Windows."}
+    try:
+        word = _get_or_create_office_app("Word.Application", retries=2)
+        if word.Documents.Count == 0:
+            word.Documents.Add()
+        doc = word.ActiveDocument
+        applied = _apply_word_page_setup(
+            doc,
+            paper_size=paper_size,
+            margins=margins,
+            orientation=orientation,
+        )
+        applied.extend(
+            _apply_word_typography(
+                doc,
+                font_name=font_name,
+                font_size=font_size,
+                line_spacing=line_spacing,
+            )
+        )
+        try:
+            word.Activate()
+        except Exception:
+            pass
+        if not applied:
+            return {"ok": False, "error": "No valid formatting option was specified."}
+        summary = ", ".join(applied)
+        return {
+            "ok": True,
+            "method": "word_com",
+            "applied": applied,
+            "badge": f"Word: {applied[0]}",
+            "message": f"Formatted Microsoft Word document ({summary}).",
+        }
+    except Exception as exc:
+        return {"ok": False, "error": f"Could not format Microsoft Word document: {exc}"}
+
+
+def write_in_word(
+    content: str,
+    heading: str = "",
+    position: str = "bottom",
+    paper_size: str = "",
+    margins: str = "",
+    orientation: str = "",
+    font_name: str = "",
+    font_size: float = 0.0,
+    line_spacing: float = 0.0,
+) -> dict[str, Any]:
+    """Write or update text cleanly inside Microsoft Word (auto-opens a blank document if Word isn't open yet!)
+    and automatically apply requested Page Setup (paper size, margins, orientation) & typography.
 
     * ``position='top'``: Inserts at the very top of the document above existing text (ideal for Name/Section/Date headers!).
     * ``position='replace'``: Cleanly replaces the entire Word document (ideal for 'humanize it' / 'rewrite it' / 'make it longer'!).
@@ -288,7 +552,9 @@ def write_in_word(content: str, heading: str = "", position: str = "bottom") -> 
     if platform.system() != "Windows":
         return {"ok": False, "error": "Microsoft Word automation is configured for Windows."}
 
-    full_text = f"{heading.strip()}\n\n{content.strip()}" if heading.strip() else content.strip()
+    clean_heading = _normalize_document_text(heading).strip()
+    clean_content = _normalize_document_text(content).strip()
+    full_text = f"{clean_heading}\n\n{clean_content}" if clean_heading else clean_content
     pos = (position or "bottom").strip().lower()
     if pos not in ("top", "bottom", "replace", "cursor"):
         pos = "bottom"
@@ -301,8 +567,15 @@ def write_in_word(content: str, heading: str = "", position: str = "bottom") -> 
         if word.Documents.Count == 0:
             word.Documents.Add()
         doc = word.ActiveDocument
-        word_block = full_text.replace("\r\n", "\n").replace("\n", "\r")
 
+        applied_fmt = _apply_word_page_setup(
+            doc,
+            paper_size=paper_size,
+            margins=margins,
+            orientation=orientation,
+        )
+
+        word_block = full_text.replace("\n", "\r")
         if pos == "top":
             rng = doc.Range(0, 0)
             existing = str(doc.Content.Text or "").strip()
@@ -317,25 +590,37 @@ def write_in_word(content: str, heading: str = "", position: str = "bottom") -> 
                 doc.Content.Text = word_block + "\r"
         else:
             sel = word.Selection
-            if heading.strip():
-                sel.TypeText(heading.strip())
+            if clean_heading:
+                sel.TypeText(clean_heading)
                 sel.TypeParagraph()
-            for para in content.strip().split("\n"):
+                sel.TypeParagraph()
+            for para in clean_content.split("\n"):
                 sel.TypeText(para)
                 sel.TypeParagraph()
+
+        applied_fmt.extend(
+            _apply_word_typography(
+                doc,
+                font_name=font_name,
+                font_size=font_size,
+                line_spacing=line_spacing,
+            )
+        )
 
         try:
             word.Activate()
         except Exception:
             pass
 
+        fmt_suffix = f" ({', '.join(applied_fmt)})" if applied_fmt else ""
         return {
             "ok": True,
             "method": "word_com",
             "position": pos,
             "chars": len(full_text),
+            "applied_formatting": applied_fmt,
             "badge": f"Word ({pos.title()})",
-            "message": f"Updated Microsoft Word ({pos}).",
+            "message": f"Updated Microsoft Word ({pos}){fmt_suffix}.",
         }
     except Exception:
         pass
@@ -353,11 +638,13 @@ def add_powerpoint_slide(
     if platform.system() != "Windows":
         return {"ok": False, "error": "Microsoft PowerPoint automation is configured for Windows."}
 
+    clean_title = _normalize_document_text(title).strip()
+    clean_notes = _normalize_document_text(speaker_notes).strip()
     bullet_list: list[str]
     if isinstance(bullets, list):
-        bullet_list = [str(b).strip() for b in bullets if str(b).strip()]
+        bullet_list = [_normalize_document_text(str(b)).strip() for b in bullets if str(b).strip()]
     else:
-        bullet_list = [ln.lstrip("-•* ").strip() for ln in str(bullets).splitlines() if ln.strip()]
+        bullet_list = [ln.lstrip("-•* ").strip() for ln in _normalize_document_text(str(bullets)).splitlines() if ln.strip()]
 
     # 1. Try direct PowerPoint COM automation (attach or auto-launch visibly)
     try:
@@ -371,13 +658,13 @@ def add_powerpoint_slide(
         slide_index = prs.Slides.Count + 1
         slide = prs.Slides.Add(slide_index, 2)
         if slide.Shapes.HasTitle:
-            slide.Shapes.Title.TextFrame.TextRange.Text = title.strip()
+            slide.Shapes.Title.TextFrame.TextRange.Text = clean_title
         if bullet_list and slide.Shapes.Placeholders.Count >= 2:
             body_shape = slide.Shapes.Placeholders.Item(2)
             body_shape.TextFrame.TextRange.Text = "\r".join(bullet_list)
-        if speaker_notes.strip():
+        if clean_notes:
             try:
-                slide.NotesPage.Shapes.Placeholders.Item(2).TextFrame.TextRange.Text = speaker_notes.strip()
+                slide.NotesPage.Shapes.Placeholders.Item(2).TextFrame.TextRange.Text = clean_notes
             except Exception:
                 pass
         try:
@@ -390,13 +677,13 @@ def add_powerpoint_slide(
             "method": "powerpoint_com",
             "slide_number": slide_index,
             "badge": f"Added PPT Slide #{slide_index}",
-            "message": f"Added slide #{slide_index} ('{title.strip()}') to your PowerPoint presentation.",
+            "message": f"Added slide #{slide_index} ('{clean_title}') to your PowerPoint presentation.",
         }
     except Exception:
         pass
 
     # 2. Fallback: focus PowerPoint and type/paste into the active slide box
-    combined = title.strip()
+    combined = clean_title
     if bullet_list:
         combined += "\n" + "\n".join(f"- {b}" for b in bullet_list)
     return type_into_app(combined, target_app="PowerPoint", live_typing=False)
@@ -463,7 +750,9 @@ def write_in_excel(
 
 def write_in_onenote(content: str, title: str = "") -> dict[str, Any]:
     """Type or insert topic notes directly into the currently open Microsoft OneNote page."""
-    full_text = f"{title.strip()}\n\n{content.strip()}" if title.strip() else content.strip()
+    clean_title = _normalize_document_text(title).strip()
+    clean_content = _normalize_document_text(content).strip()
+    full_text = f"{clean_title}\n\n{clean_content}" if clean_title else clean_content
     res = type_into_app(full_text, target_app="OneNote", live_typing=len(full_text) <= 350)
     if res.get("ok"):
         res["badge"] = "Typed in OneNote"

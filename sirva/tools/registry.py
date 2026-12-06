@@ -182,20 +182,78 @@ class SirvaToolset:
         self.ctx.record_badge(res)
         return res
 
-    def write_in_word(self, content: str, heading: str = "", position: str = "bottom") -> dict[str, Any]:
-        """Write, prepend a header, append, or replace text directly inside the open Microsoft Word document.
+    def write_in_word(
+        self,
+        content: str,
+        heading: str = "",
+        position: str = "bottom",
+        paper_size: str = "",
+        margins: str = "",
+        orientation: str = "",
+        font_name: str = "",
+        font_size: float = 0.0,
+        line_spacing: float = 0.0,
+    ) -> dict[str, Any]:
+        """Write, prepend a header, append, or replace text directly inside Microsoft Word (auto-opens a blank document if needed) and apply Page Setup & typography automatically.
 
         Args:
-            content: Main paragraphs, header lines (Name/Section/Date), or essay content to insert into Word.
+            content: Main paragraphs, header lines (Name/Section/Date), or essay content to insert into Word. Use real newline characters between paragraphs (never literal backslash-n).
             heading: Optional topic heading placed above the paragraphs.
             position: MUST be chosen carefully:
                 - 'top': Insert cleanly at the VERY TOP of the document (ALWAYS use for Name, Section, Date, Title headers!).
                 - 'replace': Cleanly replace the ENTIRE Word document (ALWAYS use for 'humanize it', 'rewrite it', 'make it longer', 'fix grammar'!).
                 - 'bottom': Append cleanly at the end of the document (use for adding new paragraphs).
                 - 'cursor': Insert at the current cursor position.
+            paper_size: Optional Word paper size to set automatically (e.g., 'A4', 'Letter', 'Short', 'Legal', 'Folio', 'Long', 'A3', 'A5').
+            margins: Optional Word page margins to set automatically (e.g., 'narrow', 'normal', 'moderate', 'wide', or custom like '0.5 in', '1.5 cm').
+            orientation: Optional page orientation: 'portrait' or 'landscape'.
+            font_name: Optional font family (e.g., 'Times New Roman', 'Arial', 'Calibri').
+            font_size: Optional font size in points (e.g., 12, 11). Pass 0 to leave unchanged.
+            line_spacing: Optional line spacing multiplier (e.g., 1.0, 1.15, 1.5, 2.0 for double-spaced). Pass 0 to leave unchanged.
         """
         self._prep_typing()
-        res = office.write_in_word(content=content, heading=heading, position=position)
+        res = office.write_in_word(
+            content=content,
+            heading=heading,
+            position=position,
+            paper_size=paper_size,
+            margins=margins,
+            orientation=orientation,
+            font_name=font_name,
+            font_size=font_size,
+            line_spacing=line_spacing,
+        )
+        self.ctx.record_badge(res)
+        return res
+
+    def format_word_document(
+        self,
+        paper_size: str = "",
+        margins: str = "",
+        orientation: str = "",
+        font_name: str = "",
+        font_size: float = 0.0,
+        line_spacing: float = 0.0,
+    ) -> dict[str, Any]:
+        """Apply Page Setup (paper size, margins, orientation) and typography directly to the open Microsoft Word document without rewriting its text.
+
+        Args:
+            paper_size: Paper size such as 'A4', 'Letter', 'Short', 'Legal', 'Folio', 'Long', 'A3', 'A5'.
+            margins: Margin preset such as 'narrow', 'normal', 'moderate', 'wide', or custom like '0.5 in' or '2 cm'.
+            orientation: Page orientation: 'portrait' or 'landscape'.
+            font_name: Font family such as 'Times New Roman', 'Arial', or 'Calibri'.
+            font_size: Font size in points (e.g., 12). Pass 0 to leave unchanged.
+            line_spacing: Line spacing multiplier (e.g., 1.5 or 2.0 for double spacing). Pass 0 to leave unchanged.
+        """
+        self._prep_typing()
+        res = office.format_word_document(
+            paper_size=paper_size,
+            margins=margins,
+            orientation=orientation,
+            font_name=font_name,
+            font_size=font_size,
+            line_spacing=line_spacing,
+        )
         self.ctx.record_badge(res)
         return res
 
@@ -1258,6 +1316,7 @@ class SirvaToolset:
             self.type_text_into_app,
             self.read_open_word_document,
             self.write_in_word,
+            self.format_word_document,
             self.add_powerpoint_slide,
             self.write_in_excel,
             self.write_in_onenote,
@@ -1351,8 +1410,17 @@ class SirvaToolset:
         if any(k in low for k in ("file", "folder", "pdf", "doc", "ppt", "slide", "desktop", "download", "document", "read", "find", "search", "save", "index", "knowledge")):
             selected.extend([self.find_and_open_file, self.search_laptop_files, self.read_laptop_file, self.open_laptop_file, self.list_folder_contents, self.save_text_file, self.index_local_knowledge, self.search_local_knowledge])
 
-        if any(k in low for k in ("type", "write", "word", "excel", "powerpoint", "onenote", "essay", "paragraph", "shortcut", "clipboard", "copy", "paste", "humanize", "rewrite", "rephrase", "header", "section", "date", "name", "edit", "longer", "shorter", "grammar", "summarize")):
-            selected.extend([self.read_open_word_document, self.type_text_into_app, self.write_in_word, self.add_powerpoint_slide, self.write_in_excel, self.write_in_onenote, self.press_keyboard_shortcut, self.get_clipboard, self.set_clipboard])
+        if any(
+            k in low
+            for k in (
+                "type", "write", "word", "excel", "powerpoint", "onenote", "essay", "paragraph",
+                "shortcut", "clipboard", "copy", "paste", "humanize", "rewrite", "rephrase",
+                "header", "section", "date", "name", "edit", "longer", "shorter", "grammar",
+                "summarize", "paper", "a4", "margin", "narrow", "moderate", "wide", "letter",
+                "legal", "folio", "portrait", "landscape", "font", "spacing", "format",
+            )
+        ):
+            selected.extend([self.read_open_word_document, self.type_text_into_app, self.write_in_word, self.format_word_document, self.add_powerpoint_slide, self.write_in_excel, self.write_in_onenote, self.press_keyboard_shortcut, self.get_clipboard, self.set_clipboard])
 
         if any(k in low for k in ("note", "sticky", "remind", "todo", "to-do", "timer", "alarm", "wake")):
             selected.extend([self.create_sticky_note, self.list_sticky_notes, self.update_sticky_note, self.delete_sticky_note, self.set_timer, self.cancel_all_timers, self.set_alarm])
@@ -1367,7 +1435,7 @@ class SirvaToolset:
             selected.extend([self.deep_research_topic, self.run_morning_digest, self.index_local_knowledge, self.search_local_knowledge, self.list_openjarvis_skills, self.run_openjarvis_skill, self.get_openjarvis_status])
 
         if has_vision:
-            selected.extend([self.write_in_word, self.add_powerpoint_slide, self.create_sticky_note, self.type_text_into_app])
+            selected.extend([self.write_in_word, self.format_word_document, self.add_powerpoint_slide, self.create_sticky_note, self.type_text_into_app])
 
         # Deduplicate while preserving order
         seen: set[str] = set()

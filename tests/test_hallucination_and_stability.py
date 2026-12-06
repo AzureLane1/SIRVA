@@ -163,3 +163,119 @@ def test_word_header_auto_top_and_real_date_injection(tmp_path: Path, monkeypatc
     cur_year = str(datetime.now().year)
     assert any("Current Local Date & Time:" in p and cur_year in p for p in prompts)
 
+
+def test_word_unescapes_literal_newlines_and_applies_a4_narrow_margins(tmp_path: Path, monkeypatch):
+    """Literal '\\n\\n' escapes from LLM tool calls must become real Word paragraphs, and A4 + Narrow margins must apply via Word COM."""
+    from sirva.tools import office
+
+    # 1. Exact literal \n\n essay bug -> real paragraph breaks, while preserving Windows file paths
+    raw_essay = (
+        "The baseline is shifting upward.\\n\\n"
+        "What makes this wave different is its reach.\\n\\n"
+        "Saved copy at C:\\Users\\new_folder\\temp.docx\\n\\n"
+        "Ultimately, human ingenuity wins."
+    )
+    cleaned = office._normalize_document_text(raw_essay)
+    assert "\\n\\n" not in cleaned
+    assert "C:\\Users\\new_folder\\temp.docx" in cleaned
+    assert "\\n" not in cleaned.replace("C:\\Users\\new_folder\\temp.docx", "")
+    assert len(cleaned.split("\n\n")) == 4
+
+    # 2. Fake Word COM document verifies A4 paper size, Narrow margins (0.5in = 36pt), and clean \r\r paragraphs
+    class _FakePageSetup:
+        Orientation = 0
+        PaperSize = 2
+        PageWidth = 612.0
+        PageHeight = 792.0
+        TopMargin = 72.0
+        BottomMargin = 72.0
+        LeftMargin = 72.0
+        RightMargin = 72.0
+
+    class _FakeFont:
+        Name = "Calibri"
+        Size = 11.0
+
+    class _FakeParagraphFormat:
+        LineSpacingRule = 0
+        LineSpacing = 12.0
+
+    class _FakeContent:
+        Text = ""
+        Font = _FakeFont()
+        ParagraphFormat = _FakeParagraphFormat()
+
+        def InsertAfter(self, s: str) -> None:
+            self.Text += s
+
+    class _FakeDoc:
+        def __init__(self) -> None:
+            self.PageSetup = _FakePageSetup()
+            self.Content = _FakeContent()
+
+    class _FakeDocs:
+        def __init__(self, doc: _FakeDoc) -> None:
+            self._doc = doc
+            self.Count = 1
+
+        def Add(self) -> _FakeDoc:
+            self.Count += 1
+            return self._doc
+
+    class _FakeWord:
+        def __init__(self) -> None:
+            self.ActiveDocument = _FakeDoc()
+            self.Documents = _FakeDocs(self.ActiveDocument)
+            self.activated = False
+
+        def Activate(self) -> None:
+            self.activated = True
+
+    fake_word = _FakeWord()
+    monkeypatch.setattr(office.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(office, "_get_or_create_office_app", lambda prog_id, retries=2: fake_word)
+
+    res = office.write_in_word(
+        content="Paragraph one.\\n\\nParagraph two.",
+        heading="The Evolution of Work",
+        position="bottom",
+        paper_size="A4",
+        margins="narrow",
+    )
+    assert res["ok"] is True
+    assert res["method"] == "word_com"
+    assert "\\n" not in fake_word.ActiveDocument.Content.Text
+    assert "The Evolution of Work\r\rParagraph one.\r\rParagraph two." in fake_word.ActiveDocument.Content.Text
+    assert fake_word.ActiveDocument.PageSetup.PaperSize == 7  # wdPaperA4
+    assert abs(fake_word.ActiveDocument.PageSetup.PageWidth - 595.3) < 0.2
+    assert abs(fake_word.ActiveDocument.PageSetup.PageHeight - 841.9) < 0.2
+    assert fake_word.ActiveDocument.PageSetup.TopMargin == 36.0
+    assert fake_word.ActiveDocument.PageSetup.LeftMargin == 36.0
+    assert "Paper: A4" in res["applied_formatting"]
+    assert "Margins: Narrow (0.5 in)" in res["applied_formatting"]
+
+    # 3. Dedicated format_word_document applies landscape + custom cm margin + typography
+    fmt_res = office.format_word_document(
+        paper_size="A4",
+        margins="1.5 cm",
+        orientation="landscape",
+        font_name="Times New Roman",
+        font_size=12,
+        line_spacing=2.0,
+    )
+    assert fmt_res["ok"] is True
+    assert fake_word.ActiveDocument.PageSetup.Orientation == 1
+    assert fake_word.ActiveDocument.PageSetup.PageWidth > fake_word.ActiveDocument.PageSetup.PageHeight
+    assert abs(fake_word.ActiveDocument.PageSetup.TopMargin - (1.5 * 28.3465)) < 0.2
+    assert fake_word.ActiveDocument.Content.Font.Name == "Times New Roman"
+    assert fake_word.ActiveDocument.Content.Font.Size == 12.0
+    assert fake_word.ActiveDocument.Content.ParagraphFormat.LineSpacingRule == 2
+
+    # 4. Tool selector always includes format_word_document & write_in_word for paper/margin requests
+    store = StickyNoteStore(storage_path=tmp_path / "fmt_notes.json")
+    toolset = SirvaToolset(ToolExecutionContext(sticky_store=store))
+    names = {fn.__name__ for fn in toolset.select_tools_for("set A4 paper size with narrow margins")}
+    assert "format_word_document" in names
+    assert "write_in_word" in names
+
+

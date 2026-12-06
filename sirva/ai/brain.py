@@ -33,6 +33,7 @@ TOOL_STATUS_LABELS: dict[str, str] = {
     "update_application": "Updating app...",
     "type_text_into_app": "Typing for you...",
     "write_in_word": "Writing in Word...",
+    "format_word_document": "Formatting Word document...",
     "add_powerpoint_slide": "Adding PowerPoint slide...",
     "write_in_excel": "Writing in Excel...",
     "write_in_onenote": "Writing in OneNote...",
@@ -959,6 +960,7 @@ class SirvaBrain:
             r"convert|calculate|time|clock|youtube|google|scholar|journal|paper|research|search|website|"
             r"drive|sync|remember|routine|preset|mode|jarvis|openjarvis|digest|skill|ollama|index|"
             r"clipboard|copy|paste|shortcut|check|look at|inspect|read|save|delete|find|locate|"
+            r"a4|margin|margins|narrow|wide|moderate|landscape|portrait|font|spacing|format|folio|legal|letter|"
             r"yes|yeah|yep|sure|do it|go ahead|first one|second one)\b"
         )
         import re as _conv_re
