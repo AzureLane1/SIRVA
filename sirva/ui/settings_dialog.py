@@ -179,6 +179,25 @@ class SettingsDialog(QDialog):
         self._cloud_sync_enabled.setChecked(self._config.cloud_sync_enabled)
         form.addRow("", self._cloud_sync_enabled)
 
+        # OpenJarvis Local-First Engine controls
+        self._oj_mode = QComboBox()
+        oj_modes = [
+            ("Hybrid — Gemini Cloud + Local OpenJarvis/Ollama Backup", "hybrid"),
+            ("Local-First — OpenJarvis / Ollama First, Cloud Escalation", "local_first"),
+            ("Cloud Only — Gemini Cloud + Local Tools", "cloud_only"),
+        ]
+        oj_idx = 0
+        for idx, (label, val) in enumerate(oj_modes):
+            self._oj_mode.addItem(label, val)
+            if val == self._config.openjarvis_mode:
+                oj_idx = idx
+        self._oj_mode.setCurrentIndex(oj_idx)
+        form.addRow("OpenJarvis AI Mode:", self._oj_mode)
+
+        self._oj_model = QLineEdit(self._config.openjarvis_local_model)
+        self._oj_model.setPlaceholderText("Auto-detect local Ollama / OpenJarvis model (e.g. qwen3:8b, gemma3:4b)")
+        form.addRow("Local LLM Model:", self._oj_model)
+
         self._auto_hide = QDoubleSpinBox()
         self._auto_hide.setRange(0.0, 60.0)
         self._auto_hide.setSingleStep(1.0)
@@ -232,5 +251,7 @@ class SettingsDialog(QDialog):
         self._config.learning_enabled = self._learning_enabled.isChecked()
         self._config.cloud_sync_dir = self._sync_dir.text().strip()
         self._config.cloud_sync_enabled = self._cloud_sync_enabled.isChecked()
+        self._config.openjarvis_mode = str(self._oj_mode.currentData() or "hybrid")
+        self._config.openjarvis_local_model = self._oj_model.text().strip()
         self._config.auto_hide_seconds = float(self._auto_hide.value())
         return self._config

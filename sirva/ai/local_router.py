@@ -244,6 +244,39 @@ class LocalIntentRouter:
                 badges=["📴 Offline Mode"],
             )
 
+        # 1a-i. OpenJarvis Local-First Engine, Deep Research, Daily Digest, TOML Skills & FTS5 Knowledge!
+        if re.search(r"\b(open\s*jarvis\s+status|check\s+open\s*jarvis|local\s+ai\s+status|ollama\s+status)\b", cleaned_no_q):
+            res, log = self._run("get_openjarvis_status")
+            return self._ok(res, log)
+
+        if re.search(r"\b(morning\s+digest|daily\s+digest|daily\s+briefing|morning\s+briefing)\b", cleaned_no_q):
+            res, log = self._run("run_morning_digest")
+            return self._ok(res, log)
+
+        m_dr = re.match(r"^(?:run\s+)?(?:deep\s+research|research\s+deeply|open\s*jarvis\s+research)\s+(?:on\s+|about\s+)?(.+)$", cleaned_no_q)
+        if m_dr:
+            res, log = self._run("deep_research_topic", topic=m_dr.group(1).strip())
+            return self._ok(res, log)
+
+        if re.search(r"\b(list|show)\s+(?:my\s+|all\s+)?(?:open\s*jarvis\s+)?skills\b", cleaned_no_q):
+            res, log = self._run("list_openjarvis_skills")
+            return self._ok(res, log)
+
+        m_sk = re.match(r"^(?:run|use|execute)\s+(?:the\s+)?(?:open\s*jarvis\s+)?skill\s+([a-z0-9_-]+)(?:\s+(?:on|for|about|with)?\s*(.+))?$", cleaned_no_q)
+        if m_sk:
+            res, log = self._run("run_openjarvis_skill", skill_name=m_sk.group(1).strip(), query=(m_sk.group(2) or "").strip())
+            return self._ok(res, log)
+
+        m_idx = re.match(r"^index\s+(?:my\s+|the\s+|folder\s+)?(.+)$", cleaned_no_q)
+        if m_idx and not re.search(r"\b(price|stock|market)\b", cleaned_no_q):
+            res, log = self._run("index_local_knowledge", path=m_idx.group(1).strip())
+            return self._ok(res, log)
+
+        m_ks = re.match(r"^(?:search|query)\s+(?:my\s+)?(?:local\s+)?(?:knowledge|indexed\s+docs?|knowledge\s+base)\s+(?:for\s+)?(.+)$", cleaned_no_q)
+        if m_ks:
+            res, log = self._run("search_local_knowledge", query=m_ks.group(1).strip())
+            return self._ok(res, log)
+
         # 1a-ii. J.A.R.V.I.S. Holographic HUD Mode & Full Diagnostics (<20ms!)
         if re.search(r"\b(jarvis|stark\s+hud|arc\s+reactor|holographic\s+hud|open\s+hud|show\s+hud|close\s+hud|hide\s+hud|hud\s+mode)\b", cleaned):
             from sirva.memory.presets import is_mode_deactivation_phrase

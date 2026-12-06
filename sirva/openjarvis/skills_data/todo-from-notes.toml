@@ -1,0 +1,17 @@
+# Adapted from OpenJarvis (https://github.com/open-jarvis/OpenJarvis), Apache-2.0 License
+[skill]
+name = "todo-from-notes"
+description = "Extract action items from a note or prompt and create a desktop sticky note checklist"
+version = "0.2.0"
+author = "openjarvis+sirva"
+tags = ["todo", "notes", "tasks", "productivity"]
+
+[[skill.steps]]
+tool_name = "think"
+arguments_template = '{"thought": "Extract concise checklist items from: {query}"}'
+output_key = "tasks"
+
+[[skill.steps]]
+tool_name = "create_sticky_note"
+arguments_template = '{"title": "Action Items", "content": "{tasks}"}'
+output_key = "note"

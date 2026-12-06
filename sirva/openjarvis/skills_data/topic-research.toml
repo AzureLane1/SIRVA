@@ -1,0 +1,27 @@
+# Adapted from OpenJarvis (https://github.com/open-jarvis/OpenJarvis), Apache-2.0 License
+[skill]
+name = "topic-research"
+description = "Multi-hop research combining indexed local docs, live academic journals (OpenAlex/arXiv), and synthesis"
+version = "0.2.0"
+author = "openjarvis+sirva"
+tags = ["research", "academic", "journals", "citations"]
+
+[[skill.steps]]
+tool_name = "knowledge_search"
+arguments_template = '{"query": "{query}", "top_k": 4}'
+output_key = "prior_knowledge"
+
+[[skill.steps]]
+tool_name = "academic_search"
+arguments_template = '{"query": "{query}", "limit": 5}'
+output_key = "academic_results"
+
+[[skill.steps]]
+tool_name = "think"
+arguments_template = '{"thought": "Synthesize a concise, cited research brief on {query} combining local notes ({prior_knowledge}) and papers ({academic_results})."}'
+output_key = "synthesis"
+
+[[skill.steps]]
+tool_name = "knowledge_store"
+arguments_template = '{"content": "{synthesis}", "source": "skill:topic-research:{query}"}'
+output_key = "stored"

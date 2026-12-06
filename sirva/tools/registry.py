@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 import threading
 from typing import Any, Callable
 
@@ -30,6 +31,9 @@ class ToolExecutionContext:
     memory: AdaptiveMemory | None = None
     timers: TimerManager | None = None
     cloud_sync: Any = None
+    openjarvis_engine: Any = None
+    openjarvis_knowledge: Any = None
+    openjarvis_traces: Any = None
     before_capture: Callable[[], None] | None = None
     after_capture: Callable[[], None] | None = None
     before_type: Callable[[], None] | None = None
@@ -1084,6 +1088,158 @@ class SirvaToolset:
         self.ctx.record_badge(res)
         return res
 
+    # --- OpenJarvis Local-First Engine, FTS5 Knowledge, TOML Skills & Built-in Agents ---
+    def _get_openjarvis_knowledge(self):
+        if self.ctx.openjarvis_knowledge is not None:
+            return self.ctx.openjarvis_knowledge
+        from sirva.openjarvis.knowledge import LocalKnowledgeStore
+
+        self.ctx.openjarvis_knowledge = LocalKnowledgeStore()
+        return self.ctx.openjarvis_knowledge
+
+    def deep_research_topic(self, topic: str) -> dict[str, Any]:
+        """Run OpenJarvis DeepResearchAgent: searches local FTS5 docs + live academic journals (OpenAlex & arXiv) with citations.
+
+        Args:
+            topic: Research topic or academic query (e.g., 'microgreens with AI and automation').
+        """
+        from sirva.openjarvis.agents import DeepResearchAgent
+
+        agent = DeepResearchAgent(self._get_openjarvis_knowledge())
+        res = agent.run(topic)
+        self.ctx.record_badge(res)
+        return res
+
+    def run_morning_digest(self) -> dict[str, Any]:
+        """Run OpenJarvis MorningDigestAgent: generates a spoken daily briefing with weather, power, reminders, and top headlines."""
+        from sirva.openjarvis.agents import MorningDigestAgent
+
+        res = MorningDigestAgent(self).run()
+        self.ctx.record_badge(res)
+        return res
+
+    def index_local_knowledge(self, path: str) -> dict[str, Any]:
+        """Index a file or folder (.txt, .md, .pdf, .docx, .pptx, .py, .csv) into SIRVA's local OpenJarvis SQLite FTS5 knowledge base.
+
+        Args:
+            path: File/folder path or shortcut ('documents', 'desktop', 'downloads').
+        """
+        raw = (path or "").strip()
+        shortcuts = {
+            "documents": Path.home() / "Documents",
+            "my documents": Path.home() / "Documents",
+            "desktop": Path.home() / "Desktop",
+            "downloads": Path.home() / "Downloads",
+        }
+        target = shortcuts.get(raw.lower(), Path(raw))
+        res = self._get_openjarvis_knowledge().index_path(target)
+        if res.get("ok"):
+            res["badge"] = f"📚 Indexed {res.get('files_indexed', 0)} Files"
+            self.ctx.record_badge(res)
+        return res
+
+    def search_local_knowledge(self, query: str) -> dict[str, Any]:
+        """Search SIRVA's indexed local OpenJarvis FTS5 knowledge base for cited document snippets.
+
+        Args:
+            query: Keywords or question to search across indexed personal files and prior research.
+        """
+        hits = self._get_openjarvis_knowledge().search(query, top_k=5)
+        if not hits:
+            return {
+                "ok": True,
+                "hits": [],
+                "message": f"No indexed local knowledge matched '{query}'. You can index folders in MEM → OpenJarvis or say 'index my documents'.",
+            }
+        lines = [f"Found {len(hits)} cited local knowledge match(es) for '{query}':"]
+        for idx, h in enumerate(hits, 1):
+            lines.append(f"{idx}. [{Path(h.source).name}] {h.content[:220]}...")
+        res = {
+            "ok": True,
+            "hits": [{"source": h.source, "content": h.content, "score": h.score} for h in hits],
+            "badge": f"📚 Knowledge ({len(hits)} hits)",
+            "message": "\n".join(lines),
+        }
+        self.ctx.record_badge(res)
+        return res
+
+    def list_openjarvis_skills(self) -> dict[str, Any]:
+        """List all installed OpenJarvis TOML skills (bundled + ~/.sirva/skills + ~/.openjarvis/skills)."""
+        from sirva.openjarvis.skills import OpenJarvisSkillManager
+
+        skills = OpenJarvisSkillManager().list_skills()
+        if not skills:
+            return {"ok": True, "skills": [], "message": "No OpenJarvis skills found."}
+        lines = [f"OpenJarvis Skills Ready ({len(skills)}):"]
+        for s in skills:
+            lines.append(f"• {s.name} — {s.description}")
+        res = {
+            "ok": True,
+            "skills": [{"name": s.name, "description": s.description, "version": s.version} for s in skills],
+            "badge": f"🧩 {len(skills)} OpenJarvis Skills",
+            "message": "\n".join(lines),
+        }
+        self.ctx.record_badge(res)
+        return res
+
+    def run_openjarvis_skill(self, skill_name: str, query: str = "") -> dict[str, Any]:
+        """Execute an OpenJarvis TOML skill pipeline by name.
+
+        Args:
+            skill_name: Skill name (e.g., 'topic-research', 'daily-digest', 'knowledge-extract', 'todo-from-notes', 'pdf-summarize').
+            query: Optional input topic, text, or query for the skill.
+        """
+        from sirva.openjarvis.skills import OpenJarvisSkillManager
+
+        res = OpenJarvisSkillManager().execute_skill(
+            skill_name,
+            query=query,
+            toolset=self,
+            knowledge=self._get_openjarvis_knowledge(),
+        )
+        self.ctx.record_badge(res)
+        return res
+
+    def get_openjarvis_status(self) -> dict[str, Any]:
+        """Report OpenJarvis local engine status (OpenJarvis Server / Ollama / SDK), indexed FTS5 knowledge, skills, and Intelligence-Per-Watt traces."""
+        from sirva.openjarvis.engine import OpenJarvisEngineBridge
+        from sirva.openjarvis.skills import OpenJarvisSkillManager
+        from sirva.openjarvis.traces import OpenJarvisTraceStore
+
+        bridge = self.ctx.openjarvis_engine or OpenJarvisEngineBridge()
+        status = bridge.detect_local_engine(force_refresh=True)
+        kstats = self._get_openjarvis_knowledge().stats()
+        skills = OpenJarvisSkillManager().list_skills()
+        tstore = self.ctx.openjarvis_traces or OpenJarvisTraceStore()
+        tsum = tstore.summary()
+
+        eng_line = (
+            f"Local Engine: {status.backend} ({status.model} @ {status.endpoint})"
+            if status.available
+            else "Local Engine: Standby (install Ollama or OpenJarvis Server for offline local LLM; Gemini Cloud + local tools active)"
+        )
+        msg = (
+            f"OpenJarvis Integration Status:\n"
+            f"• {eng_line}\n"
+            f"• Indexed Local Knowledge (SQLite FTS5): {kstats['documents']} doc(s), {kstats['chunks']} chunk(s)\n"
+            f"• OpenJarvis TOML Skills Loaded: {len(skills)} ({', '.join(s.name for s in skills[:6])})\n"
+            f"• Intelligence-Per-Watt Traces: {tsum['total_traces']} turn(s), {tsum['local_ratio_pct']}% local, "
+            f"{tsum['avg_latency_sec']}s avg latency, {tsum['tokens_per_joule']} tok/J"
+        )
+        res = {
+            "ok": True,
+            "local_available": status.available,
+            "backend": status.backend,
+            "model": status.model,
+            "knowledge": kstats,
+            "skills_count": len(skills),
+            "traces": tsum,
+            "badge": "⚡ OpenJarvis Active",
+            "message": msg,
+        }
+        self.ctx.record_badge(res)
+        return res
+
     def all_tools(self) -> list[Callable[..., dict[str, Any]]]:
         """Return the full list of bound tool callables for Gemini."""
         return [
@@ -1158,10 +1314,17 @@ class SirvaToolset:
             self.stop_preset_mode,
             self.sync_google_drive,
             self.snap_active_window,
+            self.deep_research_topic,
+            self.run_morning_digest,
+            self.index_local_knowledge,
+            self.search_local_knowledge,
+            self.list_openjarvis_skills,
+            self.run_openjarvis_skill,
+            self.get_openjarvis_status,
         ]
 
     def select_tools_for(self, user_text: str, *, has_vision: bool = False) -> list[Callable[..., dict[str, Any]]]:
-        """Select a focused subset of relevant tools (~10–20 instead of 68) to slash Gemini TTFT latency by 2–3x."""
+        """Select a focused subset of relevant tools (~10–20 instead of 75) to slash Gemini TTFT latency by 2–3x."""
         low = (user_text or "").lower()
 
         # Core lightweight tools always handy for follow-ups & memory
@@ -1183,8 +1346,8 @@ class SirvaToolset:
         if any(k in low for k in ("bright", "dim", "dark", "volume", "mute", "sound", "audio", "music", "song", "spotify", "play", "pause")):
             selected.extend([self.set_screen_brightness, self.adjust_screen_brightness, self.set_system_volume, self.mute_system_audio, self.control_media])
 
-        if any(k in low for k in ("file", "folder", "pdf", "doc", "ppt", "slide", "desktop", "download", "document", "read", "find", "search", "save")):
-            selected.extend([self.find_and_open_file, self.search_laptop_files, self.read_laptop_file, self.open_laptop_file, self.list_folder_contents, self.save_text_file])
+        if any(k in low for k in ("file", "folder", "pdf", "doc", "ppt", "slide", "desktop", "download", "document", "read", "find", "search", "save", "index", "knowledge")):
+            selected.extend([self.find_and_open_file, self.search_laptop_files, self.read_laptop_file, self.open_laptop_file, self.list_folder_contents, self.save_text_file, self.index_local_knowledge, self.search_local_knowledge])
 
         if any(k in low for k in ("type", "write", "word", "excel", "powerpoint", "onenote", "essay", "paragraph", "shortcut", "clipboard", "copy", "paste", "humanize", "rewrite", "rephrase", "header", "section", "date", "name", "edit", "longer", "shorter", "grammar", "summarize")):
             selected.extend([self.read_open_word_document, self.type_text_into_app, self.write_in_word, self.add_powerpoint_slide, self.write_in_excel, self.write_in_onenote, self.press_keyboard_shortcut, self.get_clipboard, self.set_clipboard])
@@ -1196,7 +1359,10 @@ class SirvaToolset:
             selected.extend([self.get_system_status, self.check_battery_health, self.get_network_info, self.list_top_processes, self.run_cmd_command, self.lock_screen, self.sleep_computer, self.show_desktop, self.snap_active_window, self.save_desktop_screenshot, self.check_app_updates, self.update_application])
 
         if any(k in low for k in ("news", "weather", "forecast", "define", "meaning", "calculate", "convert", "time", "clock", "youtube", "google", "scholar", "journal", "paper", "research", "article", "study", "citation", "literature", "academic", "website", "open ", "browser", "drive", "sync")):
-            selected.extend([self.get_news, self.get_weather, self.define_word, self.calculate_math, self.convert_currency_or_units, self.get_world_clock, self.get_current_time_and_date, self.open_website, self.search_web, self.sync_google_drive])
+            selected.extend([self.get_news, self.get_weather, self.define_word, self.calculate_math, self.convert_currency_or_units, self.get_world_clock, self.get_current_time_and_date, self.open_website, self.search_web, self.sync_google_drive, self.deep_research_topic])
+
+        if any(k in low for k in ("openjarvis", "open jarvis", "digest", "briefing", "skill", "ollama", "local ai", "deep research", "knowledge", "index")):
+            selected.extend([self.deep_research_topic, self.run_morning_digest, self.index_local_knowledge, self.search_local_knowledge, self.list_openjarvis_skills, self.run_openjarvis_skill, self.get_openjarvis_status])
 
         if has_vision:
             selected.extend([self.write_in_word, self.add_powerpoint_slide, self.create_sticky_note, self.type_text_into_app])

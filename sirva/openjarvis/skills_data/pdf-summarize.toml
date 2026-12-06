@@ -1,0 +1,17 @@
+# Adapted from OpenJarvis (https://github.com/open-jarvis/OpenJarvis), Apache-2.0 License
+[skill]
+name = "pdf-summarize"
+description = "Find and index a local document/PDF and summarize its main findings"
+version = "0.2.0"
+author = "openjarvis+sirva"
+tags = ["pdf", "summarize", "documents"]
+
+[[skill.steps]]
+tool_name = "knowledge_search"
+arguments_template = '{"query": "{query}", "top_k": 5}'
+output_key = "doc_chunks"
+
+[[skill.steps]]
+tool_name = "think"
+arguments_template = '{"thought": "Summarize the key points and conclusions from these document excerpts about {query}: {doc_chunks}"}'
+output_key = "summary"

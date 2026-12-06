@@ -135,6 +135,17 @@ class SirvaBrain:
         self._history: list[types.Content] = []
         self._audio_stt_supported: bool = True
         self._model_cooldown_until: dict[str, float] = {}
+        from sirva.openjarvis.engine import OpenJarvisEngineBridge
+        from sirva.openjarvis.knowledge import LocalKnowledgeStore
+        from sirva.openjarvis.traces import OpenJarvisTraceStore
+
+        self.openjarvis_engine = OpenJarvisEngineBridge(
+            server_url=self.config.openjarvis_server_url,
+            ollama_url=self.config.openjarvis_ollama_url,
+            preferred_model=self.config.openjarvis_local_model,
+        )
+        self.openjarvis_knowledge = LocalKnowledgeStore()
+        self.openjarvis_traces = OpenJarvisTraceStore()
         self._hydrate_recent_history()
 
     def _matches_custom_routine(self, text: str) -> bool:
@@ -290,6 +301,11 @@ class SirvaBrain:
         self._injected_client = False
         self._audio_stt_supported = True
         self._model_cooldown_until.clear()
+        self.openjarvis_engine.configure(
+            server_url=self.config.openjarvis_server_url,
+            ollama_url=self.config.openjarvis_ollama_url,
+            preferred_model=self.config.openjarvis_local_model,
+        )
 
     def transcribe_audio_pcm(
         self,
@@ -581,11 +597,17 @@ class SirvaBrain:
         except Exception:
             active_win = ""
 
+        import time as _turn_time
+
+        turn_started_at = _turn_time.monotonic()
         ctx = ToolExecutionContext(
             sticky_store=self.sticky_store,
             memory=self.memory if self.config.learning_enabled else None,
             timers=self.timers,
             cloud_sync=self.cloud_sync,
+            openjarvis_engine=self.openjarvis_engine,
+            openjarvis_knowledge=self.openjarvis_knowledge,
+            openjarvis_traces=self.openjarvis_traces,
             before_capture=before_capture,
             after_capture=after_capture,
             before_type=before_type,
@@ -598,7 +620,7 @@ class SirvaBrain:
         from sirva.personality import expects_follow_up
         from sirva.voice.offline_stt import is_internet_available
 
-        def _finalize_local(local_res) -> BrainResponse:
+        def _finalize_local(local_res, *, engine_name: str = "local_router", model_name: str = "local") -> BrainResponse:
             if local_res.handled and local_res.text:
                 with self._history_lock:
                     self._history.append(types.Content(role="user", parts=[types.Part.from_text(text=cleaned_input)]))
@@ -616,6 +638,18 @@ class SirvaBrain:
                     )
                 except Exception:
                     pass
+            try:
+                self.openjarvis_traces.record_trace(
+                    query=cleaned_input,
+                    result=local_res.text,
+                    engine=engine_name,
+                    model=model_name,
+                    latency_seconds=_turn_time.monotonic() - turn_started_at,
+                    tool_count=len(local_res.executed_tools),
+                    outcome="ok" if local_res.handled else "fallback",
+                )
+            except Exception:
+                pass
             if self.cloud_sync is not None and local_res.handled:
                 self.cloud_sync.schedule_background_sync(delay_sec=8.0)
             return BrainResponse(
@@ -625,8 +659,75 @@ class SirvaBrain:
                 expects_reply=expects_follow_up(local_res.text),
             )
 
-        # 1. Ultra-Fast Local Fast-Path (<30ms!) for crisp single-intent OS & Siri commands
-        #    Skips cloud roundtrips while preserving full Gemini power for complex/vision/routine tasks.
+        def _try_openjarvis_local_llm() -> BrainResponse | None:
+            if not self.config.openjarvis_enabled or self.config.openjarvis_mode == "cloud_only":
+                return None
+            if force_vision or should_attach_screen(cleaned_input):
+                return None
+            msgs: list[dict[str, str]] = []
+            with self._history_lock:
+                for item in self._history[-8:]:
+                    role = getattr(item, "role", "user") or "user"
+                    txt_parts = [getattr(p, "text", "") for p in (getattr(item, "parts", None) or []) if getattr(p, "text", None)]
+                    if txt_parts:
+                        msgs.append({"role": role, "content": "\n".join(txt_parts)})
+            # Inject any relevant local FTS5 knowledge snippets automatically
+            kb_note = ""
+            try:
+                khits = self.openjarvis_knowledge.search(cleaned_input, top_k=3)
+                if khits:
+                    kb_note = "\n[LOCAL OPENJARVIS KNOWLEDGE]\n" + "\n".join(
+                        f"- ({h.source}) {h.content[:260]}" for h in khits
+                    )
+            except Exception:
+                pass
+            msgs.append({"role": "user", "content": f"{cleaned_input}{kb_note}"})
+            oj_res = self.openjarvis_engine.chat(
+                msgs,
+                system_prompt=SYSTEM_PROMPT,
+                max_tokens=480,
+                on_stream_text=on_stream_text,
+                on_stream_sentence=on_stream_sentence,
+                cancel_event=cancel_event,
+            )
+            if oj_res is None:
+                return None
+            with self._history_lock:
+                self._history.append(types.Content(role="user", parts=[types.Part.from_text(text=cleaned_input)]))
+                self._history.append(types.Content(role="model", parts=[types.Part.from_text(text=oj_res.text)]))
+                self._trim_history_locked()
+            badge = f"⚡ OpenJarvis Local ({oj_res.model})"
+            if self.memory is not None and self.config.learning_enabled:
+                try:
+                    self.memory.record_interaction(
+                        cleaned_input,
+                        oj_res.text,
+                        active_window=active_win,
+                        tools_used=[],
+                        badges=[badge],
+                        success=True,
+                    )
+                except Exception:
+                    pass
+            try:
+                self.openjarvis_traces.record_trace(
+                    query=cleaned_input,
+                    result=oj_res.text,
+                    engine=oj_res.backend,
+                    model=oj_res.model,
+                    latency_seconds=oj_res.latency_seconds,
+                    tool_count=0,
+                    outcome="ok",
+                )
+            except Exception:
+                pass
+            return BrainResponse(
+                text=oj_res.text,
+                badges=[badge],
+                expects_reply=expects_follow_up(oj_res.text),
+            )
+
+        # 1. Ultra-Fast Local Fast-Path (<30ms!) for crisp single-intent OS, Siri & OpenJarvis commands
         if (
             not force_vision
             and not should_attach_screen(cleaned_input)
@@ -636,13 +737,26 @@ class SirvaBrain:
             if fast_res.handled:
                 return _finalize_local(fast_res)
 
-        # 2. Zero-Key OR Offline Mode -> re-verify live connectivity so a stale cache never traps SIRVA offline!
+        # 1b. OpenJarvis Local-First Mode -> run local OpenJarvis Server / Ollama FIRST before cloud!
+        if self.config.openjarvis_enabled and self.config.openjarvis_mode == "local_first":
+            if on_status:
+                on_status("Thinking locally (OpenJarvis)...")
+            oj_first = _try_openjarvis_local_llm()
+            if oj_first is not None:
+                return oj_first
+
+        # 2. Zero-Key OR Offline Mode -> re-verify live connectivity, try local OpenJarvis LLM if available!
         client = self._get_client()
         offline_now = (not self._injected_client) and (not is_internet_available())
         if offline_now and client is not None:
             offline_now = not is_internet_available(force_check=True)
         if client is None or offline_now:
             local_res = LocalIntentRouter(toolset).handle(cleaned_input, fast_path=False)
+            if local_res.handled:
+                return _finalize_local(local_res)
+            oj_fallback = _try_openjarvis_local_llm()
+            if oj_fallback is not None:
+                return oj_fallback
             return _finalize_local(local_res)
 
         used_vision = False
@@ -896,7 +1010,12 @@ class SirvaBrain:
                 if not still_online:
                     mark_offline()
                 local_res = LocalIntentRouter(toolset).handle(cleaned_input, fast_path=False)
-                if not local_res.handled and still_online:
+                if local_res.handled:
+                    return _finalize_local(local_res)
+                oj_fallback = _try_openjarvis_local_llm()
+                if oj_fallback is not None:
+                    return oj_fallback
+                if still_online:
                     local_res.text = (
                         "Your internet is connected, but SIRVA couldn't reach the Cloud AI server just now. "
                         "Running in offline / local fallback for this turn — please try again in a moment."
@@ -904,10 +1023,13 @@ class SirvaBrain:
                 return _finalize_local(local_res)
 
             if self._is_transient_model_error(exc):
-                logger.warning("All Gemini models temporarily busy (%s); trying local router fallback.", exc)
+                logger.warning("All Gemini models temporarily busy (%s); trying local router & OpenJarvis fallback.", exc)
                 local_res = LocalIntentRouter(toolset).handle(cleaned_input, fast_path=False)
                 if local_res.handled:
                     return _finalize_local(local_res)
+                oj_fallback = _try_openjarvis_local_llm()
+                if oj_fallback is not None:
+                    return oj_fallback
                 busy_msg = (
                     "Cloud AI servers are experiencing a brief traffic spike right now — "
                     "please try again in a few seconds."
@@ -980,6 +1102,19 @@ class SirvaBrain:
                 )
             except Exception as exc:
                 logger.debug("Failed to record interaction in adaptive memory: %s", exc)
+
+        try:
+            self.openjarvis_traces.record_trace(
+                query=cleaned_input,
+                result=final_text,
+                engine="gemini_cloud",
+                model=self.config.model,
+                latency_seconds=_turn_time.monotonic() - turn_started_at,
+                tool_count=len(ctx.executed_tools),
+                outcome="ok",
+            )
+        except Exception:
+            pass
 
         if self.cloud_sync is not None:
             self.cloud_sync.schedule_background_sync(delay_sec=8.0)

@@ -1,0 +1,12 @@
+# Adapted from OpenJarvis (https://github.com/open-jarvis/OpenJarvis), Apache-2.0 License
+[skill]
+name = "daily-digest"
+description = "Generate an OpenJarvis spoken daily digest with weather, headlines, battery, sticky notes, and highlights"
+version = "0.2.0"
+author = "openjarvis+sirva"
+tags = ["digest", "briefing", "daily", "productivity"]
+
+[[skill.steps]]
+tool_name = "morning_digest"
+arguments_template = '{}'
+output_key = "digest"

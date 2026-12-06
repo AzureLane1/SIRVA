@@ -755,7 +755,7 @@ class SirvaController(QObject):
         sync_startup_registration(enabled)
 
     def open_memory_dialog(self) -> None:
-        dlg = MemoryDialog(self.memory, voice_listener=self.voice_listener, parent=self.jarvis_hud)
+        dlg = MemoryDialog(self.memory, voice_listener=self.voice_listener, brain=self.brain, parent=self.jarvis_hud)
         dlg.exec()
 
     def open_settings(self) -> None:

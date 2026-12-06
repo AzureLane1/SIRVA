@@ -1,0 +1,17 @@
+# Adapted from OpenJarvis (https://github.com/open-jarvis/OpenJarvis), Apache-2.0 License
+[skill]
+name = "knowledge-extract"
+description = "Search indexed personal documents and extract structured key takeaways"
+version = "0.2.0"
+author = "openjarvis+sirva"
+tags = ["knowledge", "documents", "notes", "extraction"]
+
+[[skill.steps]]
+tool_name = "knowledge_search"
+arguments_template = '{"query": "{query}", "top_k": 5}'
+output_key = "matches"
+
+[[skill.steps]]
+tool_name = "think"
+arguments_template = '{"thought": "Extract the key facts, action items, and citations for {query} from: {matches}"}'
+output_key = "extracted"

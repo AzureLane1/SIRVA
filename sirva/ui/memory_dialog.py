@@ -46,10 +46,12 @@ class MemoryDialog(QDialog):
         parent: QWidget | None = None,
         *,
         voice_listener: Any | None = None,
+        brain: Any | None = None,
     ) -> None:
         super().__init__(parent)
         self._memory = memory
         self._voice_listener = voice_listener
+        self._brain = brain
         self._collector: VoiceDatasetCollector = (
             voice_listener.dataset_collector
             if voice_listener is not None and getattr(voice_listener, "dataset_collector", None) is not None
@@ -58,8 +60,8 @@ class MemoryDialog(QDialog):
         self._recording_active = False
         self._sig_record_done.connect(self._on_record_finished)
 
-        self.setWindowTitle("Sirva Memory, Learning & Voice Datasets")
-        self.setMinimumSize(620, 480)
+        self.setWindowTitle("Sirva Memory, OpenJarvis & Voice Datasets")
+        self.setMinimumSize(640, 500)
         self.setStyleSheet(SETTINGS_STYLESHEET)
         self._build_ui()
         self._refresh()
@@ -189,6 +191,25 @@ class MemoryDialog(QDialog):
 
         self._tabs.addTab(ds_tab, "Voice Dataset")
 
+        # Tab 5: OpenJarvis Local-First Stack (Engine, FTS5 Knowledge, TOML Skills, Traces)
+        oj_tab = QWidget()
+        ojl = QVBoxLayout(oj_tab)
+        self._oj_status_view = QTextEdit()
+        self._oj_status_view.setReadOnly(True)
+        ojl.addWidget(self._oj_status_view, 1)
+
+        oj_btn_row = QHBoxLayout()
+        index_folder_btn = QPushButton("Index Folder into FTS5 Knowledge...")
+        index_folder_btn.setObjectName("primary")
+        index_folder_btn.clicked.connect(self._index_openjarvis_folder)
+        oj_btn_row.addWidget(index_folder_btn)
+
+        open_skills_btn = QPushButton("Open Custom Skills Folder")
+        open_skills_btn.clicked.connect(self._open_openjarvis_skills_folder)
+        oj_btn_row.addWidget(open_skills_btn)
+        ojl.addLayout(oj_btn_row)
+        self._tabs.addTab(oj_tab, "OpenJarvis")
+
         layout.addWidget(self._tabs, 1)
 
         btn_row = QHBoxLayout()
@@ -310,6 +331,81 @@ class MemoryDialog(QDialog):
                 it = QListWidgetItem(f"“{src}”  →  “{dst}”")
                 it.setData(256, src)
                 self._corr_list.addItem(it)
+
+        # OpenJarvis Local-First Stack Summary
+        self._refresh_openjarvis_tab()
+
+    def _refresh_openjarvis_tab(self) -> None:
+        from sirva.openjarvis.engine import OpenJarvisEngineBridge
+        from sirva.openjarvis.knowledge import LocalKnowledgeStore
+        from sirva.openjarvis.skills import OpenJarvisSkillManager
+        from sirva.openjarvis.traces import OpenJarvisTraceStore
+
+        bridge = getattr(self._brain, "openjarvis_engine", None) or OpenJarvisEngineBridge()
+        kstore = getattr(self._brain, "openjarvis_knowledge", None) or LocalKnowledgeStore()
+        tstore = getattr(self._brain, "openjarvis_traces", None) or OpenJarvisTraceStore()
+
+        st = bridge.detect_local_engine(force_refresh=False)
+        kstats = kstore.stats()
+        skills = OpenJarvisSkillManager().list_skills()
+        tsum = tstore.summary()
+
+        oj_lines = [
+            "OpenJarvis Local-First Integration (open-jarvis/OpenJarvis, Apache-2.0)",
+            "─────────────────────────────────────────────────────────────",
+            f"Local Inference Engine: {st.backend} ({st.model} @ {st.endpoint})"
+            if st.available
+            else "Local Inference Engine: Standby (install Ollama or OpenJarvis Server for local LLM fallback)",
+            f"OpenJarvis Python SDK Installed: {'Yes' if st.sdk_installed else 'No (zero-dep built-in bridge active)'}",
+            "",
+            f"Local FTS5 Knowledge Base: {kstats['documents']} document(s), {kstats['chunks']} indexed chunk(s)",
+            f"Knowledge DB: {kstats['db_path']}",
+            "",
+            f"Intelligence-Per-Watt Telemetry ({tsum['total_traces']} recorded turn(s)):",
+            f"  • Local Execution Ratio: {tsum['local_ratio_pct']}% ({tsum['local_turns']} local turns)",
+            f"  • Average Turn Latency: {tsum['avg_latency_sec']} sec",
+            f"  • Total Tokens / Energy: {tsum['total_tokens']} tok  |  {tsum['total_energy_joules']} J ({tsum['tokens_per_joule']} tok/J)",
+            "",
+            f"Loaded OpenJarvis TOML Skills ({len(skills)}):",
+        ]
+        for s in skills:
+            oj_lines.append(f"  • {s.name} (v{s.version}) — {s.description}")
+        oj_lines.append("")
+        oj_lines.append(
+            "Voice Commands: 'openjarvis status', 'deep research <topic>', 'morning digest', "
+            "'list skills', 'run skill topic-research <topic>', 'index my documents'."
+        )
+        self._oj_status_view.setPlainText("\n".join(oj_lines))
+
+    def _index_openjarvis_folder(self) -> None:
+        from sirva.openjarvis.knowledge import LocalKnowledgeStore
+
+        chosen = QFileDialog.getExistingDirectory(self, "Choose Folder to Index into OpenJarvis FTS5 Knowledge Base")
+        if not chosen:
+            return
+        kstore = getattr(self._brain, "openjarvis_knowledge", None) or LocalKnowledgeStore()
+        res = kstore.index_path(chosen)
+        QMessageBox.information(
+            self,
+            "OpenJarvis Knowledge Indexed",
+            str(res.get("message") or res.get("error") or "Indexing finished."),
+        )
+        self._refresh_openjarvis_tab()
+
+    def _open_openjarvis_skills_folder(self) -> None:
+        from sirva.config import APP_DATA_DIR
+
+        folder = APP_DATA_DIR / "skills"
+        folder.mkdir(parents=True, exist_ok=True)
+        try:
+            if platform.system() == "Windows":
+                os.startfile(str(folder))  # type: ignore[attr-defined]
+            elif platform.system() == "Darwin":
+                subprocess.Popen(["open", str(folder)])
+            else:
+                subprocess.Popen(["xdg-open", str(folder)])
+        except Exception as exc:
+            QMessageBox.information(self, "OpenJarvis Skills Folder", f"Folder path:\n{folder}\n\n({exc})")
 
     def _toggle_auto_record(self, checked: bool) -> None:
         self._collector.enabled = bool(checked)

@@ -58,6 +58,11 @@ class SirvaConfig:
     run_on_startup: bool = True
     cloud_sync_enabled: bool = True
     cloud_sync_dir: str = ""
+    openjarvis_enabled: bool = True
+    openjarvis_mode: str = "hybrid"  # "hybrid" | "local_first" | "cloud_only"
+    openjarvis_server_url: str = "http://localhost:8000"
+    openjarvis_ollama_url: str = "http://localhost:11434"
+    openjarvis_local_model: str = ""
     auto_hide_seconds: float = 10.0
     overlay_position: str = "bottom-center"  # bottom-center | top-center | custom
     overlay_x: int | None = None
@@ -123,6 +128,10 @@ class SirvaConfig:
         if any(abs(float(cfg.post_speech_silence) - old) < 0.05 for old in (0.9, 1.35, 2.0)):
             cfg.post_speech_silence = 1.1
 
+        # Normalize OpenJarvis routing mode
+        if cfg.openjarvis_mode.strip().lower() not in ("hybrid", "local_first", "cloud_only"):
+            cfg.openjarvis_mode = "hybrid"
+
         # Ensure empty saved backend_url upgrades to the hosted SIRVA Cloud backend
         if not cfg.backend_url.strip() and DEFAULT_BACKEND_URL:
             cfg.backend_url = DEFAULT_BACKEND_URL
@@ -140,6 +149,10 @@ class SirvaConfig:
             cfg.tts_voice = os.environ["SIRVA_VOICE"].strip()
         if os.getenv("SIRVA_HOTKEY"):
             cfg.hotkey = os.environ["SIRVA_HOTKEY"].strip().lower()
+        if os.getenv("SIRVA_OPENJARVIS_MODE"):
+            m = os.environ["SIRVA_OPENJARVIS_MODE"].strip().lower()
+            if m in ("hybrid", "local_first", "cloud_only"):
+                cfg.openjarvis_mode = m
 
         return cfg
 
