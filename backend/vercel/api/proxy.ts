@@ -29,9 +29,10 @@ const MAX_BODY_BYTES = 8 * 1024 * 1024; // 8 MB (audio WAV + HD screenshots)
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const MAX_REQUESTS_PER_MINUTE = 60;
 const MAX_TRACKED_IPS = 10_000;
-const MODEL_COOLDOWN_MS = 60_000;
-const UPSTREAM_TIMEOUT_MS = 12_000;
-const UPSTREAM_STREAM_TIMEOUT_MS = 28_000;
+const MODEL_COOLDOWN_MS = 90_000;
+const UPSTREAM_TIMEOUT_MS = 10_000;
+// Header-TTFB timeout only: once SSE response headers arrive, the timer clears so long essays stream freely.
+const UPSTREAM_STREAM_TIMEOUT_MS = 8_000;
 
 interface RateBucket {
   count: number;
