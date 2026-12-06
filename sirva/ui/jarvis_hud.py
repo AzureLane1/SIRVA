@@ -18,6 +18,7 @@ import html
 import math
 import re
 import threading
+import time
 from typing import Any
 
 from PyQt6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer, pyqtSignal
@@ -381,6 +382,27 @@ class ArcReactorWidget(QWidget):
         scale = focal / max(0.8, focal - z)
         return cx + x * radius * scale, cy + y * radius * scale, scale
 
+    @staticmethod
+    def _build_rot_matrix(rx: float, ry: float, rz: float) -> tuple[float, float, float, float, float, float, float, float, float]:
+        """Precompute 3x3 rotation matrix (Ry -> Rx -> Rz) once per frame instead of 2,000+ sin/cos calls."""
+        cy, sy = math.cos(ry), math.sin(ry)
+        cx, sx = math.cos(rx), math.sin(rx)
+        cz, sz = math.cos(rz), math.sin(rz)
+        # x1 = x*cy + z*sy, y1 = y, z1 = -x*sy + z*cy
+        # y2 = y*cx - z1*sx = x*(sy*sx) + y*cx + z*(-cy*sx)
+        # z2 = y*sx + z1*cx = x*(-sy*cx) + y*sx + z*(cy*cx)
+        # x3 = x1*cz - y2*sz, y3 = x1*sz + y2*cz
+        m00 = cy * cz - sy * sx * sz
+        m01 = -cx * sz
+        m02 = sy * cz + cy * sx * sz
+        m10 = cy * sz + sy * sx * cz
+        m11 = cx * cz
+        m12 = sy * sz - cy * sx * cz
+        m20 = -sy * cx
+        m21 = sx
+        m22 = cy * cx
+        return (m00, m01, m02, m10, m11, m12, m20, m21, m22)
+
     def _draw_3d_ring(
         self,
         painter: QPainter,
@@ -394,24 +416,31 @@ class ArcReactorWidget(QWidget):
         arc_ratio: float,
         base_col: QColor,
         pen_width: float,
+        rot_mat: tuple[float, float, float, float, float, float, float, float, float],
     ) -> None:
-        """Project and render a segmented 3D orbital ring in perspective."""
-        steps_per_seg = 10
+        """Project and render a segmented 3D orbital ring in perspective using precomputed matrices."""
+        m00, m01, m02, m10, m11, m12, m20, m21, m22 = rot_mat
+        t00, t01, t02, t10, t11, t12, t20, t21, t22 = self._build_rot_matrix(tilt_x, tilt_y, 0.0)
+        steps_per_seg = 6
         seg_angle = (2.0 * math.pi) / float(segments)
+        r_base, g_base, b_base = base_col.red(), base_col.green(), base_col.blue()
         for seg in range(segments):
             start_a = spin + seg * seg_angle
             span_a = seg_angle * arc_ratio
             prev: tuple[float, float, float] | None = None
             for k in range(steps_per_seg + 1):
                 a = start_a + (span_a * k) / float(steps_per_seg)
-                px, py, pz = math.cos(a), math.sin(a), 0.0
-                px, py, pz = _rotate_3d(px, py, pz, tilt_x, tilt_y, 0.0)
-                px, py, pz = _rotate_3d(px, py, pz, self._rot_x, self._rot_y, self._rot_z)
-                sx, sy, sc = self._project(px, py, pz, cx, cy, radius)
+                ca, sa = math.cos(a), math.sin(a)
+                tx = t00 * ca + t01 * sa
+                ty = t10 * ca + t11 * sa
+                tz = t20 * ca + t21 * sa
+                px = m00 * tx + m01 * ty + m02 * tz
+                py = m10 * tx + m11 * ty + m12 * tz
+                pz = m20 * tx + m21 * ty + m22 * tz
+                sx, sy, _sc = self._project(px, py, pz, cx, cy, radius)
                 if prev is not None:
                     depth = max(0.0, min(1.0, (pz + 1.15) / 2.3))
-                    col = QColor(base_col)
-                    col.setAlpha(int(48 + 195 * depth))
+                    col = QColor(r_base, g_base, b_base, int(48 + 195 * depth))
                     painter.setPen(QPen(col, pen_width * (0.65 + 0.55 * depth)))
                     painter.drawLine(QPointF(prev[0], prev[1]), QPointF(sx, sy))
                 prev = (sx, sy, pz)
@@ -439,6 +468,8 @@ class ArcReactorWidget(QWidget):
 
         is_called = self._state != WaveState.IDLE
         primary, bright = self._active_palette()
+        rot_mat = self._build_rot_matrix(self._rot_x, self._rot_y, self._rot_z)
+        m00, m01, m02, m10, m11, m12, m20, m21, m22 = rot_mat
 
         # 1. Volumetric holographic ambient aura
         aura_r = base_r * (1.35 + 0.14 * self._smooth_level)
@@ -459,34 +490,42 @@ class ArcReactorWidget(QWidget):
             painter, cx, cy, base_r * 1.18,
             tilt_x=0.38, tilt_y=0.22, spin=self._ring_phase,
             segments=6, arc_ratio=0.72, base_col=primary, pen_width=4.0,
+            rot_mat=rot_mat,
         )
         self._draw_3d_ring(
             painter, cx, cy, base_r * 1.06,
             tilt_x=-0.52, tilt_y=0.45, spin=-self._ring_phase * 1.35,
             segments=8, arc_ratio=0.58, base_col=bright, pen_width=2.1,
+            rot_mat=rot_mat,
         )
         self._draw_3d_ring(
             painter, cx, cy, base_r * 0.90,
             tilt_x=1.05, tilt_y=-0.35, spin=self._ring_phase * 1.85,
             segments=12, arc_ratio=0.48, base_col=primary, pen_width=1.6,
+            rot_mat=rot_mat,
         )
 
-        # 3. Project all 76 3D Fibonacci neural nodes
+        # 3. Project all 76 3D Fibonacci neural nodes using precomputed matrix
         pulse_scale = 0.72 * (1.0 + 0.08 * self._smooth_level)
+        r_scaled = base_r * pulse_scale
         projected: list[tuple[float, float, float, float]] = []
         for nx, ny, nz in self._nodes:
-            rx, ry, rz = _rotate_3d(nx, ny, nz, self._rot_x, self._rot_y, self._rot_z)
-            sx, sy, sc = self._project(rx, ry, rz, cx, cy, base_r * pulse_scale)
+            rx = m00 * nx + m01 * ny + m02 * nz
+            ry = m10 * nx + m11 * ny + m12 * nz
+            rz = m20 * nx + m21 * ny + m22 * nz
+            sx, sy, sc = self._project(rx, ry, rz, cx, cy, r_scaled)
             projected.append((sx, sy, rz, sc))
 
         # 4. Draw 3D synaptic filament web
+        pr, pg, pb = primary.red(), primary.green(), primary.blue()
+        br, bg, bb = bright.red(), bright.green(), bright.blue()
         for i, j in self._edges:
             x1, y1, z1, _ = projected[i]
             x2, y2, z2, _ = projected[j]
             avg_z = 0.5 * (z1 + z2)
             depth = max(0.0, min(1.0, (avg_z + 1.0) * 0.5))
-            col = QColor(bright if depth > 0.62 else primary)
-            col.setAlpha(int(24 + 135 * depth))
+            alpha = int(24 + 135 * depth)
+            col = QColor(br, bg, bb, alpha) if depth > 0.62 else QColor(pr, pg, pb, alpha)
             painter.setPen(QPen(col, 0.7 + 1.0 * depth))
             painter.drawLine(QPointF(x1, y1), QPointF(x2, y2))
 
@@ -549,12 +588,15 @@ class JarvisHudWindow(QWidget):
     command_submitted = pyqtSignal(str)
     closed = pyqtSignal()
     _sig_weather_ready = pyqtSignal(str)
+    _sig_telemetry_ready = pyqtSignal(object)
 
     def __init__(self) -> None:
         super().__init__()
         self._drag_offset: QPoint | None = None
         self._last_net_io: tuple[float, int, int] | None = None
         self._weather_loaded = False
+        self._telemetry_busy = False
+        self._last_stream_render: float = 0.0
         self._messages: list[tuple[str, str]] = []
         self._streaming_active = False
         self._tech_active = False
@@ -569,14 +611,15 @@ class JarvisHudWindow(QWidget):
         self.setMinimumSize(860, 520)
 
         self._anim_timer = QTimer(self)
-        self._anim_timer.setInterval(28)  # ~36 FPS smooth low-CPU 3D holographic rotation
+        self._anim_timer.setInterval(33)  # ~30 FPS smooth low-CPU 3D holographic rotation
         self._anim_timer.timeout.connect(self._on_anim_tick)
 
         self._telemetry_timer = QTimer(self)
-        self._telemetry_timer.setInterval(1000)  # 1 Hz live CPU/RAM/Disk/Battery/Clock/Net
+        self._telemetry_timer.setInterval(1200)  # Async background CPU/RAM/Disk/Battery/Net + instant clock
         self._telemetry_timer.timeout.connect(self._refresh_telemetry)
 
         self._sig_weather_ready.connect(self._apply_weather_text)
+        self._sig_telemetry_ready.connect(self._apply_telemetry_snapshot)
         self._build_ui()
         self._apply_theme(active=False)
         self._fit_window_size()
@@ -918,54 +961,74 @@ class JarvisHudWindow(QWidget):
         self._clock_label.setText(now.strftime("%H:%M:%S"))
         self._date_label.setText(now.strftime("%A, %b %d, %Y").upper())
 
-        if psutil is None:
+        if psutil is None or self._telemetry_busy or not self.isVisible():
             return
-        try:
-            cpu = int(round(psutil.cpu_percent(interval=None)))
+        self._telemetry_busy = True
+
+        def _collect() -> None:
+            snap: dict[str, Any] = {}
+            try:
+                snap["cpu"] = int(round(psutil.cpu_percent(interval=None)))
+            except Exception:
+                pass
+            try:
+                vm = psutil.virtual_memory()
+                snap["ram_pct"] = vm.percent
+                snap["ram_sub"] = f"{vm.used / (1024**3):.1f}/{vm.total / (1024**3):.0f} GB"
+            except Exception:
+                pass
+            try:
+                du = psutil.disk_usage("/")
+                snap["disk_pct"] = du.percent
+                snap["disk_sub"] = f"{du.free / (1024**3):.0f} GB FREE"
+            except Exception:
+                pass
+            try:
+                bat = psutil.sensors_battery()
+                if bat is not None:
+                    snap["bat_pct"] = int(round(bat.percent))
+                    snap["bat_sub"] = "CHARGING" if bat.power_plugged else "BATTERY"
+                else:
+                    snap["bat_pct"] = 100
+                    snap["bat_sub"] = "AC POWER"
+            except Exception:
+                pass
+            try:
+                nio = psutil.net_io_counters()
+                snap["net"] = (time.monotonic(), nio.bytes_recv, nio.bytes_sent)
+            except Exception:
+                pass
+            try:
+                self._sig_telemetry_ready.emit(snap)
+            except RuntimeError:
+                self._telemetry_busy = False
+
+        threading.Thread(target=_collect, name="SirvaHudTelemetry", daemon=True).start()
+
+    def _apply_telemetry_snapshot(self, snap: object) -> None:
+        self._telemetry_busy = False
+        if not isinstance(snap, dict):
+            return
+        if "cpu" in snap:
+            cpu = int(snap["cpu"])
             self._cpu_label.setText(f"CPU OSCILLOSCOPE: {cpu}%")
             self._cpu_gauge.set_value(cpu, "NOMINAL" if cpu < 80 else "HIGH LOAD")
             self._cpu_spark.push_value(cpu)
             self.reactor.set_cpu_readout(cpu)
-        except Exception:
-            pass
-
-        try:
-            vm = psutil.virtual_memory()
-            used_gb = vm.used / (1024**3)
-            tot_gb = vm.total / (1024**3)
-            self._ram_gauge.set_value(vm.percent, f"{used_gb:.1f}/{tot_gb:.0f} GB")
-        except Exception:
-            pass
-
-        try:
-            du = psutil.disk_usage("/")
-            free_gb = du.free / (1024**3)
-            self._disk_gauge.set_value(du.percent, f"{free_gb:.0f} GB FREE")
-        except Exception:
-            pass
-
-        try:
-            bat = psutil.sensors_battery()
-            if bat is not None:
-                pct = int(round(bat.percent))
-                plug = "CHARGING" if bat.power_plugged else "BATTERY"
-                self._bat_gauge.set_value(pct, plug)
-            else:
-                self._bat_gauge.set_value(100, "AC POWER")
-        except Exception:
-            pass
-
-        try:
-            nio = psutil.net_io_counters()
-            ts = now.timestamp()
+        if "ram_pct" in snap:
+            self._ram_gauge.set_value(float(snap["ram_pct"]), str(snap.get("ram_sub", "")))
+        if "disk_pct" in snap:
+            self._disk_gauge.set_value(float(snap["disk_pct"]), str(snap.get("disk_sub", "")))
+        if "bat_pct" in snap:
+            self._bat_gauge.set_value(float(snap["bat_pct"]), str(snap.get("bat_sub", "")))
+        if "net" in snap:
+            ts, rx, tx = snap["net"]
             if self._last_net_io is not None:
                 dt = max(0.2, ts - self._last_net_io[0])
-                dl_kbs = max(0.0, (nio.bytes_recv - self._last_net_io[1]) / 1024.0 / dt)
-                ul_kbs = max(0.0, (nio.bytes_sent - self._last_net_io[2]) / 1024.0 / dt)
+                dl_kbs = max(0.0, (rx - self._last_net_io[1]) / 1024.0 / dt)
+                ul_kbs = max(0.0, (tx - self._last_net_io[2]) / 1024.0 / dt)
                 self._net_label.setText(f"NET I/O: ↓ {dl_kbs:.0f} KB/s  ↑ {ul_kbs:.0f} KB/s")
-            self._last_net_io = (ts, nio.bytes_recv, nio.bytes_sent)
-        except Exception:
-            pass
+            self._last_net_io = (ts, rx, tx)
 
     def _apply_weather_text(self, txt: str) -> None:
         self._weather_label.setText(txt)
@@ -1084,12 +1147,16 @@ class JarvisHudWindow(QWidget):
         cleaned = (text or "").strip()
         if not cleaned:
             return
-        if self._streaming_active and self._messages and self._messages[-1][0] == "sirva":
+        is_first = not (self._streaming_active and self._messages and self._messages[-1][0] == "sirva")
+        if not is_first:
             self._messages[-1] = ("sirva", cleaned)
         else:
             self._streaming_active = True
             self._messages.append(("sirva", cleaned))
-        self._render_feed()
+        now = time.monotonic()
+        if is_first or (now - self._last_stream_render >= 0.075):
+            self._last_stream_render = now
+            self._render_feed()
 
     def append_assistant_message(self, text: str) -> None:
         cleaned = (text or "").strip()
@@ -1127,6 +1194,19 @@ class JarvisHudWindow(QWidget):
         self.set_badges([])
         self._render_feed()
 
+    def ensure_timers_running(self) -> None:
+        """Guarantee the 3D hologram animation and telemetry timers are active whenever the HUD is visible."""
+        if not self._anim_timer.isActive():
+            self._anim_timer.start()
+        if not self._telemetry_timer.isActive():
+            self._telemetry_timer.start()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        # Always restart timers on ANY show()/restore (including after screen capture or typing)
+        # so the 3D holographic sphere NEVER freezes!
+        self.ensure_timers_running()
+
     def show_hud(self) -> None:
         if not self.isVisible():
             self._fit_window_size()
@@ -1136,14 +1216,11 @@ class JarvisHudWindow(QWidget):
                 x = geo.x() + max(0, (geo.width() - self.width()) // 2)
                 y = geo.y() + max(0, (geo.height() - self.height()) // 2)
                 self.move(x, y)
-        self._refresh_telemetry()
-        self._fetch_weather_async()
-        if not self._anim_timer.isActive():
-            self._anim_timer.start()
-        if not self._telemetry_timer.isActive():
-            self._telemetry_timer.start()
         self.show()
         self.raise_()
+        self.ensure_timers_running()
+        self._refresh_telemetry()
+        self._fetch_weather_async()
 
     def hide_hud(self) -> None:
         self._anim_timer.stop()
@@ -1162,6 +1239,8 @@ class JarvisHudWindow(QWidget):
         want_tech_blue = state != WaveState.IDLE
         if want_tech_blue != self._tech_active:
             self._apply_theme(active=want_tech_blue)
+        if self.isVisible():
+            self.ensure_timers_running()
 
     def set_audio_level(self, level: float) -> None:
         if self.isVisible():

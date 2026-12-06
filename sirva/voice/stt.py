@@ -249,6 +249,99 @@ class _CommandEndpointTracker:
         return False
 
 
+class _WakeEndpointTracker:
+    """AGC-proof endpoint tracker for passive Vosk wake-word utterances.
+
+    Eliminates 18-second fan-hum wake hangs on standalone 'SIRVA' calls while still
+    preserving full patience (~1.05s silence / up to 18s) for chained commands like
+    'SIRVA, open Word and write me a 4 paragraph essay...'.
+    """
+
+    def __init__(
+        self,
+        *,
+        speech_thresh: float,
+        wake_max_frames: int,
+        chained_max_frames: int,
+        chained_silence_frames: int,
+    ) -> None:
+        self.speech_thresh = max(0.0012, float(speech_thresh))
+        self.wake_max_frames = max(30, int(wake_max_frames))
+        self.chained_max_frames = max(self.wake_max_frames, int(chained_max_frames))
+        self.chained_silence_frames = max(24, int(chained_silence_frames))
+
+        self.peak_rms: float = self.speech_thresh
+        self.silence_frames: int = 0
+        self.stall_frames: int = 0
+        self.frames_fed: int = 0
+        self.last_live_text: str = ""
+        self.wake_triggered: bool = False
+        self.has_trailing: bool = False
+
+    def feed(
+        self,
+        rms: float,
+        *,
+        live_text: str = "",
+        wake_triggered: bool = False,
+        has_trailing: bool = False,
+        accepted: bool = False,
+    ) -> bool:
+        """Process one 30ms wake frame and return True when the wake utterance should finalize."""
+        self.frames_fed += 1
+        level = max(0.0, float(rms))
+        if level > self.peak_rms:
+            self.peak_rms = level
+
+        if wake_triggered:
+            self.wake_triggered = True
+        if has_trailing:
+            self.has_trailing = True
+
+        clean_live = (live_text or "").strip()
+        text_changed = bool(clean_live and clean_live != self.last_live_text)
+        if text_changed:
+            self.last_live_text = clean_live
+            self.stall_frames = 0
+            self.silence_frames = 0
+        else:
+            self.stall_frames += 1
+            # AGC-proof relative silence threshold: fan hum well below spoken peak counts as silence!
+            wake_end_thresh = max(self.speech_thresh * 0.90, min(self.peak_rms, 0.09) * 0.18)
+            if level >= wake_end_thresh:
+                self.silence_frames = 0
+            else:
+                self.silence_frames += 1
+
+        if self.has_trailing:
+            # Chained command ('SIRVA, open Word, write...'): let user finish speaking completely,
+            # while still breaking out promptly if Vosk sees zero new words under fan hum!
+            if self.silence_frames >= self.chained_silence_frames:
+                return True
+            if self.stall_frames >= self.chained_silence_frames + 10:
+                return True
+            if self.frames_fed >= self.chained_max_frames:
+                return True
+            return False
+
+        if self.wake_triggered:
+            # Standalone 'SIRVA' / 'Hey SIRVA': crisp ~0.42–0.48s trigger even under rising AGC fan hum!
+            if self.silence_frames >= 14:
+                return True
+            if self.stall_frames >= 16:
+                return True
+            if accepted and self.stall_frames >= 8:
+                return True
+            if self.frames_fed >= self.wake_max_frames:
+                return True
+            return False
+
+        # Non-wake ambient chatter: finalize quickly at 0.36s or 3.0s cap so idle CPU stays tiny
+        if accepted or self.silence_frames >= 12 or self.frames_fed >= self.wake_max_frames:
+            return True
+        return False
+
+
 # Crisp, unambiguous greetings & short control commands that streamed Vosk already decodes
 # locally in 0ms — skipping the 1–3s cloud STT round-trip gives Siri-like <1s responses!
 _INSTANT_VOSK_PHRASES: frozenset[str] = frozenset(
@@ -409,7 +502,7 @@ class VoiceListener:
 
     def resume(self) -> None:
         """Resume passive wake-word detection after a brief echo-guard cooldown."""
-        self._resume_cooldown_until = time.monotonic() + 0.65
+        self._resume_cooldown_until = time.monotonic() + 0.35
         self._pause_wake.clear()
 
     def start(self) -> bool:
@@ -540,9 +633,14 @@ class VoiceListener:
             return
         net = max(0.0, rms - self._noise_floor * 0.80)
         normalized = min(1.0, math.pow(net * 22.0, 0.68)) if net > 0 else 0.0
-        self._smoothed_level = self._smoothed_level * 0.42 + normalized * 0.58
+        new_lvl = self._smoothed_level * 0.42 + normalized * 0.58
+        prev_emitted = getattr(self, "_last_emitted_level", -1.0)
+        self._smoothed_level = new_lvl
+        if abs(new_lvl - prev_emitted) < 0.015 and not (new_lvl == 0.0 and prev_emitted != 0.0):
+            return
+        self._last_emitted_level = new_lvl
         try:
-            self._on_level(self._smoothed_level)
+            self._on_level(new_lvl)
         except Exception:
             pass
 
@@ -870,13 +968,10 @@ class VoiceListener:
             vosk_wake_rec: Any = None
             vosk_wake_active = False
             vosk_wake_streak = 0
-            vosk_wake_silence = 0
-            vosk_wake_frames_fed = 0
+            vosk_wake_tracker: _WakeEndpointTracker | None = None
             vosk_wake_pcm_frames: list = []
             vosk_wake_parts: list[str] = []
             vosk_wake_last_json = ""
-            vosk_wake_triggered = False
-            vosk_wake_has_trailing = False
 
             # Fallback VAD wake recording state (when Vosk model is still loading or unavailable)
             wake_active = False
@@ -911,6 +1006,19 @@ class VoiceListener:
                                 cmd_initialized = False
                         continue
 
+                    with self._mode_lock:
+                        mode = self._mode
+                        rec_sink = getattr(self, "_record_sink", None)
+
+                    # Drop stale backlog frames (>1.8s old) when passively waiting so wake-word
+                    # triggers are ALWAYS instant and real-time after heavy tasks!
+                    if mode == "wake" and rec_sink is None and not vosk_wake_active and not wake_active:
+                        while self._frame_queue.qsize() > 60:
+                            try:
+                                raw_f = self._frame_queue.get_nowait()
+                            except queue.Empty:
+                                break
+
                     if (vosk_wake_rec is None or self._grammar_dirty) and self.offline_engine.is_ready:
                         vosk_wake_rec = self.offline_engine.create_wake_recognizer()
                         self._grammar_dirty = False
@@ -920,10 +1028,6 @@ class VoiceListener:
                     rms = compute_rms(clean_f)
                     speech_thresh = max(self._min_abs_rms, self._noise_floor * self._snr_mult)
                     is_speech = rms >= speech_thresh
-
-                    with self._mode_lock:
-                        mode = self._mode
-                        rec_sink = getattr(self, "_record_sink", None)
 
                     if rec_sink is not None:
                         rec_sink.append(clean_f.copy())
@@ -954,13 +1058,10 @@ class VoiceListener:
                             wake_silence_frames = 0
                             vosk_wake_active = False
                             vosk_wake_streak = 0
-                            vosk_wake_silence = 0
-                            vosk_wake_frames_fed = 0
+                            vosk_wake_tracker = None
                             vosk_wake_pcm_frames = []
                             vosk_wake_parts = []
                             vosk_wake_last_json = ""
-                            vosk_wake_triggered = False
-                            vosk_wake_has_trailing = False
 
                         post_silence_frames = max(14, int(self.post_speech_silence * 1000 / FRAME_MS))
                         cmd_max_frames = int(self.phrase_time_limit * 1000 / FRAME_MS)
@@ -1088,13 +1189,10 @@ class VoiceListener:
                         wake_silence_frames = 0
                         vosk_wake_active = False
                         vosk_wake_streak = 0
-                        vosk_wake_silence = 0
-                        vosk_wake_frames_fed = 0
+                        vosk_wake_tracker = None
                         vosk_wake_pcm_frames = []
                         vosk_wake_parts = []
                         vosk_wake_last_json = ""
-                        vosk_wake_triggered = False
-                        vosk_wake_has_trailing = False
                         pre_roll.clear()
                         self.neural_wake.reset()
                         if vosk_wake_rec is not None:
@@ -1139,13 +1237,17 @@ class VoiceListener:
                                 vosk_wake_streak += 1
                                 if vosk_wake_streak >= 3:  # >= 90ms real vocal onset (ignores clicks/taps!)
                                     vosk_wake_active = True
-                                    vosk_wake_silence = 0
-                                    vosk_wake_frames_fed = 0
                                     vosk_wake_pcm_frames = list(pre_roll)
                                     vosk_wake_parts = []
                                     vosk_wake_last_json = ""
-                                    vosk_wake_triggered = False
-                                    vosk_wake_has_trailing = False
+                                    chained_max_frames = int(min(self.phrase_time_limit, 18.0) * 1000 / FRAME_MS)
+                                    chained_sil_frames = max(32, int(self.post_speech_silence * 1000 / FRAME_MS))
+                                    vosk_wake_tracker = _WakeEndpointTracker(
+                                        speech_thresh=speech_thresh,
+                                        wake_max_frames=wake_max_frames,
+                                        chained_max_frames=chained_max_frames,
+                                        chained_silence_frames=chained_sil_frames,
+                                    )
                                     try:
                                         vosk_wake_rec.Reset()
                                     except Exception:
@@ -1158,16 +1260,19 @@ class VoiceListener:
                                                 vosk_wake_parts.append(rt)
                                                 if not vosk_wake_last_json:
                                                     vosk_wake_last_json = rj
-                                        vosk_wake_frames_fed += 1
+                                        vosk_wake_tracker.frames_fed += 1
                             else:
                                 vosk_wake_streak = 0
                                 self._noise_floor = max(0.0008, min(0.035, self._noise_floor * 0.97 + rms * 0.03))
                         else:
+                            assert vosk_wake_tracker is not None
                             pcm_frame = boost_frame_to_pcm16(clean_f, self._noise_floor)
                             accepted = vosk_wake_rec.AcceptWaveform(pcm_frame)
-                            vosk_wake_frames_fed += 1
-                            chained_max_frames = int(min(self.phrase_time_limit, 18.0) * 1000 / FRAME_MS)
-                            active_wake_cap = chained_max_frames if vosk_wake_triggered else wake_max_frames
+                            active_wake_cap = (
+                                vosk_wake_tracker.chained_max_frames
+                                if vosk_wake_tracker.has_trailing
+                                else vosk_wake_tracker.wake_max_frames
+                            )
                             if len(vosk_wake_pcm_frames) < active_wake_cap:
                                 vosk_wake_pcm_frames.append(clean_f)
 
@@ -1179,41 +1284,25 @@ class VoiceListener:
                                     if not vosk_wake_last_json:
                                         vosk_wake_last_json = rj
 
-                            # Inspect live wake transcript so chained commands ('SIRVA, open Word and write...')
-                            # NEVER get chopped mid-sentence at 0.33s or 3.0s!
+                            # Inspect live wake transcript so standalone 'SIRVA' fires in ~0.45s even under
+                            # rising laptop fan hum/AGC, while chained 'SIRVA, open Word and write...' stays open!
                             partial_w = self._extract_vosk_text(vosk_wake_rec.PartialResult(), "partial")
                             live_w = " ".join(x for x in (" ".join(vosk_wake_parts), partial_w) if x).strip()
+                            hit_wake = False
+                            hit_trailing = False
                             if live_w:
                                 acc_live = normalize_accented_transcript(live_w, include_wake=True)
                                 live_match = self.detector.match(acc_live.normalized)
                                 if live_match.triggered:
-                                    vosk_wake_triggered = True
-                                    if live_match.trailing_command:
-                                        vosk_wake_has_trailing = True
+                                    hit_wake = True
+                                    hit_trailing = bool(live_match.trailing_command)
 
-                            if rms >= speech_thresh * 0.72:
-                                vosk_wake_silence = 0
-                            else:
-                                vosk_wake_silence += 1
-
-                            # Adaptive wake-word patience:
-                            # - Non-wake chatter: finalize quickly at 0.36s / 3.0s (minimal CPU)
-                            # - Standalone 'SIRVA' / 'Hey SIRVA': wait 0.54s (18 frames) in case user continues
-                            # - Chained command ('SIRVA, open Word, write...'): full 1.05s silence & up to 18s!
-                            if vosk_wake_has_trailing:
-                                req_wake_silence = max(32, int(self.post_speech_silence * 1000 / FRAME_MS))
-                                req_wake_cap = chained_max_frames
-                            elif vosk_wake_triggered:
-                                req_wake_silence = 18
-                                req_wake_cap = chained_max_frames
-                            else:
-                                req_wake_silence = 12
-                                req_wake_cap = wake_max_frames
-
-                            should_finalize_wake = (
-                                (accepted and not vosk_wake_triggered)
-                                or vosk_wake_silence >= req_wake_silence
-                                or vosk_wake_frames_fed >= req_wake_cap
+                            should_finalize_wake = vosk_wake_tracker.feed(
+                                rms,
+                                live_text=live_w,
+                                wake_triggered=hit_wake,
+                                has_trailing=hit_trailing,
+                                accepted=accepted,
                             )
 
                             if should_finalize_wake:
@@ -1227,12 +1316,9 @@ class VoiceListener:
                                 vosk_wake_pcm_frames = []
                                 vosk_wake_parts = []
                                 vosk_wake_last_json = ""
-                                vosk_wake_triggered = False
-                                vosk_wake_has_trailing = False
+                                vosk_wake_tracker = None
                                 vosk_wake_active = False
                                 vosk_wake_streak = 0
-                                vosk_wake_silence = 0
-                                vosk_wake_frames_fed = 0
                                 try:
                                     vosk_wake_rec.Reset()
                                 except Exception:

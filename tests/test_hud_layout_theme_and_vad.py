@@ -334,4 +334,93 @@ def test_cloudflare_worker_v2_optimizations_present():
     assert "mode = \"smart\"" in wrangler_toml
 
 
+def test_jarvis_hud_3d_sphere_never_freezes_after_hide_and_restore():
+    """Hiding HUD during typing/screen capture stops _anim_timer; raw show() MUST restart it via showEvent."""
+    app = _app()
+    hud = JarvisHudWindow()
+    try:
+        hud.show_hud()
+        app.processEvents()
+        assert hud._anim_timer.isActive() is True
+        assert hud._telemetry_timer.isActive() is True
+
+        # Simulate _handle_capture_visibility(False) -> timer ticks while hidden and stops itself
+        hud.hide()
+        app.processEvents()
+        hud._on_anim_tick()
+        assert hud._anim_timer.isActive() is False
+
+        # Simulate _handle_capture_visibility(True) calling raw show() -> showEvent MUST restart timers!
+        hud.show()
+        app.processEvents()
+        assert hud._anim_timer.isActive() is True
+        assert hud._telemetry_timer.isActive() is True
+
+        # Verify 3D sphere continues rotating smoothly and paints cleanly with precomputed rotation matrix
+        rot_before = hud.reactor._rot_y
+        hud._on_anim_tick()
+        hud.reactor.repaint()
+        assert hud.reactor._rot_y != rot_before
+    finally:
+        hud.hide_hud()
+        hud.deleteLater()
+        app.processEvents()
+
+
+def test_wake_endpoint_tracker_fires_fast_under_fan_hum_and_preserves_chained_commands():
+    """Standalone 'SIRVA' must trigger in ~0.48s even under loud AGC fan hum (never 18s hang),
+    while chained 'SIRVA, open Word...' stays open across natural comma pauses."""
+    from sirva.voice.stt import _WakeEndpointTracker
+
+    # 1. Standalone "SIRVA" + loud laptop fan hum (0.014 > speech_thresh=0.0074)
+    w_solo = _WakeEndpointTracker(
+        speech_thresh=0.0074,
+        wake_max_frames=100,       # 3.0s
+        chained_max_frames=600,    # 18.0s
+        chained_silence_frames=35, # 1.05s
+    )
+    for i in range(14):  # ~0.42s saying "SIRVA"
+        assert w_solo.feed(0.06, live_text="sirva" if i >= 8 else "", wake_triggered=(i >= 8)) is False
+
+    # Fan hum stays above speech_thresh after user stops saying "SIRVA" -> MUST trigger fast (~0.48s)!
+    frames_waited = 0
+    triggered = False
+    for _ in range(60):
+        frames_waited += 1
+        if w_solo.feed(0.014, live_text="sirva", wake_triggered=True):
+            triggered = True
+            break
+    assert triggered is True
+    assert frames_waited <= 18, f"Expected <=0.54s standalone wake under fan hum, took {frames_waited * 30}ms"
+
+    # 2. Chained "SIRVA, open Word, write me a 4 paragraph essay" with 0.90s (30-frame) comma pause
+    w_chain = _WakeEndpointTracker(
+        speech_thresh=0.0074,
+        wake_max_frames=100,
+        chained_max_frames=600,
+        chained_silence_frames=35,
+    )
+    for i in range(25):
+        assert w_chain.feed(0.055, live_text="sirva open word" if i >= 10 else "sirva", wake_triggered=True, has_trailing=(i >= 10)) is False
+    # 0.90s comma pause -> MUST NOT cut off!
+    for _ in range(30):
+        assert w_chain.feed(0.004, live_text="sirva open word", wake_triggered=True, has_trailing=True) is False
+    # User continues speaking -> resets silence & stall cleanly!
+    for i in range(30):
+        assert w_chain.feed(0.052, live_text=f"sirva open word write essay {i // 10}", wake_triggered=True, has_trailing=True) is False
+    assert w_chain.silence_frames == 0
+
+    # User finishes -> completes cleanly in ~1.05s (35 frames)
+    end_frames = 0
+    done = False
+    for _ in range(50):
+        end_frames += 1
+        if w_chain.feed(0.004, live_text="sirva open word write essay 2", wake_triggered=True, has_trailing=True):
+            done = True
+            break
+    assert done is True
+    assert 30 <= end_frames <= 38
+
+
+
 

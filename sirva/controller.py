@@ -276,6 +276,7 @@ class SirvaController(QObject):
                 if self._jarvis_hud_was_visible_before_capture:
                     self.jarvis_hud.show()
                     self.jarvis_hud.raise_()
+                    self.jarvis_hud.ensure_timers_running()
                 self.edge_glow.set_active_state(self.jarvis_hud.state, enabled=self.config.edge_glow_enabled)
                 self.app.processEvents()
         finally:

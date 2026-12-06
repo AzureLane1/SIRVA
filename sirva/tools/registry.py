@@ -211,7 +211,6 @@ class SirvaToolset:
             font_size: Optional font size in points (e.g., 12, 11). Pass 0 to leave unchanged.
             line_spacing: Optional line spacing multiplier (e.g., 1.0, 1.15, 1.5, 2.0 for double-spaced). Pass 0 to leave unchanged.
         """
-        self._prep_typing()
         res = office.write_in_word(
             content=content,
             heading=heading,
@@ -245,7 +244,6 @@ class SirvaToolset:
             font_size: Font size in points (e.g., 12). Pass 0 to leave unchanged.
             line_spacing: Line spacing multiplier (e.g., 1.5 or 2.0 for double spacing). Pass 0 to leave unchanged.
         """
-        self._prep_typing()
         res = office.format_word_document(
             paper_size=paper_size,
             margins=margins,
