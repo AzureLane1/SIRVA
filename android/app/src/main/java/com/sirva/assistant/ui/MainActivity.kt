@@ -135,15 +135,14 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         tts = TextToSpeech(this, this)
 
         setContentView(buildRootLayout())
-        restoreSavedConversation()
-        if (savedConversation.isEmpty()) {
-            appendMessage(
-                "Sirva",
-                "Hey! I'm Sirva for Android (created by ${SirvaConfig.CREATOR_NAME}). Tap Mic, say \"Hey Sirva\", or use a quick chip below!",
-                isUser = false,
-                persist = false
-            )
-        }
+        // Archive any previous conversation into long-term memory and start a clean fresh chat!
+        archivePreviousConversationToMemory()
+        appendMessage(
+            "Sirva",
+            "Hey! I'm Sirva for Android (created by ${SirvaConfig.CREATOR_NAME}). New chat ready — previous conversations are saved in memory!",
+            isUser = false,
+            persist = false
+        )
 
         requestRuntimePermissions()
         registerVoiceReceiver()
@@ -152,7 +151,13 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    override fun onStop() {
+        archivePreviousConversationToMemory()
+        super.onStop()
+    }
+
     override fun onDestroy() {
+        archivePreviousConversationToMemory()
         try { unregisterReceiver(voiceReceiver) } catch (_: Exception) {}
         speechRecognizer?.destroy()
         tts?.stop()
@@ -429,25 +434,72 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun restoreSavedConversation() {
-        savedConversation.clear()
+    private fun archivePreviousConversationToMemory() {
         val prefs = getSharedPreferences(CONV_PREFS_NAME, Context.MODE_PRIVATE)
-        val raw = prefs.getString(CONV_KEY_MESSAGES, null) ?: return
-        try {
-            val arr = JSONArray(raw)
-            val geminiPairs = ArrayList<Pair<String, String>>()
-            for (i in 0 until arr.length()) {
-                val obj = arr.optJSONObject(i) ?: continue
-                val role = obj.optString("role", "")
-                val text = obj.optString("text", "").trim()
-                if (text.isBlank()) continue
-                val isUser = role == "user"
-                savedConversation.add((if (isUser) "user" else "sirva") to text)
-                geminiPairs.add((if (isUser) "user" else "model") to text)
-                appendMessage(if (isUser) "You" else "Sirva", text, isUser = isUser, persist = false)
+        val rawActive = prefs.getString(CONV_KEY_MESSAGES, null)
+        val items = ArrayList<Pair<String, String>>()
+        if (savedConversation.isNotEmpty()) {
+            items.addAll(savedConversation)
+        } else if (!rawActive.isNullOrBlank()) {
+            try {
+                val arr = JSONArray(rawActive)
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val role = obj.optString("role", "")
+                    val text = obj.optString("text", "").trim()
+                    if (text.isNotBlank()) items.add(role to text)
+                }
+            } catch (_: Exception) {
             }
-            gemini.loadHistory(geminiPairs)
+        }
+        if (items.isNotEmpty()) {
+            try {
+                val existingArr = try {
+                    JSONArray(prefs.getString("archived_conversations", "[]") ?: "[]")
+                } catch (_: Exception) {
+                    JSONArray()
+                }
+                val summary = items.takeLast(8).joinToString(" | ") { (role, txt) ->
+                    val who = if (role == "user") "User" else "SIRVA"
+                    "$who: ${txt.replace(Regex("\\s+"), " ").take(120)}"
+                }
+                val entry = JSONObject()
+                    .put("archived_at", System.currentTimeMillis())
+                    .put("summary", summary)
+                val updated = JSONArray()
+                val startIdx = (existingArr.length() - 24).coerceAtLeast(0)
+                for (i in startIdx until existingArr.length()) {
+                    updated.put(existingArr.get(i))
+                }
+                updated.put(entry)
+                prefs.edit()
+                    .putString("archived_conversations", updated.toString())
+                    .putString(CONV_KEY_MESSAGES, "[]")
+                    .apply()
+            } catch (_: Exception) {
+            }
+        } else {
+            prefs.edit().putString(CONV_KEY_MESSAGES, "[]").apply()
+        }
+        savedConversation.clear()
+        gemini.clearHistory()
+    }
+
+    private fun buildArchivedConversationsMemory(): String {
+        val prefs = getSharedPreferences(CONV_PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString("archived_conversations", null) ?: return ""
+        return try {
+            val arr = JSONArray(raw)
+            if (arr.length() == 0) return ""
+            val lines = ArrayList<String>()
+            val start = (arr.length() - 4).coerceAtLeast(0)
+            for (i in arr.length() - 1 downTo start) {
+                val summary = arr.optJSONObject(i)?.optString("summary", "")?.trim().orEmpty()
+                if (summary.isNotBlank()) lines.add("- ${summary.take(360)}")
+            }
+            if (lines.isEmpty()) "" else "[Saved Past Conversations in Memory]\n" + lines.joinToString("\n")
         } catch (_: Exception) {
+            ""
         }
     }
 
@@ -601,9 +653,13 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             var spokeStreaming = false
             val aiOutcome = withContext(Dispatchers.IO) {
                 try {
+                    val combinedMemory = listOf(
+                        memory.buildPromptContext(),
+                        buildArchivedConversationsMemory()
+                    ).filter { it.isNotBlank() }.joinToString("\n\n")
                     val reply = gemini.askStreaming(
                         userText = acc.normalized,
-                        memoryContext = memory.buildPromptContext(),
+                        memoryContext = combinedMemory,
                         accentHint = acc.accentHint,
                         onPartialText = { liveText ->
                             runOnUiThread {
@@ -747,13 +803,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun resetConversation() {
-        gemini.clearHistory()
-        savedConversation.clear()
-        persistConversation()
+        archivePreviousConversationToMemory()
         chatColumn.removeAllViews()
         badgesRow.removeAllViews()
         cardSlot.removeAllViews()
-        appendMessage("Sirva", "Started a fresh chat! What's on your mind?", isUser = false, persist = false)
+        appendMessage("Sirva", "Saved our previous chat to memory and started a fresh chat! What's on your mind?", isUser = false, persist = false)
     }
 
     private fun openMemoryDialog() {

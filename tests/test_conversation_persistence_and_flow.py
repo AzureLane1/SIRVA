@@ -25,32 +25,38 @@ def _make_fake_gemini_client(reply_text: str):
     return SimpleNamespace(models=models), models
 
 
-def test_active_conversation_store_persists_and_clears(tmp_path: Path):
+def test_active_conversation_store_archives_to_memory_and_resets_cleanly(tmp_path: Path):
     from sirva.memory.conversation_store import ActiveConversationStore
 
     store_path = tmp_path / "active_conversation.json"
     store = ActiveConversationStore(store_path, max_messages=6)
     assert store.exists() is False
     assert store.ui_pairs() == []
+    assert store.list_archived_conversations() == []
 
     store.append_turn("Hey SIRVA, I'm building a microgreens project", "That sounds awesome! What sensors are you using?")
     assert store.exists() is True
-    assert store.ui_pairs() == [
-        ("user", "Hey SIRVA, I'm building a microgreens project"),
-        ("sirva", "That sounds awesome! What sensors are you using?"),
-    ]
+    assert len(store.ui_pairs()) == 2
 
-    # Reload from a brand-new store instance (simulating full app close & reopen)
+    # Closing SIRVA archives the conversation into memory and resets active session to a fresh chat!
+    archived = store.archive_current_and_reset()
+    assert archived is not None
+    assert "microgreens" in archived["title"].lower()
+    assert store.ui_pairs() == []
+
+    # Reload from a brand-new store instance -> active chat is fresh, archived memory is preserved!
     reloaded = ActiveConversationStore(store_path, max_messages=6)
-    assert reloaded.ui_pairs() == store.ui_pairs()
-
-    # Clear writes explicit empty session file (exists() stays True so old DB rows aren't resurrected)
-    reloaded.clear()
-    assert reloaded.exists() is True
     assert reloaded.ui_pairs() == []
+    saved_sessions = reloaded.list_archived_conversations()
+    assert len(saved_sessions) == 1
+    assert "microgreens" in saved_sessions[0]["summary"].lower()
+
+    mem_ctx = reloaded.build_memory_context("How is my microgreens project doing?")
+    assert "[Saved Past Conversations in Memory" in mem_ctx
+    assert "microgreens" in mem_ctx.lower()
 
 
-def test_brain_restores_conversation_across_restarts_and_respects_new(tmp_path: Path):
+def test_brain_archives_previous_chat_to_memory_on_close_and_recalls_in_fresh_chat(tmp_path: Path):
     from sirva.ai.brain import SirvaBrain
     from sirva.config import SirvaConfig
     from sirva.memory.learning import AdaptiveMemory
@@ -66,33 +72,32 @@ def test_brain_restores_conversation_across_restarts_and_respects_new(tmp_path: 
     r1 = brain1.ask("I'm working on an AI microgreens thesis")
     assert "Microgreens" in r1.text
     assert r1.expects_reply is True
+    assert len(brain1.get_ui_conversation()) == 2
 
     # Simulate FULL APP CLOSE & REOPEN (new SirvaBrain instance reading same data dir)
-    client2, models2 = _make_fake_gemini_client("Radish sprouts grow super fast — great choice for your dataset!")
+    client2, models2 = _make_fake_gemini_client("Yes! You told me you're building an AI microgreens thesis with computer vision.")
     brain2 = SirvaBrain(cfg, stickies, memory=mem, client=client2)
 
-    # UI messages AND Gemini LLM history are both restored automatically!
-    ui_before = brain2.get_ui_conversation()
-    assert len(ui_before) == 2
-    assert ui_before[0] == ("user", "I'm working on an AI microgreens thesis")
-    assert "Microgreens" in ui_before[1][1]
+    # Fresh clean conversation on screen, while Session 1 is safely archived into memory!
+    assert brain2.get_ui_conversation() == []
+    archived = brain2.list_archived_conversations()
+    assert len(archived) == 1
+    assert "microgreens" in archived[0]["summary"].lower()
 
-    # Next turn sends prior history directly to Gemini so continuity is seamless
-    r2 = brain2.ask("Probably radish sprouts")
-    assert "Radish" in r2.text
+    # In the brand-new conversation, asking about the previous chat automatically injects archived memory!
+    r2 = brain2.ask("Do you remember my microgreens thesis?")
+    assert "microgreens" in r2.text.lower()
     assert len(models2.seen_contents) == 1
     sent_contents = models2.seen_contents[0]
-    assert len(sent_contents) == 3  # prior user + prior model + new user
-    assert len(brain2.get_ui_conversation()) == 4
+    assert len(sent_contents) == 1  # fresh active conversation turn
+    sent_prompt = " ".join(getattr(p, "text", "") for p in sent_contents[0].parts)
+    assert "[Saved Past Conversations in Memory" in sent_prompt
+    assert "AI microgreens thesis" in sent_prompt
 
-    # Now user explicitly clicks NEW -> clears active conversation
-    brain2.clear_history()
+    # Closing/archiving Session 2 saves BOTH sessions into memory and starts fresh again!
+    brain2.archive_and_start_new_conversation()
     assert brain2.get_ui_conversation() == []
-
-    # Simulate another restart AFTER clicking NEW -> MUST stay fresh (not resurrect old memory.db rows!)
-    client3, _models3 = _make_fake_gemini_client("Hey! Fresh start.")
-    brain3 = SirvaBrain(cfg, stickies, memory=mem, client=client3)
-    assert brain3.get_ui_conversation() == []
+    assert len(brain2.list_archived_conversations()) == 2
 
 
 def test_casual_conversation_routes_to_gemini_online_and_works_offline(tmp_path: Path):
@@ -120,44 +125,47 @@ def test_casual_conversation_routes_to_gemini_online_and_works_offline(tmp_path:
     assert "Vivencio Michael Araneta" in r_creator.text
 
 
-def test_jarvis_hud_preserves_conversation_across_close_hide_and_restore(tmp_path: Path):
-    from PyQt6.QtCore import QEvent
+def test_jarvis_hud_close_and_memory_dialog_saved_chats(tmp_path: Path):
     from PyQt6.QtGui import QCloseEvent
     from PyQt6.QtWidgets import QApplication
+    from sirva.ai.brain import SirvaBrain
+    from sirva.config import SirvaConfig
+    from sirva.memory.learning import AdaptiveMemory
+    from sirva.tools.sticky_notes_store import StickyNoteStore
     from sirva.ui.jarvis_hud import JarvisHudWindow
+    from sirva.ui.memory_dialog import MemoryDialog
 
     app = QApplication.instance() or QApplication([])
+    mem = AdaptiveMemory(db_path=tmp_path / "mem.db")
+    stickies = StickyNoteStore(storage_path=tmp_path / "stickies.json")
+    client, _ = _make_fake_gemini_client("Sure! Let's plan your robotics project.")
+    brain = SirvaBrain(SirvaConfig(), stickies, memory=mem, client=client)
+    brain.ask("Help me plan my robotics project")
+
     hud = JarvisHudWindow()
+    closed_fired = {"n": 0}
+    hud.closed.connect(lambda: (closed_fired.__setitem__("n", closed_fired["n"] + 1), brain.archive_and_start_new_conversation(), hud.reset_conversation()))
     try:
-        hud.load_messages(
-            [
-                ("user", "Hey SIRVA, how's it going?"),
-                ("sirva", "Doing great! What are we diving into today?"),
-            ]
-        )
+        hud.load_messages(brain.get_ui_conversation())
         assert hud.has_messages is True
-        assert len(hud._messages) == 2
 
-        # Hide HUD (clicking ✕ or pressing Esc) must NOT erase messages!
-        hud.show_hud()
-        hud.hide_hud()
-        assert hud.has_messages is True
-        assert len(hud._messages) == 2
-
-        # OS / Alt+F4 closeEvent must hide rather than wipe the chat!
+        # Closing HUD (✕ / Esc / Alt+F4) fires closed -> archives chat to memory & resets to a fresh chat!
         ev = QCloseEvent()
         hud.closeEvent(ev)
         assert ev.isAccepted() is False
-        assert hud.has_messages is True
-        assert len(hud._messages) == 2
-
-        # Reopening HUD still displays the exact conversation!
-        hud.show_hud()
-        assert "how's it going" in hud._hud_feed.toPlainText()
-
-        # Only explicit NEW (reset_conversation) clears messages!
-        hud.reset_conversation()
+        assert closed_fired["n"] == 1
         assert hud.has_messages is False
+        assert brain.get_ui_conversation() == []
+        assert len(brain.list_archived_conversations()) == 1
+
+        # Saved Chats tab in MemoryDialog shows the archived conversation + full transcript
+        dlg = MemoryDialog(mem, brain=brain)
+        try:
+            assert dlg._saved_chats_list.count() == 1
+            assert "robotics project" in dlg._saved_chat_preview.toPlainText().lower()
+        finally:
+            dlg.deleteLater()
+            app.processEvents()
     finally:
         hud.hide_hud()
         hud.deleteLater()

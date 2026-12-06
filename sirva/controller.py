@@ -334,11 +334,9 @@ class SirvaController(QObject):
         if self.config.wake_word_enabled:
             self.voice_listener.start()
 
-        # Restore the ongoing conversation thread BEFORE showing the HUD or returning to tray,
-        # so closing & reopening SIRVA NEVER starts a brand-new conversation unless the user clicks NEW!
-        restored_msgs = self.brain.get_ui_conversation()
-        if restored_msgs:
-            self.jarvis_hud.load_messages(restored_msgs)
+        # Previous session (if any) was automatically archived into long-term conversation memory
+        # so launching SIRVA always starts on a clean fresh conversation while remembering past chats!
+        saved_chats = self.brain.list_archived_conversations(limit=40)
 
         # When Windows auto-starts Sirva at login, stay unobtrusive in the tray ready to hear "Sirva"
         if self._launched_at_startup:
@@ -363,18 +361,19 @@ class SirvaController(QObject):
             habits = self.memory.get_learned_habits_summary()
             n_hist = habits.get("total_interactions", 0)
             mem_note = f" • {n_hist} LEARNED" if n_hist > 0 else ""
-            resumed_note = " • SESSION RESTORED" if restored_msgs else ""
+            arch_note = f" • {len(saved_chats)} SAVED CHATS" if saved_chats else ""
             self.jarvis_hud.set_state(
                 WaveState.IDLE,
-                f"ALL SYSTEMS NOMINAL — SAY '{self.config.wake_word.upper()}' OR CLICK CORE{mem_note}{resumed_note}",
+                f"ALL SYSTEMS NOMINAL — SAY '{self.config.wake_word.upper()}' OR CLICK CORE{mem_note}{arch_note}",
             )
             if not self.jarvis_hud.has_messages:
                 self.jarvis_hud.set_feed_text(
-                    "At your service. All systems nominal — standing by for voice or tactical command."
+                    "At your service. New conversation ready — previous chats are saved in memory."
                 )
 
     def shutdown(self) -> None:
         self._begin_new_turn()
+        self.brain.archive_and_start_new_conversation()
         self.timers.cancel_all()
         self.voice_listener.stop()
         self._stop_hotkey_listener()
@@ -388,12 +387,17 @@ class SirvaController(QObject):
         self.app.quit()
 
     def start_new_conversation(self) -> None:
-        """Explicitly reset the conversation thread (only when the user clicks 'NEW')."""
+        """Archive the current conversation into memory and initialize a fresh session."""
         self._begin_new_turn()
-        self.brain.clear_history()
+        archived = self.brain.archive_and_start_new_conversation()
         self.jarvis_hud.reset_conversation()
         self.jarvis_hud.show_hud()
-        self.jarvis_hud.set_state(WaveState.IDLE, "FRESH SESSION INITIALIZED")
+        status_txt = (
+            "PREVIOUS CHAT SAVED TO MEMORY • FRESH SESSION"
+            if archived is not None
+            else "FRESH SESSION INITIALIZED"
+        )
+        self.jarvis_hud.set_state(WaveState.IDLE, status_txt)
         if self.config.wake_word_enabled:
             self.voice_listener.resume()
 
@@ -778,7 +782,10 @@ class SirvaController(QObject):
 
     # --- Settings, Memory Viewer, Sticky Notes ---
     def _on_overlay_dismissed(self) -> None:
+        """When SIRVA closes, save the previous conversation into memory and reset to a fresh chat."""
         self._begin_new_turn()
+        self.brain.archive_and_start_new_conversation()
+        self.jarvis_hud.reset_conversation()
         self.edge_glow.force_hide()
         if self.config.wake_word_enabled:
             self.voice_listener.resume()

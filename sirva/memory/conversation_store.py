@@ -1,13 +1,14 @@
-"""Persistent active conversation store so SIRVA never loses or resets chats on close/restart.
+"""Conversation session & long-term conversation memory store for SIRVA.
 
-Stores the exact live conversation thread in ``~/.sirva/active_conversation.json`` (or next to
-``memory.db`` when running with a custom memory path).
-
-Key guarantees:
-- Closing/hiding the HUD OR restarting SIRVA.exe restores the exact ongoing conversation
-  (both visible UI messages AND Gemini/OpenJarvis LLM history).
-- Clicking ``NEW`` (or asking for a new conversation) writes an explicit empty active session so
-  subsequent restarts stay clean instead of resurrecting pre-reset rows from ``memory.db``.
+Lifecycle:
+- While SIRVA is open, turns append live to ``~/.sirva/active_conversation.json``.
+- Whenever SIRVA is closed (``✕`` / ``Esc`` / Alt+F4 / quit) or ``NEW`` is clicked,
+  the previous conversation is **archived into long-term memory**
+  (``~/.sirva/conversation_memory.json``) and the active chat resets to a **clean fresh
+  conversation**.
+- On every turn of a fresh conversation, ``build_memory_context()`` injects concise recall
+  of recent & topic-relevant archived conversations so SIRVA remembers everything you talked
+  about previously without cluttering the chat screen!
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import threading
 import uuid
 from datetime import datetime, timezone
@@ -27,19 +29,23 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_CONVERSATION_FILE = APP_DATA_DIR / "active_conversation.json"
 DEFAULT_MAX_MESSAGES = 48  # 24 full user/SIRVA turns
+DEFAULT_MAX_ARCHIVED_SESSIONS = 40
 
 
 class ActiveConversationStore:
-    """Thread-safe, atomic JSON persistence for SIRVA's active conversation thread."""
+    """Thread-safe, atomic JSON persistence for active chats + archived conversation memory."""
 
     def __init__(
         self,
         path: Path | None = None,
         *,
         max_messages: int = DEFAULT_MAX_MESSAGES,
+        max_archived_sessions: int = DEFAULT_MAX_ARCHIVED_SESSIONS,
     ) -> None:
         self.path = Path(path) if path is not None else DEFAULT_CONVERSATION_FILE
+        self.archive_path = self.path.with_name("conversation_memory.json")
         self.max_messages = max(4, int(max_messages))
+        self.max_archived_sessions = max(5, int(max_archived_sessions))
         self._lock = threading.Lock()
 
     def exists(self) -> bool:
@@ -56,44 +62,86 @@ class ActiveConversationStore:
             logger.debug("Could not read active conversation file %s: %s", self.path, exc)
         return {"version": 1, "session_id": uuid.uuid4().hex[:12], "updated_at": "", "messages": []}
 
-    def _write_raw_locked(self, payload: dict[str, Any]) -> None:
+    def _write_json_atomic_locked(self, target: Path, payload: Any) -> None:
         try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            tmp_path = self.path.with_suffix(".json.tmp")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            tmp_path = target.with_name(f"{target.stem}.{threading.get_ident()}.tmp")
             tmp_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
-            os.replace(tmp_path, self.path)
+            os.replace(tmp_path, target)
         except Exception as exc:
-            logger.debug("Failed to persist active conversation to %s: %s", self.path, exc)
+            logger.debug("Failed to persist conversation data to %s: %s", target, exc)
+
+    def _write_raw_locked(self, payload: dict[str, Any]) -> None:
+        self._write_json_atomic_locked(self.path, payload)
+
+    def _read_archive_locked(self) -> list[dict[str, Any]]:
+        if not self.archive_path.exists():
+            return []
+        try:
+            data = json.loads(self.archive_path.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and isinstance(data.get("sessions"), list):
+                return [s for s in data["sessions"] if isinstance(s, dict)]
+            if isinstance(data, list):
+                return [s for s in data if isinstance(s, dict)]
+        except Exception as exc:
+            logger.debug("Could not read archived conversations %s: %s", self.archive_path, exc)
+        return []
+
+    def _write_archive_locked(self, sessions: list[dict[str, Any]]) -> None:
+        payload = {
+            "version": 1,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+            "sessions": sessions[-self.max_archived_sessions :],
+        }
+        self._write_json_atomic_locked(self.archive_path, payload)
+
+    @staticmethod
+    def _clean_message_list(raw_msgs: list[Any], limit: int) -> list[dict[str, str]]:
+        cleaned: list[dict[str, str]] = []
+        for item in raw_msgs:
+            if not isinstance(item, dict):
+                continue
+            role = str(item.get("role", "")).strip().lower()
+            if role in ("assistant", "model"):
+                role = "sirva"
+            if role not in ("user", "sirva"):
+                continue
+            text = str(item.get("text", "")).strip()
+            model_text = str(item.get("model_text", "") or text).strip()
+            if not text and not model_text:
+                continue
+            cleaned.append(
+                {
+                    "role": role,
+                    "text": text or model_text,
+                    "model_text": model_text or text,
+                    "timestamp": str(item.get("timestamp", "")),
+                }
+            )
+        return cleaned[-limit:]
+
+    @staticmethod
+    def _build_session_summary(messages: list[dict[str, str]]) -> tuple[str, str]:
+        first_user = next((m["text"] for m in messages if m.get("role") == "user" and m.get("text")), "")
+        title = (first_user[:72] + "…") if len(first_user) > 72 else (first_user or "Saved Conversation")
+        snippets: list[str] = []
+        for m in messages[-8:]:
+            who = "User" if m.get("role") == "user" else "SIRVA"
+            txt = re.sub(r"\s+", " ", m.get("text", "")).strip()
+            if len(txt) > 140:
+                txt = txt[:139] + "…"
+            if txt:
+                snippets.append(f"{who}: {txt}")
+        return title, " | ".join(snippets)
 
     def load_messages(self) -> list[dict[str, str]]:
-        """Return persisted messages as ordered dicts: {role, text, model_text, timestamp}."""
+        """Return active conversation messages as ordered dicts: {role, text, model_text, timestamp}."""
         with self._lock:
             data = self._read_raw_locked()
-            cleaned: list[dict[str, str]] = []
-            for item in data.get("messages", []):
-                if not isinstance(item, dict):
-                    continue
-                role = str(item.get("role", "")).strip().lower()
-                if role in ("assistant", "model"):
-                    role = "sirva"
-                if role not in ("user", "sirva"):
-                    continue
-                text = str(item.get("text", "")).strip()
-                model_text = str(item.get("model_text", "") or text).strip()
-                if not text and not model_text:
-                    continue
-                cleaned.append(
-                    {
-                        "role": role,
-                        "text": text or model_text,
-                        "model_text": model_text or text,
-                        "timestamp": str(item.get("timestamp", "")),
-                    }
-                )
-            return cleaned[-self.max_messages :]
+            return self._clean_message_list(data.get("messages", []), self.max_messages)
 
     def ui_pairs(self) -> list[tuple[str, str]]:
-        """Return ordered ``('user'|'sirva', display_text)`` pairs for restoring the HUD feed."""
+        """Return ordered ``('user'|'sirva', display_text)`` pairs for the active HUD feed."""
         return [(m["role"], m["text"]) for m in self.load_messages() if m.get("text")]
 
     def append_turn(
@@ -103,7 +151,7 @@ class ActiveConversationStore:
         *,
         model_assistant_text: str | None = None,
     ) -> None:
-        """Append a completed user/SIRVA exchange atomically to disk."""
+        """Append a completed user/SIRVA exchange atomically to the active session."""
         u = (user_text or "").strip()
         a = (assistant_text or "").strip()
         if not u and not a:
@@ -128,7 +176,7 @@ class ActiveConversationStore:
             self._write_raw_locked(payload)
 
     def save_messages(self, messages: list[dict[str, str]]) -> None:
-        """Persist a full message list (used for one-time hydration from legacy memory.db)."""
+        """Persist a full active message list."""
         now = datetime.now(timezone.utc).isoformat()
         with self._lock:
             trimmed = list(messages)[-self.max_messages :]
@@ -140,14 +188,93 @@ class ActiveConversationStore:
             }
             self._write_raw_locked(payload)
 
-    def clear(self) -> None:
-        """Explicitly start a brand-new conversation session (only when the user asks for NEW)."""
+    def archive_current_and_reset(self) -> dict[str, Any] | None:
+        """Save the current active conversation into long-term memory and start a clean new conversation."""
         now = datetime.now(timezone.utc).isoformat()
         with self._lock:
-            payload = {
+            data = self._read_raw_locked()
+            msgs = self._clean_message_list(data.get("messages", []), self.max_messages)
+            archived_entry: dict[str, Any] | None = None
+            if msgs:
+                title, summary = self._build_session_summary(msgs)
+                session_id = str(data.get("session_id") or uuid.uuid4().hex[:12])
+                archived_entry = {
+                    "session_id": session_id,
+                    "archived_at": now,
+                    "title": title,
+                    "turn_count": sum(1 for m in msgs if m["role"] == "user") or len(msgs),
+                    "summary": summary,
+                    "messages": [
+                        {"role": m["role"], "text": m["text"], "timestamp": m.get("timestamp", "")}
+                        for m in msgs
+                    ],
+                }
+                sessions = self._read_archive_locked()
+                # Avoid duplicate archive if same session_id with identical length was already saved
+                sessions = [s for s in sessions if s.get("session_id") != session_id]
+                sessions.append(archived_entry)
+                self._write_archive_locked(sessions)
+
+            fresh_payload = {
                 "version": 1,
                 "session_id": uuid.uuid4().hex[:12],
                 "updated_at": now,
                 "messages": [],
             }
-            self._write_raw_locked(payload)
+            self._write_raw_locked(fresh_payload)
+            return archived_entry
+
+    def list_archived_conversations(self, limit: int = 20) -> list[dict[str, Any]]:
+        """Return newest-first archived conversation sessions saved in memory."""
+        with self._lock:
+            sessions = self._read_archive_locked()
+            return list(reversed(sessions))[: max(1, int(limit))]
+
+    def build_memory_context(self, query: str = "", *, max_sessions: int = 4) -> str:
+        """Build a concise recall block of saved past conversations for Gemini / OpenJarvis."""
+        archived = self.list_archived_conversations(limit=25)
+        if not archived:
+            return ""
+
+        selected: list[dict[str, Any]] = []
+        seen_ids: set[str] = set()
+
+        # 1. Match topic-relevant earlier conversations using keyword overlap
+        q_tokens = {tok for tok in re.findall(r"[a-z0-9]{3,}", (query or "").lower()) if tok not in {"the", "and", "for", "that", "this", "with", "about", "what", "you", "sirva"}}
+        if q_tokens:
+            scored: list[tuple[int, dict[str, Any]]] = []
+            for sess in archived:
+                hay = f"{sess.get('title', '')} {sess.get('summary', '')}".lower()
+                hits = sum(1 for tok in q_tokens if tok in hay)
+                if hits > 0:
+                    scored.append((hits, sess))
+            scored.sort(key=lambda x: x[0], reverse=True)
+            for _hits, sess in scored[:2]:
+                sid = str(sess.get("session_id", ""))
+                if sid not in seen_ids:
+                    seen_ids.add(sid)
+                    selected.append(sess)
+
+        # 2. Always include the most recent saved conversations for seamless recall across closes
+        for sess in archived:
+            if len(selected) >= max_sessions:
+                break
+            sid = str(sess.get("session_id", ""))
+            if sid not in seen_ids:
+                seen_ids.add(sid)
+                selected.append(sess)
+
+        lines: list[str] = []
+        for sess in selected[:max_sessions]:
+            stamp = str(sess.get("archived_at", ""))[:16].replace("T", " ")
+            summary = str(sess.get("summary") or sess.get("title") or "").strip()
+            if summary:
+                lines.append(f"- [{stamp}] {summary[:380]}")
+
+        if not lines:
+            return ""
+        return "[Saved Past Conversations in Memory — recall naturally if relevant]\n" + "\n".join(lines)
+
+    def clear(self) -> None:
+        """Archive any current conversation to memory and start a brand-new empty session."""
+        self.archive_current_and_reset()

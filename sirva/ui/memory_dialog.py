@@ -85,7 +85,21 @@ class MemoryDialog(QDialog):
 
         self._tabs = QTabWidget()
 
-        # Tab 1: History
+        # Tab 1: Saved Conversations (archived automatically into memory whenever SIRVA closes)
+        chats_tab = QWidget()
+        cl = QVBoxLayout(chats_tab)
+        cl.addWidget(QLabel("Conversations automatically saved to memory when SIRVA closes (SIRVA remembers these in new chats):"))
+        self._saved_chats_list = QListWidget()
+        self._saved_chats_list.currentRowChanged.connect(self._on_saved_chat_selected)
+        cl.addWidget(self._saved_chats_list, 1)
+        self._saved_chat_preview = QTextEdit()
+        self._saved_chat_preview.setReadOnly(True)
+        self._saved_chat_preview.setMaximumHeight(140)
+        self._saved_chat_preview.setPlaceholderText("Select a saved conversation above to read the full transcript...")
+        cl.addWidget(self._saved_chat_preview)
+        self._tabs.addTab(chats_tab, "Saved Chats")
+
+        # Tab 2: History
         hist_tab = QWidget()
         hl = QVBoxLayout(hist_tab)
         self._history_list = QListWidget()
@@ -223,7 +237,36 @@ class MemoryDialog(QDialog):
         btn_row.addWidget(close_btn)
         layout.addLayout(btn_row)
 
+    def _on_saved_chat_selected(self, row: int) -> None:
+        if row < 0 or row >= len(getattr(self, "_archived_chats_cache", [])):
+            self._saved_chat_preview.clear()
+            return
+        sess = self._archived_chats_cache[row]
+        lines: list[str] = []
+        for m in sess.get("messages") or []:
+            who = "You" if m.get("role") == "user" else "SIRVA"
+            lines.append(f"{who}: {m.get('text', '')}")
+        self._saved_chat_preview.setPlainText("\n\n".join(lines) or str(sess.get("summary", "")))
+
     def _refresh(self) -> None:
+        # Saved archived conversations
+        self._saved_chats_list.clear()
+        self._saved_chat_preview.clear()
+        self._archived_chats_cache: list[dict[str, Any]] = []
+        if self._brain is not None and hasattr(self._brain, "list_archived_conversations"):
+            self._archived_chats_cache = list(self._brain.list_archived_conversations(limit=30))
+        else:
+            from sirva.memory.conversation_store import ActiveConversationStore
+
+            self._archived_chats_cache = ActiveConversationStore().list_archived_conversations(limit=30)
+        for sess in self._archived_chats_cache:
+            stamp = str(sess.get("archived_at", ""))[:16].replace("T", " ")
+            title = str(sess.get("title") or "Saved Conversation")
+            turns = int(sess.get("turn_count") or 0)
+            self._saved_chats_list.addItem(QListWidgetItem(f"{stamp}  •  {title}  ({turns} turn{'s' if turns != 1 else ''})"))
+        if self._archived_chats_cache:
+            self._saved_chats_list.setCurrentRow(0)
+
         # History
         self._history_list.clear()
         for rec in reversed(self._memory.get_recent_interactions(limit=40)):

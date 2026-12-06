@@ -238,48 +238,17 @@ class SirvaBrain:
         self._model_cooldown_until[model_id] = _time.monotonic() + MODEL_COOLDOWN_SECONDS
 
     def _hydrate_recent_history(self) -> None:
-        """Restore the exact active conversation thread across restarts.
+        """Archive any previous active conversation into long-term memory and start a clean fresh chat.
 
-        Reads ``active_conversation.json`` first so closing & reopening SIRVA resumes the exact
-        ongoing thread, AND clicking ``NEW`` stays empty on restart instead of resurrecting older
-        rows from ``memory.db``. Falls back to ``memory.db`` only on first upgrade when no active
-        conversation file exists yet.
+        Every time SIRVA closes and reopens, the previous conversation is safely preserved in
+        ``conversation_memory.json`` (and injected automatically into prompt memory context)
+        while the new window opens cleanly on a fresh conversation!
         """
-        if self.conversation_store is not None and self.conversation_store.exists():
+        if self.conversation_store is not None:
             try:
-                saved = self.conversation_store.load_messages()
-                with self._history_lock:
-                    for item in saved:
-                        role = "user" if item["role"] == "user" else "model"
-                        txt = item.get("model_text") or item.get("text") or ""
-                        if txt:
-                            self._history.append(types.Content(role=role, parts=[types.Part.from_text(text=txt)]))
-                    self._trim_history_locked()
+                self.conversation_store.archive_current_and_reset()
             except Exception as exc:
-                logger.debug("Could not hydrate active conversation store: %s", exc)
-            return
-
-        if self.memory is None:
-            return
-        try:
-            recent = self.memory.get_recent_interactions(limit=12)
-            seed_msgs: list[dict[str, str]] = []
-            with self._history_lock:
-                for rec in recent:
-                    if rec.success and rec.user_text and rec.assistant_text:
-                        self._history.append(
-                            types.Content(role="user", parts=[types.Part.from_text(text=rec.user_text)])
-                        )
-                        self._history.append(
-                            types.Content(role="model", parts=[types.Part.from_text(text=rec.assistant_text)])
-                        )
-                        seed_msgs.append({"role": "user", "text": rec.user_text, "model_text": rec.user_text, "timestamp": rec.timestamp})
-                        seed_msgs.append({"role": "sirva", "text": rec.assistant_text, "model_text": rec.assistant_text, "timestamp": rec.timestamp})
-                self._trim_history_locked()
-            if self.conversation_store is not None and seed_msgs:
-                self.conversation_store.save_messages(seed_msgs)
-        except Exception as exc:
-            logger.debug("Could not hydrate recent history: %s", exc)
+                logger.debug("Could not archive previous conversation on startup: %s", exc)
 
     def get_ui_conversation(self) -> list[tuple[str, str]]:
         """Return persisted ('user'|'sirva', clean_text) pairs to restore the visible HUD feed."""
@@ -477,12 +446,23 @@ class SirvaBrain:
 
         threading.Thread(target=_ping, name="SirvaEdgePrewarm", daemon=True).start()
 
-    def clear_history(self) -> None:
-        """Reset in-RAM conversational memory AND persisted active conversation session."""
+    def archive_and_start_new_conversation(self) -> dict[str, Any] | None:
+        """Archive the current conversation into long-term memory and start a clean fresh chat."""
         with self._history_lock:
             self._history.clear()
         if self.conversation_store is not None:
-            self.conversation_store.clear()
+            return self.conversation_store.archive_current_and_reset()
+        return None
+
+    def list_archived_conversations(self, limit: int = 20) -> list[dict[str, Any]]:
+        """Return newest-first archived past conversations saved in memory."""
+        if self.conversation_store is not None:
+            return self.conversation_store.list_archived_conversations(limit=limit)
+        return []
+
+    def clear_history(self) -> None:
+        """Archive the active conversation into memory and reset in-RAM history for a fresh chat."""
+        self.archive_and_start_new_conversation()
 
     def _trim_history_locked(self) -> None:
         max_items = self._max_history_turns * 2
@@ -861,12 +841,23 @@ class SirvaBrain:
         user_parts: list[types.Part] = []
 
         # Inject adaptive learned memory (routines, preferences, habits, TF-IDF similar past episodes)
-        adaptive_block = ""
+        # PLUS saved past conversations archived when SIRVA was closed!
+        adaptive_parts: list[str] = []
         if self.memory is not None and self.config.learning_enabled:
             try:
-                adaptive_block = self.memory.build_adaptive_context(cleaned_input, active_window=active_win)
+                mem_ctx = self.memory.build_adaptive_context(cleaned_input, active_window=active_win)
+                if mem_ctx:
+                    adaptive_parts.append(mem_ctx)
             except Exception as exc:
                 logger.debug("Adaptive context build skipped: %s", exc)
+        if self.conversation_store is not None:
+            try:
+                conv_mem = self.conversation_store.build_memory_context(cleaned_input)
+                if conv_mem:
+                    adaptive_parts.append(conv_mem)
+            except Exception as exc:
+                logger.debug("Archived conversation memory skipped: %s", exc)
+        adaptive_block = "\n\n".join(adaptive_parts)
 
         # Inject real-time local date/time + acoustic vocal tone & accent adaptation hints
         from datetime import datetime
