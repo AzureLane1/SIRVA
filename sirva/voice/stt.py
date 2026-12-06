@@ -219,11 +219,58 @@ class _CommandEndpointTracker:
             return True
         if self.total_frames >= self.max_frames:
             return True
-        if self.total_frames >= 18 and self.low_energy_frames >= max(self.post_silence_frames + 10, 38):
+        if self.total_frames >= 16 and self.low_energy_frames >= max(self.post_silence_frames + 6, 24):
             return True
-        if vosk_has_text and self.vosk_stall_frames >= max(self.post_silence_frames + 4, 30):
+        if vosk_has_text and self.vosk_stall_frames >= max(self.post_silence_frames + 1, 16):
             return True
         return False
+
+
+# Crisp, unambiguous greetings & short control commands that streamed Vosk already decodes
+# locally in 0ms — skipping the 1–3s cloud STT round-trip gives Siri-like <1s responses!
+_INSTANT_VOSK_PHRASES: frozenset[str] = frozenset(
+    {
+        "good morning",
+        "good afternoon",
+        "good evening",
+        "good night",
+        "hi",
+        "hello",
+        "hey",
+        "how are you",
+        "what's up",
+        "whats up",
+        "thank you",
+        "thanks",
+        "bye",
+        "goodbye",
+        "see you",
+        "no thanks",
+        "no thank you",
+        "that's all",
+        "thats all",
+        "never mind",
+        "nevermind",
+        "yes",
+        "no",
+        "stop",
+        "cancel",
+        "mute",
+        "unmute",
+        "pause",
+        "resume",
+        "pause music",
+        "play music",
+        "next song",
+        "skip song",
+        "previous song",
+        "what time is it",
+        "what's the time",
+        "check battery",
+        "lock screen",
+        "show desktop",
+    }
+)
 
 
 class VoiceListener:
@@ -237,7 +284,7 @@ class VoiceListener:
         ambient_duration: float = 0.45,
         listen_timeout: float = 8.0,
         phrase_time_limit: float = 18.0,
-        post_speech_silence: float = 0.85,
+        post_speech_silence: float = 0.55,
         on_wake: Callable[[WakeMatch], None] | None = None,
         on_level: Callable[[float], None] | None = None,
         on_error: Callable[[str], None] | None = None,
@@ -250,7 +297,7 @@ class VoiceListener:
         self.ambient_duration = ambient_duration
         self.listen_timeout = listen_timeout
         self.phrase_time_limit = phrase_time_limit
-        self.post_speech_silence = max(0.5, min(5.0, float(post_speech_silence)))
+        self.post_speech_silence = max(0.35, min(5.0, float(post_speech_silence)))
         self._active_listen_timeout: float = listen_timeout
         self._on_wake = on_wake
         self._on_level = on_level
@@ -515,7 +562,7 @@ class VoiceListener:
         if not is_internet_available():
             return ""
         dur_sec = len(pcm_bytes) / float(SAMPLE_RATE * 2)
-        req_timeout = max(5.0, min(12.0, dur_sec * 1.1 + 3.5))
+        req_timeout = max(3.5, min(10.0, dur_sec * 1.1 + 2.5))
         self._recognizer.operation_timeout = req_timeout
         audio_data = sr.AudioData(pcm_bytes, SAMPLE_RATE, 2)
         try:
@@ -566,17 +613,22 @@ class VoiceListener:
         return text.strip()
 
     def _transcribe_pcm(self, pcm_bytes: bytes, predecoded_offline: str = "") -> str:
-        """Context-aware multimodal hybrid transcription (Option A — Antigravity-style accuracy):
-        - Online Tier 1: Gemini Flash-Lite native multimodal audio FIRST (~0.8–1.4s, 6.5s cap)
-          with active-window & personal vocabulary hints so full sentence context resolves
-          accents, Taglish, homophones, and technical terms ('microgreens', 'AI and automation').
-        - Online Tier 2: Google Web Speech (`en-US`, bundled `flac-win32.exe` + L16 fallback)
-          immediately if Gemini audio is unavailable or empty.
-        - Offline Tier 3/4: faster-whisper -> streamed Vosk -> one-shot Vosk.
+        """Siri-speed hybrid multimodal transcription:
+        - Tier 0 (0ms!): Crisp unambiguous phrases already decoded by streamed Vosk
+          (e.g. 'good morning', 'how are you', 'thanks', 'stop', 'mute') return in 0ms!
+        - Tier 1 (Online): Gemini Flash-Lite native multimodal audio with vocabulary hints
+          for accurate accents, Taglish, homophones, and technical terms ('microgreens', 'Open YouTube').
+        - Tier 2 (Online fallback): Google Web Speech (`en-US`, bundled `flac-win32.exe` + L16 fallback).
+        - Tier 3/4 (Offline): faster-whisper -> streamed Vosk -> one-shot Vosk.
         """
         offline_clean = self._dedupe_repeated_phrase(predecoded_offline)
         if not pcm_bytes:
             self.last_stt_engine = "vosk_offline" if offline_clean else ""
+            return offline_clean
+
+        dur_sec = len(pcm_bytes) / float(SAMPLE_RATE * 2)
+        if offline_clean and dur_sec < 2.5 and offline_clean.lower().strip("?!. ") in _INSTANT_VOSK_PHRASES:
+            self.last_stt_engine = "vosk_instant"
             return offline_clean
 
         if is_internet_available():
@@ -822,7 +874,7 @@ class VoiceListener:
                             vosk_wake_silence = 0
                             vosk_wake_frames_fed = 0
 
-                        post_silence_frames = max(14, int(self.post_speech_silence * 1000 / FRAME_MS))
+                        post_silence_frames = max(12, int(self.post_speech_silence * 1000 / FRAME_MS))
                         cmd_max_frames = int(self.phrase_time_limit * 1000 / FRAME_MS)
 
                         if not cmd_speech_seen:

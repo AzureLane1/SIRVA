@@ -322,7 +322,7 @@ class SirvaBrain:
         return None
 
     def _get_audio_client(self) -> Any | None:
-        """Dedicated tight-timeout (6.5s) Gemini client for snappy real-time audio transcription."""
+        """Dedicated tight-timeout (4.0s) Gemini client for Siri-speed real-time audio transcription."""
         if self._injected_client and self._client is not None:
             return self._client
         if self._audio_client is not None:
@@ -330,13 +330,13 @@ class SirvaBrain:
         retry_opt = types.HttpRetryOptions(attempts=1) if hasattr(types, "HttpRetryOptions") else None
         if self.config.has_api_key:
             key = self.config.gemini_api_key.strip()
-            http_opts = types.HttpOptions(timeout=6_500, retry_options=retry_opt)
+            http_opts = types.HttpOptions(timeout=4_000, retry_options=retry_opt)
             self._audio_client = genai.Client(api_key=key, vertexai=self.config.use_vertex_ai, http_options=http_opts)
             return self._audio_client
         if self.config.has_cloud_backend:
             http_opts = types.HttpOptions(
                 base_url=self.config.backend_url.strip().rstrip("/"),
-                timeout=6_500,
+                timeout=4_000,
                 retry_options=retry_opt,
             )
             self._audio_client = genai.Client(
@@ -502,6 +502,7 @@ class SirvaBrain:
         contents: list[types.Content],
         gen_config: types.GenerateContentConfig,
         *,
+        preferred_model: str | None = None,
         on_stream_text: Callable[[str], None] | None = None,
         on_stream_sentence: Callable[[str], None] | None = None,
         cancel_event: threading.Event | None = None,
@@ -514,7 +515,7 @@ class SirvaBrain:
         """
         stream_fn = getattr(client.models, "generate_content_stream", None)
         if not callable(stream_fn) or (on_stream_text is None and on_stream_sentence is None):
-            resp = self._call_model_with_fallback(client, contents, gen_config)
+            resp = self._call_model_with_fallback(client, contents, gen_config, preferred_model=preferred_model)
             cands = getattr(resp, "candidates", None) or []
             m_content = cands[0].content if cands else None
             f_calls = list(getattr(resp, "function_calls", None) or [])
@@ -524,7 +525,7 @@ class SirvaBrain:
         import re as _re
         import time as _time
 
-        candidates = self._candidate_models()
+        candidates = self._candidate_models(preferred=preferred_model)
         last_exc: Exception | None = None
 
         for idx, model_id in enumerate(candidates):
@@ -533,6 +534,7 @@ class SirvaBrain:
 
             acc_text_parts: list[str] = []
             sent_buf = ""
+            emitted_any_sentence = False
             all_fcs: list[Any] = []
             all_parts: list[Any] = []
             last_ui_emit = 0.0
@@ -562,7 +564,7 @@ class SirvaBrain:
                         acc_text_parts.append(chunk_txt)
                         full_so_far = "".join(acc_text_parts)
                         now = _time.monotonic()
-                        if on_stream_text is not None and (now - last_ui_emit >= 0.045):
+                        if on_stream_text is not None and (now - last_ui_emit >= 0.04):
                             last_ui_emit = now
                             try:
                                 on_stream_text(full_so_far)
@@ -571,15 +573,24 @@ class SirvaBrain:
 
                         if on_stream_sentence is not None:
                             sent_buf += chunk_txt
-                            # Emit complete sentences immediately while Gemini is still generating!
+                            # Emit complete sentences (and the very first natural clause >= 24 chars)
+                            # immediately while Gemini is still streaming for Siri-like speed!
                             while True:
                                 m = _re.search(r"([.!?](?=\s)|\n)", sent_buf)
-                                if not m:
+                                if not m and not emitted_any_sentence and len(sent_buf) >= 24:
+                                    m = _re.search(r"(\s—\s|,\s(?=[A-Za-z]))", sent_buf[18:])
+                                    if m:
+                                        cut = 18 + m.end()
+                                    else:
+                                        break
+                                elif m:
+                                    cut = m.end()
+                                else:
                                     break
-                                cut = m.end()
                                 candidate_s = sent_buf[:cut].strip()
                                 sent_buf = sent_buf[cut:].lstrip()
-                                if len(candidate_s) >= 10:
+                                if len(candidate_s) >= 8:
+                                    emitted_any_sentence = True
                                     try:
                                         on_stream_sentence(candidate_s)
                                     except Exception:
@@ -896,9 +907,9 @@ class SirvaBrain:
 
         from sirva.ai.knowledge_datasets import THINKING_AND_RESPONSE_CALIBRATION
 
-        selected_tools = toolset.select_tools_for(cleaned_input, has_vision=used_vision)
+        low_in = cleaned_input.lower().strip("?!. ")
         is_long_writing = any(
-            k in cleaned_input.lower()
+            k in low_in
             for k in (
                 "essay", "report", "write a", "write me", "article", "paragraph",
                 "humanize", "rewrite", "rephrase", "draft", "compose", "letter",
@@ -906,11 +917,54 @@ class SirvaBrain:
                 "explain in detail", "step by step",
             )
         )
+        # Zero-Tool Conversational Fast-Lane: when the user is having a pure conversation (no
+        # desktop/file/app/office/web/memory/screen action keywords and not answering a recent
+        # tool-result follow-up), omitting 15–78 tool schemas cuts Gemini TTFT latency by 2–3x!
+        _recent_had_tool = False
+        if working_contents and len(working_contents) >= 2:
+            prev_parts = getattr(working_contents[-2], "parts", None) or []
+            _recent_had_tool = any("[Recent Tool Results:" in str(getattr(p, "text", "")) for p in prev_parts)
+
+        _tool_intent_re = (
+            r"\b(open|close|quit|launch|start|run|bright|dim|volume|mute|unmute|music|song|play|pause|skip|"
+            r"file|folder|pdf|doc|docx|ppt|pptx|word|excel|powerpoint|onenote|slide|type|write|humanize|"
+            r"rewrite|header|note|sticky|remind|timer|alarm|battery|cpu|ram|disk|wifi|ip|cmd|process|"
+            r"lock|sleep|desktop|window|snap|screen|screenshot|update|news|weather|forecast|define|"
+            r"convert|calculate|time|clock|youtube|google|scholar|journal|paper|research|search|website|"
+            r"drive|sync|remember|routine|preset|mode|jarvis|openjarvis|digest|skill|ollama|index|"
+            r"clipboard|copy|paste|shortcut|check|look at|inspect|read|save|delete|find|locate|"
+            r"yes|yeah|yep|sure|do it|go ahead|first one|second one)\b"
+        )
+        import re as _conv_re
+
+        is_pure_chat = (
+            not used_vision
+            and not force_vision
+            and not _recent_had_tool
+            and not _conv_re.search(_tool_intent_re, low_in)
+        )
+        is_quick_banter = (
+            is_pure_chat
+            and not is_long_writing
+            and len(low_in.split()) <= 8
+            and bool(
+                _conv_re.match(
+                    r"^(?:hi|hello|hey|good night|what'?s up|whats up|how are you|how'?s it going|"
+                    r"how'?s your day|thank you|thanks|thx|i'?m good|i'?m fine|i'?m tired|nice|cool|"
+                    r"awesome|haha|lol|yo|sup|good job|great job)\b",
+                    low_in,
+                )
+            )
+        )
+        preferred_stream_model = FALLBACK_MODEL if is_quick_banter else None
+
         gen_kwargs: dict[str, Any] = {
             "system_instruction": f"{SYSTEM_PROMPT}\n\n{THINKING_AND_RESPONSE_CALIBRATION}",
-            "tools": selected_tools,
-            "automatic_function_calling": types.AutomaticFunctionCallingConfig(disable=True),
         }
+        if not is_pure_chat:
+            selected_tools = toolset.select_tools_for(cleaned_input, has_vision=used_vision)
+            gen_kwargs["tools"] = selected_tools
+            gen_kwargs["automatic_function_calling"] = types.AutomaticFunctionCallingConfig(disable=True)
         if not is_long_writing:
             gen_kwargs["max_output_tokens"] = 480
         gen_config = types.GenerateContentConfig(**gen_kwargs)
@@ -927,6 +981,7 @@ class SirvaBrain:
                         client,
                         working_contents,
                         gen_config,
+                        preferred_model=preferred_stream_model,
                         on_stream_text=on_stream_text,
                         on_stream_sentence=on_stream_sentence,
                         cancel_event=cancel_event,
@@ -943,6 +998,7 @@ class SirvaBrain:
                             client,
                             working_contents,
                             gen_config,
+                            preferred_model=preferred_stream_model,
                             on_stream_text=on_stream_text,
                             on_stream_sentence=on_stream_sentence,
                             cancel_event=cancel_event,

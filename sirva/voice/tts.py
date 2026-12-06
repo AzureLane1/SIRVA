@@ -378,7 +378,7 @@ class SpeechEngine:
         with self._lock:
             self._stop_event.clear()
             sentences = split_into_sentences(spoken)
-            if len(sentences) >= 2 and len(spoken) > 105:
+            if len(sentences) >= 2 and len(spoken) > 55:
                 sess = StreamingSpeechSession(self)
                 for s in sentences:
                     if self._stop_event.is_set():

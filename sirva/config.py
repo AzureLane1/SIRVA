@@ -72,7 +72,7 @@ class SirvaConfig:
     ambient_noise_duration: float = 0.45
     listen_timeout: float = 8.0
     phrase_time_limit: float = 18.0
-    post_speech_silence: float = 0.85
+    post_speech_silence: float = 0.55
     wake_responses: list[str] = field(
         default_factory=lambda: [
             "At your service. What can I do for you?",
@@ -124,9 +124,9 @@ class SirvaConfig:
         if cfg.energy_threshold == 300:
             cfg.energy_threshold = 90
 
-        # Auto-upgrade old default post-speech pauses -> balanced crisp 1.1s
-        if any(abs(float(cfg.post_speech_silence) - old) < 0.05 for old in (0.9, 1.35, 2.0)):
-            cfg.post_speech_silence = 1.1
+        # Auto-upgrade old slow post-speech pauses -> Siri-fast 0.55s
+        if any(abs(float(cfg.post_speech_silence) - old) < 0.05 for old in (0.85, 0.9, 1.1, 1.35, 2.0)):
+            cfg.post_speech_silence = 0.55
 
         # Normalize OpenJarvis routing mode
         if cfg.openjarvis_mode.strip().lower() not in ("hybrid", "local_first", "cloud_only"):

@@ -59,14 +59,22 @@ How you converse:
 
     fun exportHistory(): List<Pair<String, String>> = history.toList()
 
-    private fun candidateModels(): List<String> {
+    private fun candidateModels(preferred: String? = null): List<String> {
         val raw = LinkedHashSet<String>()
+        if (!preferred.isNullOrBlank()) raw.add(preferred)
         raw.add(config.model)
         raw.addAll(FALLBACK_MODELS)
         val now = System.currentTimeMillis()
         val healthy = raw.filter { now >= (modelCooldownUntil[it] ?: 0L) }
         val cooled = raw.filter { it !in healthy }
         return healthy + cooled
+    }
+
+    private fun isQuickCasualChat(text: String): Boolean {
+        val low = text.trim().lowercase().trimEnd('?', '!', '.', ' ')
+        if (low.split(Regex("\\s+")).size > 8) return false
+        return Regex("^(?:hi|hello|hey|good night|what'?s up|whats up|how are you|how'?s it going|how'?s your day|thank you|thanks|thx|i'?m good|i'?m fine|i'?m tired|nice|cool|awesome|haha|lol|yo|sup|good job|great job)\\b")
+            .containsMatchIn(low)
     }
 
     private fun isTransientHttp(code: Int): Boolean = code == 429 || code == 503 || code == 504
@@ -193,7 +201,8 @@ How you converse:
     ): String {
         val personalKey = config.geminiApiKey
         val payloadStr = buildPayload(userText, memoryContext, voiceProfile, accentHint).toString()
-        val candidates = candidateModels()
+        val fastModel = if (isQuickCasualChat(userText)) "gemini-3.5-flash-lite" else null
+        val candidates = candidateModels(preferred = fastModel)
         var lastErr: Exception? = null
 
         for ((idx, model) in candidates.withIndex()) {

@@ -174,3 +174,58 @@ def test_command_endpoint_tracker_ignores_single_click_and_preserves_mid_sentenc
 
     assert finished_at is not None
     assert finished_at <= 32
+
+
+def test_siri_speed_config_migration_instant_stt_and_zero_tool_chat_fast_lane(tmp_path, monkeypatch):
+    """Verify sub-second Siri-speed optimizations across config migration, 0ms STT, and zero-tool chat."""
+    import json
+    from types import SimpleNamespace
+    from sirva.ai.brain import SirvaBrain
+    from sirva.config import SirvaConfig
+    from sirva.tools.sticky_notes_store import StickyNoteStore
+    from sirva.voice import stt as stt_mod
+    from sirva.voice.stt import SAMPLE_RATE, VoiceListener
+
+    # 1. Existing users with saved 1.1s / 2.0s post_speech_silence auto-upgrade to Siri-fast 0.55s
+    cfg_file = tmp_path / "config.json"
+    cfg_file.write_text(json.dumps({"post_speech_silence": 1.1}), encoding="utf-8")
+    loaded = SirvaConfig.load(config_path=cfg_file)
+    assert abs(loaded.post_speech_silence - 0.55) < 0.01
+
+    # 2. 0ms instant Vosk fast-accept for unambiguous crisp phrases ('good morning', 'how are you', 'thanks')
+    vl = VoiceListener(wake_word="sirva")
+    cloud_calls = {"n": 0}
+    vl.set_cloud_audio_transcriber(lambda _p, _sr, hint_vocab=None: (cloud_calls.__setitem__("n", cloud_calls["n"] + 1) or "x"))
+    monkeypatch.setattr(stt_mod, "is_internet_available", lambda force_check=False: True)
+    short_pcm = b"\x02\x00" * int(SAMPLE_RATE * 0.9)
+    assert vl._transcribe_pcm(short_pcm, predecoded_offline="good morning") == "good morning"
+    assert vl.last_stt_engine == "vosk_instant"
+    assert cloud_calls["n"] == 0
+
+    # 3. Zero-tool conversational fast-lane + Flash-Lite quick banter routing in SirvaBrain
+    seen: list[tuple[str, object]] = []
+
+    class _FastModels:
+        def generate_content(self, *, model, contents, config):
+            seen.append((model, getattr(config, "tools", None)))
+            return SimpleNamespace(
+                text="Doing great! How's your morning going?",
+                function_calls=[],
+                candidates=[SimpleNamespace(content=SimpleNamespace(parts=[]))],
+            )
+
+    brain = SirvaBrain(
+        SirvaConfig(),
+        StickyNoteStore(storage_path=tmp_path / "notes.json"),
+        client=SimpleNamespace(models=_FastModels()),
+    )
+    r_chat = brain.ask("Hey, how are you?")
+    assert "morning" in r_chat.text.lower()
+    assert seen[-1][0] == "gemini-3.5-flash-lite"
+    assert seen[-1][1] is None  # ZERO tool schemas sent for pure casual conversation!
+
+    # Action commands still include tools and run on primary model
+    brain.ask("Open Word, write me a 4 paragraph essay about AI")
+    assert seen[-1][0] == "gemini-4-hydrogen"
+    assert seen[-1][1] is not None and len(seen[-1][1]) >= 20
+

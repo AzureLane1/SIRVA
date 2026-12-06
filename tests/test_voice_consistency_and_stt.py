@@ -450,11 +450,11 @@ def test_brain_transcribe_audio_pcm_wraps_wav_and_injects_context_hints(tmp_path
     assert seen_wav["mime"] == "audio/wav"
     assert seen_wav["data"][:4] == b"RIFF"
 
-    # Dedicated live audio client uses tight 6.5s timeout + single attempt
+    # Dedicated live audio client uses tight 4.0s timeout + single attempt
     live_brain = SirvaBrain(SirvaConfig(gemini_api_key="test-key"), store)
     audio_cli = live_brain._get_audio_client()
     assert audio_cli is not None
-    assert audio_cli._api_client._http_options.timeout == 6500
+    assert audio_cli._api_client._http_options.timeout == 4000
     assert audio_cli._api_client._http_options.retry_options.attempts == 1
 
     class UnsupportedModels:

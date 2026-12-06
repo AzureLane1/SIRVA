@@ -711,7 +711,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     }
                     val baseText = if (trailing.isNotBlank()) trailing else heard
                     val normBase = AccentNormalizer.normalize(baseText, includeWake = false).normalized
-                    if (normBase.split(Regex("\\s+")).size >= 4) {
+                    if (normBase.split(Regex("\\s+")).size >= 6) {
                         statusLabel.text = "Refining transcript..."
                         scope.launch {
                             val refined = withContext(Dispatchers.IO) {
@@ -740,7 +740,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "en-US")
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2000L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 750L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 650L)
         }
         speechRecognizer?.startListening(intent)
     }
