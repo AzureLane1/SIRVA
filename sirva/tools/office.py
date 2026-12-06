@@ -248,8 +248,37 @@ def read_open_word_document() -> dict[str, Any]:
         return {"ok": False, "error": f"Could not read open Word document: {exc}"}
 
 
+def _get_or_create_office_app(prog_id: str, *, retries: int = 2) -> Any:
+    """Attach to a running Office app (retrying briefly if mid-launch), or launch it visibly via COM.
+
+    Launching via ``CreateObject`` bypasses the Office Start Screen cleanly so writing into Word,
+    PowerPoint, or Excel works immediately even if the app was closed or launched 100ms ago!
+    """
+    _com_init()
+    import comtypes.client
+
+    for attempt in range(max(1, retries)):
+        try:
+            app = comtypes.client.GetActiveObject(prog_id)
+            try:
+                app.Visible = True
+            except Exception:
+                pass
+            return app
+        except Exception:
+            if attempt + 1 < retries:
+                time.sleep(0.25)
+
+    app = comtypes.client.CreateObject(prog_id)
+    try:
+        app.Visible = True
+    except Exception:
+        pass
+    return app
+
+
 def write_in_word(content: str, heading: str = "", position: str = "bottom") -> dict[str, Any]:
-    """Write or update text cleanly inside the open Microsoft Word document.
+    """Write or update text cleanly inside Microsoft Word (auto-opens a blank document if Word isn't open yet!).
 
     * ``position='top'``: Inserts at the very top of the document above existing text (ideal for Name/Section/Date headers!).
     * ``position='replace'``: Cleanly replaces the entire Word document (ideal for 'humanize it' / 'rewrite it' / 'make it longer'!).
@@ -266,12 +295,9 @@ def write_in_word(content: str, heading: str = "", position: str = "bottom") -> 
     if _looks_like_document_header(full_text) and pos in ("cursor", "bottom"):
         pos = "top"
 
-    # 1. Try direct Word COM API (with CoInitialize so background threads succeed cleanly!)
+    # 1. Direct Word COM API (attaches to open Word OR launches Word visibly with a fresh blank doc!)
     try:
-        _com_init()
-        import comtypes.client
-
-        word = comtypes.client.GetActiveObject("Word.Application")
+        word = _get_or_create_office_app("Word.Application", retries=2)
         if word.Documents.Count == 0:
             word.Documents.Add()
         doc = word.ActiveDocument
@@ -298,6 +324,11 @@ def write_in_word(content: str, heading: str = "", position: str = "bottom") -> 
                 sel.TypeText(para)
                 sel.TypeParagraph()
 
+        try:
+            word.Activate()
+        except Exception:
+            pass
+
         return {
             "ok": True,
             "method": "word_com",
@@ -318,7 +349,7 @@ def add_powerpoint_slide(
     bullets: list[str] | str = "",
     speaker_notes: str = "",
 ) -> dict[str, Any]:
-    """Add a new slide with title, bullet points, and optional speaker notes to open PowerPoint."""
+    """Add a new slide with title, bullet points, and optional speaker notes to Microsoft PowerPoint (auto-opens if needed)."""
     if platform.system() != "Windows":
         return {"ok": False, "error": "Microsoft PowerPoint automation is configured for Windows."}
 
@@ -328,11 +359,9 @@ def add_powerpoint_slide(
     else:
         bullet_list = [ln.lstrip("-•* ").strip() for ln in str(bullets).splitlines() if ln.strip()]
 
-    # 1. Try direct PowerPoint COM automation
+    # 1. Try direct PowerPoint COM automation (attach or auto-launch visibly)
     try:
-        import comtypes.client
-
-        ppt = comtypes.client.GetActiveObject("PowerPoint.Application")
+        ppt = _get_or_create_office_app("PowerPoint.Application", retries=2)
         if ppt.Presentations.Count == 0:
             prs = ppt.Presentations.Add()
         else:
@@ -351,6 +380,10 @@ def add_powerpoint_slide(
                 slide.NotesPage.Shapes.Placeholders.Item(2).TextFrame.TextRange.Text = speaker_notes.strip()
             except Exception:
                 pass
+        try:
+            ppt.Activate()
+        except Exception:
+            pass
 
         return {
             "ok": True,
@@ -374,7 +407,7 @@ def write_in_excel(
     value: str = "",
     table_json: str = "",
 ) -> dict[str, Any]:
-    """Write a value, formula (e.g. '=SUM(B2:B10)'), or 2D JSON table into active Microsoft Excel."""
+    """Write a value, formula (e.g. '=SUM(B2:B10)'), or 2D JSON table into Microsoft Excel (auto-opens if needed)."""
     if platform.system() != "Windows":
         return {"ok": False, "error": "Microsoft Excel automation is configured for Windows."}
 
@@ -387,11 +420,9 @@ def write_in_excel(
         except json.JSONDecodeError:
             rows = None
 
-    # 1. Try direct Excel COM automation
+    # 1. Try direct Excel COM automation (attach or auto-launch visibly)
     try:
-        import comtypes.client
-
-        excel = comtypes.client.GetActiveObject("Excel.Application")
+        excel = _get_or_create_office_app("Excel.Application", retries=2)
         if excel.Workbooks.Count == 0:
             excel.Workbooks.Add()
         sheet = excel.ActiveSheet

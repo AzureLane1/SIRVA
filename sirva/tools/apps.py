@@ -255,7 +255,7 @@ def open_app(app_name: str) -> dict[str, Any]:
     if match is None:
         return {
             "ok": False,
-            "error": f"I couldn't find an installed app matching '{app_name}'. Try list_installed_applications to check exact names.",
+            "error": f"I couldn't find an installed app matching '{app_name}'. Try the exact app name or ask me to list your installed apps.",
         }
 
     display_name, target, kind = match

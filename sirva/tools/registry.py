@@ -1339,8 +1339,10 @@ class SirvaToolset:
             self.list_open_windows,
         ]
 
-        # Multi-step or broad routine requests get full toolset
-        if any(k in low for k in (" and ", " then ", "routine", "preset", "mode", "workflow", "everything")):
+        # Multi-step or broad routine requests get full toolset (including comma-chained actions!)
+        if any(k in low for k in (" and ", " then ", "routine", "preset", "mode", "workflow", "everything")) or (
+            "," in low and any(v in low for v in ("open ", "write ", "type ", "create ", "add ", "set ", "close ", "humanize"))
+        ):
             return self.all_tools()
 
         if any(k in low for k in ("bright", "dim", "dark", "volume", "mute", "sound", "audio", "music", "song", "spotify", "play", "pause")):

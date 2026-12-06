@@ -899,7 +899,12 @@ class SirvaBrain:
         selected_tools = toolset.select_tools_for(cleaned_input, has_vision=used_vision)
         is_long_writing = any(
             k in cleaned_input.lower()
-            for k in ("essay", "report", "write a", "article", "paragraph", "code", "script", "explain in detail", "step by step")
+            for k in (
+                "essay", "report", "write a", "write me", "article", "paragraph",
+                "humanize", "rewrite", "rephrase", "draft", "compose", "letter",
+                "email", "story", "poem", "slide", "code", "script",
+                "explain in detail", "step by step",
+            )
         )
         gen_kwargs: dict[str, Any] = {
             "system_instruction": f"{SYSTEM_PROMPT}\n\n{THINKING_AND_RESPONSE_CALIBRATION}",

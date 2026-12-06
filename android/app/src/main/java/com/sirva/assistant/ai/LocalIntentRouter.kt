@@ -38,6 +38,19 @@ class LocalIntentRouter(
             .trim()
         val noQ = cleaned.trimEnd('?', '!', '.', ' ')
 
+        // In fastPath mode (online), never hijack multi-step / comma-chained / creative writing prompts!
+        if (fastPath) {
+            if (Regex("\\b(?:and\\s+then|then|also)\\b").containsMatchIn(noQ)) {
+                return RouteResult(false, "")
+            }
+            if (Regex("[;,]\\s*(?:and\\s+)?(?:please\\s+)?(?:open|close|set|turn|dim|mute|unmute|pause|play|write|type|draft|compose|humanize|rewrite|summarize|explain|create|add|make|search|find)\\b").containsMatchIn(noQ)) {
+                return RouteResult(false, "")
+            }
+            if (Regex("\\b(essay|paragraphs?|articles?|poems?|story|stories|humanize|rewrite|rephrase|paraphrase|summarize|brainstorm|compare|analyze|explain\\s+how|explain\\s+why|write\\s+(?:me\\s+)?(?:a|an|the|\\d+))\\b").containsMatchIn(noQ)) {
+                return RouteResult(false, "")
+            }
+        }
+
         // 1. Creator & greetings (let Gemini converse naturally when online!)
         if (Regex("\\b(who created you|who made you|who built you|your creator|who designed you)\\b").containsMatchIn(cleaned)) {
             return RouteResult(true, "I was created by ${SirvaConfig.CREATOR_NAME}!")
@@ -194,7 +207,7 @@ class LocalIntentRouter(
         }
 
         // 10. Hardware Diagnostics & Google Drive Two-Way Sync
-        if (Regex("\\b(battery\\s+health|battery\\s+report|battery|charge|charging)\\b").containsMatchIn(cleaned)) {
+        if (Regex("\\b(battery\\s+health|battery\\s+report|battery|charge|charging)\\b").containsMatchIn(cleaned) && noQ.split(" ").size <= 8) {
             return wrap(device.checkBatteryHealth())
         }
         if (Regex("\\b(system\\s+status|system\\s+info|phone\\s+status|ram\\s+usage|storage\\s+space|check\\s+ram)\\b").containsMatchIn(cleaned)) {
@@ -208,16 +221,21 @@ class LocalIntentRouter(
             return RouteResult(true, r.message, listOf(r.badge), RichCardData("metric", "Google Drive Sync", "SirvaData/sirva_cloud_sync.json", if (r.ok) "Synced" else "Setup Needed"))
         }
 
-        // 11. Open ANY Android App
+        // 11. Open ANY Android App (only crisp single app names, never multi-clause commands!)
         Regex("^(?:open|launch|start)\\s+(.+)$").find(noQ)?.let { m ->
-            return wrap(device.openApp(m.groupValues[1]))
+            val target = m.groupValues[1].trim()
+            if ("," !in target && ";" !in target && target.split(" ").size <= 4) {
+                val res = device.openApp(target)
+                if (res.ok || !fastPath) return wrap(res)
+                return RouteResult(false, "")
+            }
         }
 
         // 12. Time & Sticky Notes & Preferences
         if (Regex("\\b(what time|current time|time is it|what'?s the date|today'?s date)\\b").containsMatchIn(cleaned)) {
             return wrap(device.getCurrentTimeAndDate())
         }
-        if ("sticky note" in cleaned || "note" in cleaned) {
+        if ("sticky note" in cleaned || (!fastPath && "note" in cleaned)) {
             if (Regex("\\b(list|show|read)\\b").containsMatchIn(cleaned) && !Regex("\\b(create|add|new|make|place)\\b").containsMatchIn(cleaned)) {
                 val notes = memory.listStickyNotes()
                 if (notes.isEmpty()) return RouteResult(true, "You don't have any sticky notes yet.")
@@ -236,25 +254,27 @@ class LocalIntentRouter(
         }
 
         // 13. On-Device Online Intent Classifier (continuously learns!)
-        val (predLabel, _) = memory.predictIntent(noQ, if (fastPath) 0.62 else 0.48)
-        if (predLabel != null) {
-            when {
-                predLabel.startsWith("preset_off:") -> return wrap(device.stopPresetMode(predLabel.substringAfter(':')))
-                predLabel.startsWith("preset:") -> {
-                    val pk = predLabel.substringAfter(':')
-                    return if (AdaptiveMemory.isModeDeactivation(noQ)) wrap(device.stopPresetMode(pk)) else wrap(device.runPresetMode(pk))
+        if (!fastPath || (noQ.split(" ").size <= 8 && "," !in noQ)) {
+            val (predLabel, _) = memory.predictIntent(noQ, if (fastPath) 0.65 else 0.48)
+            if (predLabel != null) {
+                when {
+                    predLabel.startsWith("preset_off:") -> return wrap(device.stopPresetMode(predLabel.substringAfter(':')))
+                    predLabel.startsWith("preset:") -> {
+                        val pk = predLabel.substringAfter(':')
+                        return if (AdaptiveMemory.isModeDeactivation(noQ)) wrap(device.stopPresetMode(pk)) else wrap(device.runPresetMode(pk))
+                    }
+                    predLabel == "check_battery_health" -> return wrap(device.checkBatteryHealth())
+                    predLabel == "get_system_status" -> return wrap(device.getSystemStatus())
+                    predLabel == "get_network_info" -> return wrap(device.getNetworkInfo())
+                    predLabel == "get_news" -> return wrap(SiriTools.getNews())
+                    predLabel == "get_weather" -> return wrap(SiriTools.getWeather())
+                    predLabel == "coin_flip" -> return wrap(SiriTools.flipCoinOrDice("coin"))
+                    predLabel == "roll_dice" -> return wrap(SiriTools.flipCoinOrDice("dice"))
+                    predLabel == "tell_joke" -> return wrap(SiriTools.tellJoke())
+                    predLabel == "get_time" -> return wrap(device.getCurrentTimeAndDate())
+                    predLabel == "flashlight_on" -> return wrap(device.setFlashlight(true))
+                    predLabel == "flashlight_off" -> return wrap(device.setFlashlight(false))
                 }
-                predLabel == "check_battery_health" -> return wrap(device.checkBatteryHealth())
-                predLabel == "get_system_status" -> return wrap(device.getSystemStatus())
-                predLabel == "get_network_info" -> return wrap(device.getNetworkInfo())
-                predLabel == "get_news" -> return wrap(SiriTools.getNews())
-                predLabel == "get_weather" -> return wrap(SiriTools.getWeather())
-                predLabel == "coin_flip" -> return wrap(SiriTools.flipCoinOrDice("coin"))
-                predLabel == "roll_dice" -> return wrap(SiriTools.flipCoinOrDice("dice"))
-                predLabel == "tell_joke" -> return wrap(SiriTools.tellJoke())
-                predLabel == "get_time" -> return wrap(device.getCurrentTimeAndDate())
-                predLabel == "flashlight_on" -> return wrap(device.setFlashlight(true))
-                predLabel == "flashlight_off" -> return wrap(device.setFlashlight(false))
             }
         }
 

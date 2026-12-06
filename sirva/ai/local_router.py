@@ -153,15 +153,44 @@ class LocalIntentRouter:
         cleaned = re.sub(r"^(?:please|can you|could you|hey sirva|sirva|serva|silva|sirba)\s*,?\s*", "", lower).strip()
         cleaned_no_q = cleaned.rstrip("?!. ")
 
-        # In fast_path mode (when Gemini AI is online), skip multi-step chained prompts so Gemini runs all steps
-        if fast_path and re.search(r"\b(?:and\s+then|then|also)\b", cleaned_no_q):
-            return LocalRouteResult(handled=False, text="")
-        _chained_verb = re.search(
-            r"\band\s+(?:open|close|quit|set|turn|dim|brighten|mute|unmute|pause|play|resume|stop|skip|check|create|place|add|make|search|find|lock|sleep|take|save|show|tell|define|convert|calculate|write|type|snap|sync|run|start|launch|update)\b",
-            cleaned_no_q,
-        )
-        if fast_path and _chained_verb and not re.search(r"\b(random number|pick a number|between \d+ and \d+)\b", cleaned_no_q):
-            return LocalRouteResult(handled=False, text="")
+        # In fast_path mode (when Gemini AI is online), NEVER hijack multi-step commands (including
+        # comma-separated commands like "Open Word, write me a 4 paragraph essay..., humanize it") or
+        # creative writing / analysis prompts — let Gemini execute all steps intelligently!
+        if fast_path:
+            if re.search(r"\b(?:and\s+then|then|also)\b", cleaned_no_q):
+                return LocalRouteResult(handled=False, text="")
+            _action_verbs = (
+                r"(?:open|close|quit|set|turn|dim|brighten|mute|unmute|pause|play|resume|stop|skip|"
+                r"check|create|place|add|make|search|find|lock|sleep|take|save|show|tell|define|"
+                r"convert|calculate|write|type|draft|compose|humanize|rewrite|rephrase|summarize|"
+                r"explain|edit|snap|sync|run|start|launch|update)"
+            )
+            if (
+                re.search(rf"\band\s+{_action_verbs}\b", cleaned_no_q)
+                and not re.search(r"\b(random number|pick a number|between \d+ and \d+)\b", cleaned_no_q)
+            ):
+                return LocalRouteResult(handled=False, text="")
+            # Comma / semicolon chained actions: "Open Word, write me a 4 paragraph essay..., humanize it"
+            if re.search(rf"[;,]\s*(?:and\s+)?(?:please\s+)?{_action_verbs}\b", cleaned_no_q):
+                return LocalRouteResult(handled=False, text="")
+            # Unpunctuated chained open + action: "open word write me an essay about AI"
+            if re.match(
+                r"^(?:open|launch|start)\s+[a-z0-9 ]{1,24}\s+(?:write|type|draft|compose|create|add|make|search|find|read|summarize|humanize|rewrite)\b",
+                cleaned_no_q,
+            ):
+                return LocalRouteResult(handled=False, text="")
+            # AI writing, editing, humanizing, and analytical prompts always belong to Gemini
+            if (
+                re.search(
+                    r"\b(essay|paragraphs?|articles?|poems?|stories|story|cover\s+letter|humanize|rewrite|rephrase|paraphrase|"
+                    r"summarize|brainstorm|compare|analyze|explain\s+how|explain\s+why|"
+                    r"write\s+(?:me\s+)?(?:a|an|the|\d+)|draft\s+(?:a|an|me)|compose\s+(?:a|an|me)|"
+                    r"add\s+(?:a\s+)?slide|make\s+(?:a\s+)?slide|create\s+(?:a\s+)?(?:table|presentation|slides?|essay|report))\b",
+                    cleaned_no_q,
+                )
+                and not re.search(r"\b(google\s+scholar|journal|journals|research\s+papers?|academic\s+papers?)\b", cleaned_no_q)
+            ):
+                return LocalRouteResult(handled=False, text="")
 
         # 1. Creator & identity
         if re.search(r"\b(who created you|who made you|who built you|your creator|who is your creator|who designed you)\b", cleaned):
@@ -345,7 +374,11 @@ class LocalIntentRouter:
             return self._ok(res, log)
 
         # 5. Native Siri Live News Card (NO browser tab!)
-        if re.search(r"\b(news|headlines)\b", cleaned) and not re.search(r"\b(open|browser|chrome|edge|website)\b", cleaned):
+        if (
+            re.search(r"\b(news|headlines)\b", cleaned)
+            and not re.search(r"\b(open|browser|chrome|edge|website|fake\s+news|explain|what\s+is\s+fake)\b", cleaned)
+            and len(cleaned_no_q.split()) <= 10
+        ):
             topic = re.sub(
                 r"\b(show me|give me|get|fetch|read|check|tell me|what'?s|what is|are|the|latest|today'?s|top|breaking|current|news|headlines|about|on|for|in|today)\b",
                 " ",
@@ -356,7 +389,11 @@ class LocalIntentRouter:
             return self._ok(res, log)
 
         # 6. Native Siri Live Weather & 3-Day Forecast Card (NO browser tab!)
-        if re.search(r"\b(weather|forecast|temperature|is it raining|will it rain)\b", cleaned):
+        if (
+            re.search(r"\b(weather|forecast|temperature|is it raining|will it rain)\b", cleaned)
+            and not re.search(r"\b(affect|affects|effect|explain|how\s+does|why\s+does|microgreens|plants?|grow)\b", cleaned)
+            and len(cleaned_no_q.split()) <= 10
+        ):
             m_city = re.search(r"\b(?:in|for|at)\s+([a-zA-Z][a-zA-Z\s\-]{1,40})$", cleaned_no_q)
             city = m_city.group(1).strip() if m_city else ""
             city = re.sub(r"\b(today|tomorrow|right now|now|outside)\b", "", city).strip()
@@ -427,10 +464,10 @@ class LocalIntentRouter:
             return self._ok(res, log)
 
         # 12. Volume & mute
-        if re.search(r"\bunmute\b", cleaned):
+        if re.search(r"\bunmute\b", cleaned) and len(cleaned_no_q.split()) <= 6:
             res, log = self._run("mute_system_audio", muted=False)
             return self._ok(res, log)
-        if re.search(r"\bmute\b", cleaned):
+        if re.search(r"\bmute\b", cleaned) and len(cleaned_no_q.split()) <= 6:
             res, log = self._run("mute_system_audio", muted=True)
             return self._ok(res, log)
         if "volume" in cleaned:
@@ -460,11 +497,13 @@ class LocalIntentRouter:
                 res, log = self._run("set_timer", minutes=minutes, label=label)
                 return self._ok(res, log)
 
-        # 14. Switch / focus window (never hijack "focus mode" / "focus preset" smart presets!)
+        # 14. Switch / focus window (never hijack "focus mode" / "focus preset" or multi-clause sentences!)
         m_focus = re.match(r"^(?:switch to|focus|go to)\s+(.+)$", cleaned_no_q)
         if m_focus and not re.match(r"^focus\s+(?:mode|preset)\b", cleaned_no_q):
-            res, log = self._run("focus_window", title_query=m_focus.group(1).strip())
-            return self._ok(res, log)
+            ftarget = m_focus.group(1).strip()
+            if "," not in ftarget and ";" not in ftarget and len(ftarget.split()) <= 5:
+                res, log = self._run("focus_window", title_query=ftarget)
+                return self._ok(res, log)
 
         # 14b. Windows CMD Diagnostics (Battery Health, IP/Wi-Fi, Top Processes, Direct CMD) & Power Controls
         if re.search(r"\b(battery\s+health|battery\s+report|battery\s+wear|battery\s+cycle|battery\s+capacity|powercfg|healthy\s+is\s+my\s+battery)\b", cleaned):
@@ -550,7 +589,10 @@ class LocalIntentRouter:
             return self._ok(res, log)
 
         # 14e. Google Drive / Cloud Sync & Smart Window Snapping & Clipboard Inspection
-        if re.search(r"\b(google\s+drive|cloud\s+sync|sync\s+(?:my\s+)?(?:data|memory|sirva|drive)|backup\s+(?:to\s+)?(?:google\s+)?drive)\b", cleaned):
+        if (
+            re.search(r"\b(google\s+drive|cloud\s+sync|sync\s+(?:my\s+)?(?:data|memory|sirva|drive)|backup\s+(?:to\s+)?(?:google\s+)?drive)\b", cleaned)
+            and not re.match(r"^(?:open|launch|go\s+to)\s+google\s+drive\b", cleaned_no_q)
+        ):
             res, log = self._run("sync_google_drive")
             return self._ok(res, log)
 
@@ -588,7 +630,9 @@ class LocalIntentRouter:
         if m_open:
             target = m_open.group(1).strip()
             ambiguous_pronouns = {"it", "that", "this", "them", "the first one", "first one", "second one", "the file", "that file"}
-            if not (fast_path and target in ambiguous_pronouns):
+            # Never hijack multi-clause / comma-chained instructions as a literal app name!
+            is_multi_clause = ("," in target) or (";" in target)
+            if not is_multi_clause and not (fast_path and target in ambiguous_pronouns):
                 # 15a. Explicit website URL or popular web service shortcut ("open youtube", "open gmail")
                 _popular_sites = {
                     "youtube": "https://www.youtube.com",
@@ -643,7 +687,7 @@ class LocalIntentRouter:
                 )
                 # Don't treat "open powerpoint" or "open excel" or "open word" alone as a file search!
                 bare_apps = {"powerpoint", "ppt", "word", "excel", "files", "file explorer", "photos", "videos", "music", "documents"}
-                if explicit_file_pat and target not in bare_apps:
+                if explicit_file_pat and target not in bare_apps and len(target.split()) <= 8:
                     ext_map = {
                         "pdf": "pdf", "ppt": "pptx", "pptx": "pptx", "powerpoint": "pptx",
                         "presentation": "pptx", "slides": "pptx", "slide": "pptx",
@@ -667,28 +711,39 @@ class LocalIntentRouter:
                         return self._ok(res, log)
 
                 # 15d. Check fast in-memory Windows app match first; if NOT an app, automatically search files!
-                from sirva.tools import apps as app_tools
+                if len(target.split()) <= 5 or not fast_path:
+                    from sirva.tools import apps as app_tools
 
-                if app_tools.resolve_app_match(target) is not None:
+                    if app_tools.resolve_app_match(target) is not None:
+                        res, log = self._run("open_application", app_name=target)
+                        return self._ok(res, log)
+
+                    # Not an installed app -> immediately search laptop files/folders (e.g. "open Green Vision"!)
+                    file_res, file_log = self._run("find_and_open_file", query=target)
+                    if file_res.get("ok"):
+                        if file_res.get("results"):
+                            LocalIntentRouter._last_found_files = list(file_res["results"])
+                        return self._ok(file_res, file_log)
+
+                    # In online fast_path mode, yield to Gemini instead of dead-ending with an error!
+                    if fast_path:
+                        return LocalRouteResult(handled=False, text="")
+
+                    # Offline fallback: report clearly that neither app nor file was found
                     res, log = self._run("open_application", app_name=target)
                     return self._ok(res, log)
-
-                # Not an installed app -> immediately search laptop files/folders (e.g. "open Green Vision"!)
-                file_res, file_log = self._run("find_and_open_file", query=target)
-                if file_res.get("ok"):
-                    if file_res.get("results"):
-                        LocalIntentRouter._last_found_files = list(file_res["results"])
-                    return self._ok(file_res, file_log)
-
-                # Neither app nor file found
-                res, log = self._run("open_application", app_name=target)
-                return self._ok(res, log)
 
         # 15e. Instant <35ms Close/Quit App ("close roblox", "quit spotify", "close chrome")
         m_close = re.match(r"^(?:close|quit|kill|exit|terminate)\s+(?:the\s+)?(.+)$", cleaned_no_q)
         if m_close and "sticky note" not in cleaned_no_q and "mode" not in cleaned_no_q and "preset" not in cleaned_no_q:
             target_app = m_close.group(1).strip()
-            if target_app and target_app not in ("it", "this", "that", "window", "tab", "sirva", "yourself"):
+            if (
+                target_app
+                and "," not in target_app
+                and ";" not in target_app
+                and len(target_app.split()) <= 4
+                and target_app not in ("it", "this", "that", "window", "tab", "sirva", "yourself")
+            ):
                 res, log = self._run("close_application", app_name=target_app)
                 return self._ok(res, log)
 
@@ -697,7 +752,11 @@ class LocalIntentRouter:
             res, log = self._run("get_current_time_and_date")
             return self._ok(res, log)
 
-        if re.search(r"\b(battery|charge|charging)\b", cleaned):
+        if (
+            re.search(r"\b(battery|charge|charging)\b", cleaned)
+            and len(cleaned_no_q.split()) <= 8
+            and not re.search(r"\b(explain|how\s+does|how\s+do|what\s+is\s+a|electric|car|ev|lithium)\b", cleaned)
+        ):
             res, log = self._run("get_laptop_battery")
             return self._ok(res, log)
 
@@ -729,9 +788,10 @@ class LocalIntentRouter:
         # 16b. Pre-Trained + Continuously Self-Trained Online Intent Classifier!
         #      Understands natural everyday phrasings (e.g. "my eyes hurt from brightness",
         #      "why is my laptop lagging") AND learns every new phrasing the user uses!
-        ml_res = self._try_trained_intent(cleaned_no_q, min_conf=0.68 if fast_path else 0.52)
-        if ml_res is not None:
-            return ml_res
+        if (not fast_path) or (len(cleaned_no_q.split()) <= 8 and "," not in cleaned_no_q):
+            ml_res = self._try_trained_intent(cleaned_no_q, min_conf=0.68 if fast_path else 0.52)
+            if ml_res is not None:
+                return ml_res
 
         # In fast_path mode (Gemini AI online), stop here so richer tasks (sticky notes with AI formatting,
         # file search + follow-ups, essays, deep Q&A, routines) get full Gemini intelligence!
