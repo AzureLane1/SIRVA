@@ -124,11 +124,20 @@ def _build_wake_grammar_phrases(wake_word: str) -> list[str]:
 
 
 class _CommandEndpointTracker:
-    """Adaptive end-of-speech (VAD) tracker immune to laptop fan hum and Windows mic AGC drift.
+    """Adaptive end-of-speech (VAD) tracker that lets the user finish speaking naturally
+    while remaining immune to laptop fan hum and Windows mic AGC drift.
 
-    Tracks the utterance's real peak speech RMS and continuously adapts a quiet-frame noise floor
-    so steady background noise ramping up after a short phrase like 'Good morning' NEVER holds
-    the mic open for 20+ seconds, while still preserving natural mid-sentence pauses (~0.4–0.7s).
+    - Tracks a smoothed, gently capped active-speech envelope (``speech_rms_ema``) instead of
+      a raw peak spike so a loud opening word never treats softer continuation words as silence.
+    - Immediately resets silence/low-energy counters whenever streamed Vosk decodes a new word
+      (``vosk_text_changed=True``), guaranteeing SIRVA never cuts you off mid-sentence.
+    - Only adapts ``recent_floor`` upward during sustained quiet/low-energy frames so soft speech
+      syllables never inflate the noise floor while steady Windows mic AGC fan hum still ends
+      cleanly in ~1.3s instead of hanging for 20+ seconds.
+    - Siri-style dynamic patience:
+        * Complete instant short phrase (e.g. 'Good morning', 'Mute'): ~0.51s (17 frames)
+        * Normal speech (<3.0s): ~1.05s (preserves natural comma pauses!)
+        * Deep / long speech (>=3.0s, e.g. 8–25s): ~1.29s (preserves thinking breaths!)
     """
 
     def __init__(
@@ -144,13 +153,13 @@ class _CommandEndpointTracker:
         self.post_silence_frames = max(14, int(post_silence_frames))
         self.max_frames = max(30, int(max_frames))
 
+        self.speech_rms_ema: float = self.speech_thresh * 2.0
         self.peak_rms: float = self.speech_thresh
         self.recent_floor: float = self.base_noise_floor
         self.silence_frames: int = 0
         self.retrigger_streak: int = 0
         self.low_energy_frames: int = 0
         self.total_frames: int = 0
-        self.vosk_stall_frames: int = 0
 
     def feed(
         self,
@@ -158,72 +167,75 @@ class _CommandEndpointTracker:
         *,
         vosk_has_text: bool = False,
         vosk_text_changed: bool = False,
+        is_complete_short_phrase: bool = False,
     ) -> bool:
         """Process one 30ms frame RMS and return True when the user has finished speaking."""
+        del vosk_has_text  # kept in signature for caller clarity / backwards compatibility
         self.total_frames += 1
         level = max(0.0, float(rms))
 
         if level > self.peak_rms:
             self.peak_rms = level
         else:
-            # Very gentle peak decay so long multi-clause sentences stay well calibrated
             self.peak_rms = max(self.speech_thresh, self.peak_rms * 0.9985)
 
-        # Keep adapting the background noise floor during non-peak frames so Windows mic AGC
-        # boosting fan hum after speech finishes doesn't fake continuous speech!
-        if level < self.peak_rms * 0.48:
-            self.recent_floor = max(
-                self.base_noise_floor,
-                min(0.06, self.recent_floor * 0.92 + level * 0.08),
-            )
-
+        capped_ema = min(self.speech_rms_ema, 0.09)
         end_thresh = max(
-            self.speech_thresh * 1.08,
-            self.peak_rms * 0.25,
-            self.recent_floor * 1.38,
+            self.speech_thresh * 0.95,
+            capped_ema * 0.17,
+            self.recent_floor * 1.30,
         )
         strong_thresh = max(
-            self.speech_thresh * 1.35,
-            self.peak_rms * 0.36,
-            self.recent_floor * 1.55,
+            self.speech_thresh * 1.25,
+            capped_ema * 0.24,
+            self.recent_floor * 1.45,
         )
 
-        # Require >= 2 consecutive frames (60ms) above end_thresh to reset silence so a single
-        # 30ms desk click, breath pop, or fan spike cannot reset the silence timer!
-        if level >= end_thresh:
-            self.retrigger_streak += 1
-            if self.retrigger_streak >= 2:
-                self.silence_frames = 0
-            else:
-                self.silence_frames += 1
-        else:
-            self.retrigger_streak = 0
-            self.silence_frames += 1
-
+        # Smoothly track active voice loudness ONLY on genuine speech above strong_thresh so
+        # steady Windows mic AGC fan hum can NEVER drag down speech_rms_ema!
         if level >= strong_thresh:
+            clamped_level = min(level, max(self.speech_thresh * 8.0, self.speech_rms_ema * 1.85))
+            self.speech_rms_ema = 0.85 * self.speech_rms_ema + 0.15 * clamped_level
+
+        if vosk_text_changed:
+            # Vosk just recognized a new spoken word -> user is actively speaking!
+            self.silence_frames = 0
             self.low_energy_frames = 0
+            self.retrigger_streak = 2
         else:
-            self.low_energy_frames += 1
-
-        if vosk_has_text:
-            if vosk_text_changed:
-                self.vosk_stall_frames = 0
-            elif level < strong_thresh:
-                self.vosk_stall_frames += 1
+            # Require >= 2 consecutive frames (60ms) above end_thresh to reset silence so a single
+            # 30ms desk click, breath pop, or fan spike cannot reset the silence timer!
+            if level >= end_thresh:
+                self.retrigger_streak += 1
+                if self.retrigger_streak >= 2:
+                    self.silence_frames = 0
+                else:
+                    self.silence_frames += 1
             else:
-                self.vosk_stall_frames = 0
-        else:
-            self.vosk_stall_frames = 0
+                self.retrigger_streak = 0
+                self.silence_frames += 1
 
-        # Siri-style dynamic utterance-length endpointing:
-        # - Short commands (<1.8s spoken, e.g. 'Good morning'): crisp 0.55s silence -> ~1s reply!
-        # - Medium speech (1.8s–4.5s): ~0.75s silence for natural mid-sentence breath.
-        # - Deep / Long speech (>=4.5s, e.g. 8–20s deep research query): ~1.02s silence so
-        #   SIRVA captures EVERY word without ever cutting you off mid-thought!
-        if self.total_frames >= 150:
-            eff_silence = max(self.post_silence_frames, 34)
-        elif self.total_frames >= 60:
-            eff_silence = max(self.post_silence_frames, 25)
+            if level >= strong_thresh:
+                self.low_energy_frames = 0
+            else:
+                self.low_energy_frames += 1
+
+        # Adapt recent_floor ONLY during sustained low-energy background (e.g. Windows mic AGC
+        # ramping up fan hum after speech finishes), NEVER during brief soft speech syllables!
+        if level < strong_thresh and self.low_energy_frames >= 6:
+            self.recent_floor = max(
+                self.base_noise_floor,
+                min(0.06, self.recent_floor * 0.90 + level * 0.10),
+            )
+
+        # Siri-style dynamic patience:
+        # - Crisp complete instant phrase ('Good morning', 'Mute', 'Thanks'): ~0.51s -> ~1s reply!
+        # - Normal speech (<3.0s): full post_silence_frames (~1.05s) so comma pauses never cut off!
+        # - Long / Deep speech (>=3.0s, e.g. 8–25s): ~1.29s so thinking breaths never cut off!
+        if is_complete_short_phrase and self.total_frames < 75:
+            eff_silence = min(self.post_silence_frames, 17)
+        elif self.total_frames >= 100:
+            eff_silence = max(self.post_silence_frames + 8, 43)
         else:
             eff_silence = self.post_silence_frames
 
@@ -231,9 +243,8 @@ class _CommandEndpointTracker:
             return True
         if self.total_frames >= self.max_frames:
             return True
-        if self.total_frames >= 16 and self.low_energy_frames >= max(eff_silence + 6, 24):
-            return True
-        if vosk_has_text and self.vosk_stall_frames >= max(eff_silence + 1, 16):
+        # AGC / fan-hum safety valve: steady low-energy hum well below speech envelope still ends promptly
+        if self.total_frames >= 18 and self.low_energy_frames >= max(eff_silence + 10, 27):
             return True
         return False
 
@@ -296,7 +307,7 @@ class VoiceListener:
         ambient_duration: float = 0.45,
         listen_timeout: float = 8.0,
         phrase_time_limit: float = 25.0,
-        post_speech_silence: float = 0.55,
+        post_speech_silence: float = 1.05,
         on_wake: Callable[[WakeMatch], None] | None = None,
         on_level: Callable[[float], None] | None = None,
         on_error: Callable[[str], None] | None = None,
@@ -862,6 +873,10 @@ class VoiceListener:
             vosk_wake_silence = 0
             vosk_wake_frames_fed = 0
             vosk_wake_pcm_frames: list = []
+            vosk_wake_parts: list[str] = []
+            vosk_wake_last_json = ""
+            vosk_wake_triggered = False
+            vosk_wake_has_trailing = False
 
             # Fallback VAD wake recording state (when Vosk model is still loading or unavailable)
             wake_active = False
@@ -869,7 +884,8 @@ class VoiceListener:
             wake_speech_streak = 0
             wake_silence_frames = 0
             wake_max_frames = int(3.0 * 1000 / FRAME_MS)
-            wake_end_silence = int(0.38 * 1000 / FRAME_MS)
+            fallback_wake_max_frames = int(8.0 * 1000 / FRAME_MS)
+            wake_end_silence = int(0.65 * 1000 / FRAME_MS)
 
             # Active command recording state
             cmd_initialized = False
@@ -940,8 +956,13 @@ class VoiceListener:
                             vosk_wake_streak = 0
                             vosk_wake_silence = 0
                             vosk_wake_frames_fed = 0
+                            vosk_wake_pcm_frames = []
+                            vosk_wake_parts = []
+                            vosk_wake_last_json = ""
+                            vosk_wake_triggered = False
+                            vosk_wake_has_trailing = False
 
-                        post_silence_frames = max(12, int(self.post_speech_silence * 1000 / FRAME_MS))
+                        post_silence_frames = max(14, int(self.post_speech_silence * 1000 / FRAME_MS))
                         cmd_max_frames = int(self.phrase_time_limit * 1000 / FRAME_MS)
 
                         if not cmd_speech_seen:
@@ -979,9 +1000,11 @@ class VoiceListener:
                             assert cmd_tracker is not None
                             cmd_frames.append(clean_f)
                             vosk_text_changed = False
+                            live_preview = ""
                             if vosk_cmd_rec is not None:
-                                # Only feed real speech (+120ms tail); feed true zeros in silence so Vosk NEVER hallucinates!
-                                if cmd_tracker.silence_frames <= 4:
+                                # Keep feeding real audio through brief pauses (<= 420ms) or any vocal
+                                # energy so softer syllables NEVER get muted into zeros!
+                                if cmd_tracker.silence_frames <= 14 or rms >= speech_thresh * 0.85:
                                     fpcm = boost_frame_to_pcm16(clean_f, self._noise_floor)
                                 else:
                                     fpcm = bytes(FRAME_SAMPLES * 2)
@@ -989,6 +1012,7 @@ class VoiceListener:
                                     t = extract_confident_vosk_text(vosk_cmd_rec.Result())
                                     if t:
                                         vosk_cmd_parts.append(t)
+                                        vosk_last_partial = ""
                                         vosk_text_changed = True
                                 else:
                                     p_txt = self._extract_vosk_text(vosk_cmd_rec.PartialResult(), "partial")
@@ -996,21 +1020,26 @@ class VoiceListener:
                                         vosk_last_partial = p_txt
                                         vosk_text_changed = True
 
-                                if vosk_text_changed and self._on_partial is not None:
-                                    live_preview = " ".join(
-                                        x for x in (" ".join(vosk_cmd_parts), vosk_last_partial) if x
-                                    ).strip()
-                                    if live_preview:
-                                        try:
-                                            self._on_partial(live_preview)
-                                        except Exception:
-                                            pass
+                                live_preview = " ".join(
+                                    x for x in (" ".join(vosk_cmd_parts), vosk_last_partial) if x
+                                ).strip()
+                                if vosk_text_changed and self._on_partial is not None and live_preview:
+                                    try:
+                                        self._on_partial(live_preview)
+                                    except Exception:
+                                        pass
 
-                            vosk_has_text = bool(vosk_cmd_parts or vosk_last_partial)
+                            vosk_has_text = bool(live_preview)
+                            is_complete_short = (
+                                bool(live_preview)
+                                and len(cmd_frames) < 75
+                                and live_preview.lower().strip("?!. ") in _INSTANT_VOSK_PHRASES
+                            )
                             should_finish = cmd_tracker.feed(
                                 rms,
                                 vosk_has_text=vosk_has_text,
                                 vosk_text_changed=vosk_text_changed,
+                                is_complete_short_phrase=is_complete_short,
                             )
 
                             if should_finish or len(cmd_frames) >= cmd_max_frames:
@@ -1061,6 +1090,11 @@ class VoiceListener:
                         vosk_wake_streak = 0
                         vosk_wake_silence = 0
                         vosk_wake_frames_fed = 0
+                        vosk_wake_pcm_frames = []
+                        vosk_wake_parts = []
+                        vosk_wake_last_json = ""
+                        vosk_wake_triggered = False
+                        vosk_wake_has_trailing = False
                         pre_roll.clear()
                         self.neural_wake.reset()
                         if vosk_wake_rec is not None:
@@ -1108,12 +1142,22 @@ class VoiceListener:
                                     vosk_wake_silence = 0
                                     vosk_wake_frames_fed = 0
                                     vosk_wake_pcm_frames = list(pre_roll)
+                                    vosk_wake_parts = []
+                                    vosk_wake_last_json = ""
+                                    vosk_wake_triggered = False
+                                    vosk_wake_has_trailing = False
                                     try:
                                         vosk_wake_rec.Reset()
                                     except Exception:
                                         pass
                                     for pf in pre_roll:
-                                        vosk_wake_rec.AcceptWaveform(boost_frame_to_pcm16(pf, self._noise_floor))
+                                        if vosk_wake_rec.AcceptWaveform(boost_frame_to_pcm16(pf, self._noise_floor)):
+                                            rj = vosk_wake_rec.Result()
+                                            rt = self._extract_vosk_text(rj, "text")
+                                            if rt:
+                                                vosk_wake_parts.append(rt)
+                                                if not vosk_wake_last_json:
+                                                    vosk_wake_last_json = rj
                                         vosk_wake_frames_fed += 1
                             else:
                                 vosk_wake_streak = 0
@@ -1122,25 +1166,69 @@ class VoiceListener:
                             pcm_frame = boost_frame_to_pcm16(clean_f, self._noise_floor)
                             accepted = vosk_wake_rec.AcceptWaveform(pcm_frame)
                             vosk_wake_frames_fed += 1
-                            if len(locals().get("vosk_wake_pcm_frames", [])) < wake_max_frames:
+                            chained_max_frames = int(min(self.phrase_time_limit, 18.0) * 1000 / FRAME_MS)
+                            active_wake_cap = chained_max_frames if vosk_wake_triggered else wake_max_frames
+                            if len(vosk_wake_pcm_frames) < active_wake_cap:
                                 vosk_wake_pcm_frames.append(clean_f)
+
+                            if accepted:
+                                rj = vosk_wake_rec.Result()
+                                rt = self._extract_vosk_text(rj, "text")
+                                if rt:
+                                    vosk_wake_parts.append(rt)
+                                    if not vosk_wake_last_json:
+                                        vosk_wake_last_json = rj
+
+                            # Inspect live wake transcript so chained commands ('SIRVA, open Word and write...')
+                            # NEVER get chopped mid-sentence at 0.33s or 3.0s!
+                            partial_w = self._extract_vosk_text(vosk_wake_rec.PartialResult(), "partial")
+                            live_w = " ".join(x for x in (" ".join(vosk_wake_parts), partial_w) if x).strip()
+                            if live_w:
+                                acc_live = normalize_accented_transcript(live_w, include_wake=True)
+                                live_match = self.detector.match(acc_live.normalized)
+                                if live_match.triggered:
+                                    vosk_wake_triggered = True
+                                    if live_match.trailing_command:
+                                        vosk_wake_has_trailing = True
 
                             if rms >= speech_thresh * 0.72:
                                 vosk_wake_silence = 0
                             else:
                                 vosk_wake_silence += 1
 
-                            final_json = ""
-                            if accepted:
-                                final_json = vosk_wake_rec.Result()
-                            elif vosk_wake_silence >= 11 or vosk_wake_frames_fed >= wake_max_frames:
-                                # ~0.33s silence after speaking -> finalize cleanly
-                                final_json = vosk_wake_rec.FinalResult()
+                            # Adaptive wake-word patience:
+                            # - Non-wake chatter: finalize quickly at 0.36s / 3.0s (minimal CPU)
+                            # - Standalone 'SIRVA' / 'Hey SIRVA': wait 0.54s (18 frames) in case user continues
+                            # - Chained command ('SIRVA, open Word, write...'): full 1.05s silence & up to 18s!
+                            if vosk_wake_has_trailing:
+                                req_wake_silence = max(32, int(self.post_speech_silence * 1000 / FRAME_MS))
+                                req_wake_cap = chained_max_frames
+                            elif vosk_wake_triggered:
+                                req_wake_silence = 18
+                                req_wake_cap = chained_max_frames
+                            else:
+                                req_wake_silence = 12
+                                req_wake_cap = wake_max_frames
 
-                            if final_json:
-                                heard = self._extract_vosk_text(final_json, "text")
-                                captured_frames = list(locals().get("vosk_wake_pcm_frames", []))
+                            should_finalize_wake = (
+                                (accepted and not vosk_wake_triggered)
+                                or vosk_wake_silence >= req_wake_silence
+                                or vosk_wake_frames_fed >= req_wake_cap
+                            )
+
+                            if should_finalize_wake:
+                                tail_json = vosk_wake_rec.FinalResult()
+                                tail_txt = self._extract_vosk_text(tail_json, "text")
+                                if tail_txt:
+                                    vosk_wake_parts.append(tail_txt)
+                                conf_json = vosk_wake_last_json or tail_json
+                                heard = " ".join(vosk_wake_parts).strip()
+                                captured_frames = list(vosk_wake_pcm_frames)
                                 vosk_wake_pcm_frames = []
+                                vosk_wake_parts = []
+                                vosk_wake_last_json = ""
+                                vosk_wake_triggered = False
+                                vosk_wake_has_trailing = False
                                 vosk_wake_active = False
                                 vosk_wake_streak = 0
                                 vosk_wake_silence = 0
@@ -1157,7 +1245,7 @@ class VoiceListener:
                                         check_tok = match.matched_alias
                                         if check_tok not in heard.lower():
                                             check_tok = heard.lower()
-                                        if self._vosk_wake_confidence_ok(final_json, check_tok):
+                                        if self._vosk_wake_confidence_ok(conf_json, check_tok):
                                             self._capture_live_wake_sample(
                                                 captured_frames,
                                                 heard=heard,
@@ -1187,7 +1275,7 @@ class VoiceListener:
                         else:
                             wake_silence_frames += 1
 
-                        if wake_silence_frames >= wake_end_silence or len(wake_frames) >= wake_max_frames:
+                        if wake_silence_frames >= wake_end_silence or len(wake_frames) >= fallback_wake_max_frames:
                             trim_end = max(1, len(wake_frames) - max(0, wake_silence_frames - 3))
                             combined = np.concatenate(wake_frames[:trim_end])
                             floor_snapshot = self._noise_floor
@@ -1228,9 +1316,9 @@ class VoiceListener:
     ) -> tuple[str | None, str | None]:
         """Actively listen for a spoken command using the ALREADY-OPEN clean mic stream.
 
-        Uses Siri-style dynamic utterance-length endpointing (0.55s short phrases -> 1.02s
-        for deep 8–25s questions), streams live partial words to ``on_partial``, and transcribes
-        via 0ms instant Vosk -> hedged Gemini Flash-Lite multimodal audio / Google Web Speech!
+        Uses Siri-style dynamic utterance-length endpointing (~0.51s complete short phrases,
+        ~1.05s normal sentences, ~1.29s deep 8–25s questions), streams live partial words to
+        ``on_partial``, and transcribes via 0ms instant Vosk -> hedged Gemini Flash-Lite / Google!
         """
         if not self.is_available:
             return None, "Microphone audio libraries are unavailable. You can type below."

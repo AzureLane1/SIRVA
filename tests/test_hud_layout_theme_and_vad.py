@@ -186,11 +186,12 @@ def test_siri_speed_config_migration_instant_stt_and_zero_tool_chat_fast_lane(tm
     from sirva.voice import stt as stt_mod
     from sirva.voice.stt import SAMPLE_RATE, VoiceListener
 
-    # 1. Existing users with saved 1.1s / 2.0s post_speech_silence auto-upgrade to Siri-fast 0.55s
-    cfg_file = tmp_path / "config.json"
-    cfg_file.write_text(json.dumps({"post_speech_silence": 1.1}), encoding="utf-8")
-    loaded = SirvaConfig.load(config_path=cfg_file)
-    assert abs(loaded.post_speech_silence - 0.55) < 0.01
+    # 1. Existing users with saved 0.55s (premature cutoff) or 1.1s/2.0s auto-migrate to balanced 1.05s
+    for old_val in (0.55, 1.1, 2.0):
+        cfg_file = tmp_path / f"config_{old_val}.json"
+        cfg_file.write_text(json.dumps({"post_speech_silence": old_val}), encoding="utf-8")
+        loaded = SirvaConfig.load(config_path=cfg_file)
+        assert abs(loaded.post_speech_silence - 1.05) < 0.01
 
     # 2. 0ms instant Vosk fast-accept for unambiguous crisp phrases ('good morning', 'how are you', 'thanks')
     vl = VoiceListener(wake_word="sirva")
@@ -230,49 +231,92 @@ def test_siri_speed_config_migration_instant_stt_and_zero_tool_chat_fast_lane(tm
     assert seen[-1][1] is not None and len(seen[-1][1]) >= 20
 
 
-def test_siri_dynamic_endpointing_captures_full_8_second_deep_speech_without_cutoff():
-    """Short 'Good morning' finishes in ~0.55s, while an 8s deep query survives 0.85s thinking breaths."""
-    # 1. Short phrase (<1.8s spoken) -> finishes in ~0.54s (18 frames)
+def test_siri_dynamic_endpointing_never_cuts_off_user_while_keeping_good_morning_fast():
+    """Never cut off mid-sentence (comma pauses, softer continuation, active Vosk words, deep thinking breaths)
+    while still finishing crisp 'Good morning' in ~0.51s!"""
+    # 1. Crisp complete instant phrase ('Good morning') -> finishes in ~0.51s (17 frames)
     short_tracker = _CommandEndpointTracker(
         base_noise_floor=0.004,
         speech_thresh=0.006,
-        post_silence_frames=18,
+        post_silence_frames=35,  # default 1.05s
         max_frames=833,
     )
     for _ in range(25):  # 0.75s speech
-        assert short_tracker.feed(0.06) is False
+        assert short_tracker.feed(0.06, is_complete_short_phrase=True) is False
     short_end = 0
     for i in range(40):
         short_end = i + 1
-        if short_tracker.feed(0.004):
+        if short_tracker.feed(0.004, is_complete_short_phrase=True):
             break
-    assert short_end <= 20
+    assert short_end <= 19, f"Expected ~0.51s Siri finish on 'Good morning', got {short_end * 30}ms"
 
-    # 2. Deep 8-second query (>=4.5s spoken) with a 0.84s (28-frame) thinking pause mid-sentence!
+    # 2. Loud opening word (0.14) followed by softer continuation (0.026) -> MUST NOT cut off!
+    dyn_tracker = _CommandEndpointTracker(
+        base_noise_floor=0.004,
+        speech_thresh=0.006,
+        post_silence_frames=35,
+        max_frames=833,
+    )
+    for _ in range(25):  # loud emphatic opening word
+        assert dyn_tracker.feed(0.14) is False
+    for _ in range(60):  # 1.8s softer normal continuation
+        assert dyn_tracker.feed(0.026) is False
+    assert dyn_tracker.silence_frames == 0
+
+    # 3. Natural 0.90s (30-frame) comma pause after "Open Word," -> MUST NOT cut off before clause 2!
+    comma_tracker = _CommandEndpointTracker(
+        base_noise_floor=0.004,
+        speech_thresh=0.006,
+        post_silence_frames=35,  # 1.05s
+        max_frames=833,
+    )
+    for _ in range(25):  # "Open Word,"
+        assert comma_tracker.feed(0.055) is False
+    for _ in range(30):  # 0.90s natural pause before continuing
+        assert comma_tracker.feed(0.0042) is False
+    for _ in range(40):  # "...write me a 4 paragraph essay"
+        assert comma_tracker.feed(0.048) is False
+    assert comma_tracker.silence_frames == 0
+
+    # 4. Active Vosk word recognition (vosk_text_changed=True) resets silence even on soft speech!
+    vosk_tracker = _CommandEndpointTracker(
+        base_noise_floor=0.004,
+        speech_thresh=0.006,
+        post_silence_frames=35,
+        max_frames=833,
+    )
+    for _ in range(20):
+        assert vosk_tracker.feed(0.05) is False
+    for i in range(50):
+        # Soft whisper near noise floor while Vosk keeps emitting new words every 12 frames
+        assert vosk_tracker.feed(0.005, vosk_has_text=True, vosk_text_changed=(i % 12 == 0)) is False
+    assert vosk_tracker.silence_frames < 12
+
+    # 5. Deep 8-second query (>=3.0s spoken) with a 1.14s (38-frame) thinking breath mid-sentence!
     deep_tracker = _CommandEndpointTracker(
         base_noise_floor=0.004,
         speech_thresh=0.006,
-        post_silence_frames=18,
+        post_silence_frames=35,
         max_frames=833,  # 25s
     )
     # 5.5s (184 frames) of continuous deep speech
     for _ in range(184):
         assert deep_tracker.feed(0.055) is False
-    # 0.84s (28 frames) thinking breath -> MUST NOT cut off an 8s deep query!
-    for _ in range(28):
+    # 1.14s (38 frames) thinking breath -> MUST NOT cut off an 8s deep query!
+    for _ in range(38):
         assert deep_tracker.feed(0.0045) is False
     # Remaining 2.5s (83 frames) of speech -> resets silence cleanly
     for _ in range(83):
         assert deep_tracker.feed(0.052) is False
     assert deep_tracker.silence_frames == 0
 
-    # User finishes speaking -> completes cleanly in ~1.02s (34 frames)
+    # User finishes speaking -> completes cleanly in ~1.29s (43 frames)
     deep_end = 0
-    for i in range(50):
+    for i in range(60):
         deep_end = i + 1
         if deep_tracker.feed(0.0045):
             break
-    assert 30 <= deep_end <= 38
+    assert 38 <= deep_end <= 48
 
 
 def test_cloudflare_worker_v2_optimizations_present():
@@ -288,5 +332,6 @@ def test_cloudflare_worker_v2_optimizations_present():
     assert "AbortController" in worker_js
     assert "x-sirva-model-used" in worker_js
     assert "mode = \"smart\"" in wrangler_toml
+
 
 
