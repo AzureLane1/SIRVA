@@ -216,9 +216,9 @@ class LocalIntentRouter(
         if (Regex("\\b(my\\s+ip|ip\\s+address|wifi\\s+status|network\\s+info|network\\s+status)\\b").containsMatchIn(cleaned)) {
             return wrap(device.getNetworkInfo())
         }
-        if (Regex("\\b(google\\s+drive|cloud\\s+sync|sync\\s+(?:my\\s+)?(?:data|memory|sirva|drive)|backup)\\b").containsMatchIn(cleaned)) {
-            val r = cloudSync.syncWithFolderUri(config.cloudSyncUri)
-            return RouteResult(true, r.message, listOf(r.badge), RichCardData("metric", "Google Drive Sync", "SirvaData/sirva_cloud_sync.json", if (r.ok) "Synced" else "Setup Needed"))
+        if (Regex("\\b(google\\s+drive|cloud\\s+sync|sync\\s+(?:my\\s+)?(?:data|memory|sirva|drive|vercel)|backup)\\b").containsMatchIn(cleaned)) {
+            val r = cloudSync.syncAll(config.cloudSyncUri, config.backendUrl)
+            return RouteResult(true, r.message, listOf(r.badge), RichCardData("metric", "Cloud Sync", if (r.ok) "Vercel Cloud / Drive" else "Setup Needed", if (r.ok) "Synced" else "Setup Needed"))
         }
 
         // 11. Open ANY Android App (only crisp single app names, never multi-clause commands!)

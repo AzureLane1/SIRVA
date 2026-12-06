@@ -230,6 +230,65 @@ class ActiveConversationStore:
             sessions = self._read_archive_locked()
             return list(reversed(sessions))[: max(1, int(limit))]
 
+    def export_archived_conversations(self) -> list[dict[str, Any]]:
+        """Export archived conversation sessions in chronological order for cloud sync."""
+        with self._lock:
+            return list(self._read_archive_locked())[-self.max_archived_sessions :]
+
+    def import_archived_conversations(self, remote_sessions: list[dict[str, Any]]) -> int:
+        """Losslessly merge archived conversation sessions from another device (Windows/Android/Vercel KV)."""
+        if not isinstance(remote_sessions, list) or not remote_sessions:
+            return 0
+        with self._lock:
+            local_sessions = self._read_archive_locked()
+            by_id: dict[str, dict[str, Any]] = {}
+            seen_keys: set[tuple[str, str]] = set()
+            for sess in local_sessions:
+                sid = str(sess.get("session_id") or "").strip()
+                if sid:
+                    by_id[sid] = sess
+                seen_keys.add((str(sess.get("title") or "").strip().lower(), str(sess.get("archived_at") or "").strip()[:19]))
+
+            added = 0
+            for raw in remote_sessions:
+                if not isinstance(raw, dict):
+                    continue
+                title = str(raw.get("title") or "").strip()
+                summary = str(raw.get("summary") or "").strip()
+                raw_msgs = raw.get("messages")
+                if not title and not summary and not raw_msgs:
+                    continue
+                archived_at = str(raw.get("archived_at") or datetime.now(timezone.utc).isoformat()).strip()
+                sid = str(raw.get("session_id") or "").strip() or uuid.uuid4().hex[:12]
+                dedup_key = (title.lower(), archived_at[:19])
+                if sid in by_id or (title and dedup_key in seen_keys):
+                    continue
+                cleaned_msgs = self._clean_message_list(raw_msgs if isinstance(raw_msgs, list) else [], self.max_messages)
+                if not title or not summary:
+                    gen_title, gen_summary = self._build_session_summary(cleaned_msgs)
+                    title = title or gen_title
+                    summary = summary or gen_summary
+                entry = {
+                    "session_id": sid,
+                    "archived_at": archived_at,
+                    "title": title,
+                    "turn_count": int(raw.get("turn_count") or sum(1 for m in cleaned_msgs if m["role"] == "user") or len(cleaned_msgs) or 1),
+                    "summary": summary,
+                    "messages": [
+                        {"role": m["role"], "text": m["text"], "timestamp": m.get("timestamp", "")}
+                        for m in cleaned_msgs
+                    ],
+                }
+                by_id[sid] = entry
+                seen_keys.add(dedup_key)
+                local_sessions.append(entry)
+                added += 1
+
+            if added > 0:
+                local_sessions.sort(key=lambda s: str(s.get("archived_at") or ""))
+                self._write_archive_locked(local_sessions)
+            return added
+
     def build_memory_context(self, query: str = "", *, max_sessions: int = 4) -> str:
         """Build a concise recall block of saved past conversations for Gemini / OpenJarvis."""
         archived = self.list_archived_conversations(limit=25)

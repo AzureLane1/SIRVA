@@ -156,7 +156,10 @@ export async function handler(request: Request): Promise<Response> {
         creator: "Vivencio Michael Araneta",
         allowed_models: [...ALLOWED_MODELS],
         healthy_models: healthyModels,
-        kv_sync_configured: Boolean(getEnv("KV_REST_API_URL") && getEnv("KV_REST_API_TOKEN")),
+        kv_sync_configured: Boolean(
+          (getEnv("KV_REST_API_URL") || getEnv("UPSTASH_REDIS_REST_URL")) &&
+            (getEnv("KV_REST_API_TOKEN") || getEnv("UPSTASH_REDIS_REST_TOKEN"))
+        ),
       },
       { headers }
     );

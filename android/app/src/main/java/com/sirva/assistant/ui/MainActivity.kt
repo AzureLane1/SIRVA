@@ -149,10 +149,23 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         if (config.wakeWordEnabled && hasMicPermission()) {
             startBackgroundWakeService()
         }
+        // Non-blocking background sync with Vercel Cloud KV (/api/sync) if configured
+        Thread {
+            try {
+                cloudSync.syncWithBackend(config.backendUrl)
+            } catch (_: Exception) {
+            }
+        }.start()
     }
 
     override fun onStop() {
         archivePreviousConversationToMemory()
+        Thread {
+            try {
+                cloudSync.syncWithBackend(config.backendUrl)
+            } catch (_: Exception) {
+            }
+        }.start()
         super.onStop()
     }
 

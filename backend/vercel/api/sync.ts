@@ -12,7 +12,7 @@ function corsHeaders(): Record<string, string> {
   return {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization, x-sirva-sync-key",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, x-sirva-sync-key, x-sirva-client-key",
   };
 }
 
@@ -30,23 +30,23 @@ export async function handler(request: Request): Promise<Response> {
     return new Response(null, { status: 204, headers: corsHeaders() });
   }
 
-  const kvUrl = getEnv("KV_REST_API_URL").replace(/\/+$/, "");
-  const kvToken = getEnv("KV_REST_API_TOKEN");
+  const kvUrl = (getEnv("KV_REST_API_URL") || getEnv("UPSTASH_REDIS_REST_URL")).replace(/\/+$/, "");
+  const kvToken = getEnv("KV_REST_API_TOKEN") || getEnv("UPSTASH_REDIS_REST_TOKEN");
   if (!kvUrl || !kvToken) {
     return Response.json(
       {
         ok: false,
         configured: false,
-        error: "Cloud KV sync is optional and not configured yet. Connect Upstash Redis / Vercel KV in your Vercel project to enable /api/sync.",
+        error: "Cloud KV sync is optional and not configured yet. Connect Upstash Redis in your Vercel project (Storage -> Create Database -> Upstash Redis) to enable /api/sync.",
       },
       { status: 501, headers: corsHeaders() }
     );
   }
 
-  const syncSecret = getEnv("SIRVA_SYNC_SECRET");
+  const syncSecret = getEnv("SIRVA_SYNC_SECRET") || getEnv("SIRVA_CLIENT_KEY");
   if (syncSecret) {
     const authHeader = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
-    const keyHeader = (request.headers.get("x-sirva-sync-key") || "").trim();
+    const keyHeader = (request.headers.get("x-sirva-sync-key") || request.headers.get("x-sirva-client-key") || "").trim();
     if (authHeader !== syncSecret && keyHeader !== syncSecret) {
       return Response.json({ ok: false, error: "Unauthorized sync request." }, { status: 401, headers: corsHeaders() });
     }

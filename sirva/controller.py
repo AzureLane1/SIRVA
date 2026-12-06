@@ -97,6 +97,9 @@ class SirvaController(QObject):
             self.sticky_store,
             enabled=self.config.cloud_sync_enabled,
             sync_dir=self.config.cloud_sync_dir,
+            backend_url=self.config.backend_url,
+            sync_user_id=self.config.cloud_sync_user_id,
+            sync_secret=self.config.cloud_sync_secret,
         )
         self.brain = SirvaBrain(
             self.config,
@@ -105,6 +108,7 @@ class SirvaController(QObject):
             timers=self.timers,
             cloud_sync=self.cloud_sync,
         )
+        self.cloud_sync.conversation_store = self.brain.conversation_store
 
         self.edge_glow = SiriEdgeGlowOverlay()
         self.jarvis_hud = JarvisHudWindow()
@@ -379,9 +383,9 @@ class SirvaController(QObject):
         self._stop_hotkey_listener()
         self.edge_glow.force_hide()
         self.jarvis_hud.hide_hud()
-        if self.cloud_sync.enabled and self.cloud_sync.target_dir() is not None:
+        if self.cloud_sync.enabled and self.cloud_sync.can_sync():
             try:
-                self.cloud_sync.sync_now()
+                self.cloud_sync.sync_now(background=True)
             except Exception:
                 pass
         self.app.quit()
@@ -390,6 +394,8 @@ class SirvaController(QObject):
         """Archive the current conversation into memory and initialize a fresh session."""
         self._begin_new_turn()
         archived = self.brain.archive_and_start_new_conversation()
+        if archived is not None:
+            self.cloud_sync.schedule_background_sync(delay_sec=1.5)
         self.jarvis_hud.reset_conversation()
         self.jarvis_hud.show_hud()
         status_txt = (
@@ -784,7 +790,9 @@ class SirvaController(QObject):
     def _on_overlay_dismissed(self) -> None:
         """When SIRVA closes, save the previous conversation into memory and reset to a fresh chat."""
         self._begin_new_turn()
-        self.brain.archive_and_start_new_conversation()
+        archived = self.brain.archive_and_start_new_conversation()
+        if archived is not None:
+            self.cloud_sync.schedule_background_sync(delay_sec=1.5)
         self.jarvis_hud.reset_conversation()
         self.edge_glow.force_hide()
         if self.config.wake_word_enabled:
@@ -829,7 +837,13 @@ class SirvaController(QObject):
             self.config.save()
             sync_startup_registration(self.config.run_on_startup)
             self.tray.set_startup_checked(self.config.run_on_startup)
-            self.cloud_sync.configure(self.config.cloud_sync_enabled, self.config.cloud_sync_dir)
+            self.cloud_sync.configure(
+                self.config.cloud_sync_enabled,
+                self.config.cloud_sync_dir,
+                backend_url=self.config.backend_url,
+                sync_user_id=self.config.cloud_sync_user_id,
+                sync_secret=self.config.cloud_sync_secret,
+            )
             if self.config.cloud_sync_enabled:
                 self.cloud_sync.schedule_background_sync(delay_sec=0.5)
             self.brain.reconfigure(self.config)

@@ -58,6 +58,8 @@ class SirvaConfig:
     run_on_startup: bool = True
     cloud_sync_enabled: bool = True
     cloud_sync_dir: str = ""
+    cloud_sync_user_id: str = "default"
+    cloud_sync_secret: str = ""
     openjarvis_enabled: bool = True
     openjarvis_mode: str = "hybrid"  # "hybrid" | "local_first" | "cloud_only"
     openjarvis_server_url: str = "http://localhost:8000"

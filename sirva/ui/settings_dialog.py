@@ -192,7 +192,7 @@ class SettingsDialog(QDialog):
         sync_row.addWidget(browse_btn)
         form.addRow("Google Drive Sync:", sync_row)
 
-        self._cloud_sync_enabled = QCheckBox("Auto-sync memory, presets & sticky notes to Google Drive / Cloud")
+        self._cloud_sync_enabled = QCheckBox("Auto-sync memory, saved chats & sticky notes (Vercel Cloud / Drive)")
         self._cloud_sync_enabled.setChecked(self._config.cloud_sync_enabled)
         form.addRow("", self._cloud_sync_enabled)
 
