@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 from PyQt6.QtWidgets import (
+    QApplication,
     QCheckBox,
     QComboBox,
     QDialog,
     QDoubleSpinBox,
     QFormLayout,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QPushButton,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
@@ -45,14 +48,21 @@ class SettingsDialog(QDialog):
         super().__init__(parent)
         self._config = config
         self.setWindowTitle("Sirva Settings")
-        self.setMinimumWidth(460)
+        self.setMinimumWidth(480)
         self.setStyleSheet(SETTINGS_STYLESHEET)
         self._build_ui()
+        screen = QApplication.primaryScreen()
+        if screen is not None:
+            avail = screen.availableGeometry()
+            target_w = min(560, max(480, avail.width() - 60))
+            target_h = min(680, max(440, avail.height() - 60))
+            self.resize(target_w, target_h)
+            self.setMaximumHeight(max(440, avail.height() - 32))
 
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(22, 20, 22, 20)
-        layout.setSpacing(14)
+        layout.setContentsMargins(20, 18, 20, 18)
+        layout.setSpacing(12)
 
         heading = QLabel("Sirva Settings")
         heading.setObjectName("heading")
@@ -63,7 +73,14 @@ class SettingsDialog(QDialog):
         hint.setWordWrap(True)
         layout.addWidget(hint)
 
-        form = QFormLayout()
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setStyleSheet("QScrollArea { background: transparent; border: none; }")
+        form_host = QWidget()
+        form_host.setStyleSheet("background: transparent;")
+        form = QFormLayout(form_host)
+        form.setContentsMargins(2, 4, 8, 4)
         form.setSpacing(10)
 
         self._api_key = QLineEdit(self._config.gemini_api_key)
@@ -205,9 +222,10 @@ class SettingsDialog(QDialog):
         self._auto_hide.setValue(self._config.auto_hide_seconds)
         form.addRow("Auto-hide Overlay:", self._auto_hide)
 
-        layout.addLayout(form)
+        scroll.setWidget(form_host)
+        layout.addWidget(scroll, 1)
 
-        # Action buttons + creator credit
+        # Action buttons + creator credit (pinned cleanly at bottom — never clipped!)
         btn_row = QHBoxLayout()
         credit = QLabel("Created by Vivencio Michael Araneta")
         credit.setObjectName("hint")

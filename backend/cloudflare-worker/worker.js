@@ -74,7 +74,7 @@ function buildModelCandidates(requestedModel) {
 }
 
 function isTransientStatus(status) {
-  return status === 429 || status === 502 || status === 503 || status === 504;
+  return status === 404 || status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
 }
 
 async function fetchGeminiWithTimeout(upstreamUrl, apiKey, bodyBytes, timeoutMs) {

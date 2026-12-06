@@ -182,31 +182,80 @@ def _apply_word_page_setup(
     return applied
 
 
+_LINE_SPACING_NAMES: dict[str, float] = {
+    "single": 1.0,
+    "one": 1.0,
+    "one and a half": 1.5,
+    "1.5": 1.5,
+    "double": 2.0,
+    "two": 2.0,
+    "triple": 3.0,
+}
+
+
+def _parse_float_setting(value: Any, *, named: dict[str, float] | None = None) -> float:
+    """Safely coerce numeric or string LLM tool args (e.g. 12, '12pt', 'double', '1.5x', '') to float."""
+    if value is None or isinstance(value, bool):
+        return 0.0
+    if isinstance(value, (int, float)):
+        return float(value)
+    raw = str(value).strip().lower()
+    if not raw:
+        return 0.0
+    if named:
+        for k, v in named.items():
+            if k in raw:
+                return v
+    m = re.search(r"(\d+(?:\.\d+)?)", raw)
+    return float(m.group(1)) if m else 0.0
+
+
+def _strip_word_markdown(text: str) -> str:
+    """Strip raw Markdown markers (### headings, **bold**, __bold__, *italic*, `code`) for clean Word prose."""
+    if not text:
+        return ""
+    s = re.sub(r"^\s*#{1,6}\s+", "", text, flags=re.MULTILINE)
+    s = re.sub(r"\*\*([^\n*]+?)\*\*", r"\1", s)
+    s = re.sub(r"__([^\n_]+?)__", r"\1", s)
+    s = re.sub(r"(?<!\*)\*([^\s*][^\n*]*?[^\s*])\*(?!\*)", r"\1", s)
+    s = re.sub(r"`([^`\n]+)`", r"\1", s)
+    return s
+
+
+def _is_com_busy_error(exc: Exception) -> bool:
+    """Detect transient Windows Office COM startup busy errors (RPC_E_CALL_REJECTED / SERVERCALL_RETRYLATER)."""
+    msg = str(exc).lower()
+    return any(tok in msg for tok in ("-2147418111", "-2147417846", "call was rejected", "busy", "retry"))
+
+
 def _apply_word_typography(
     doc: Any,
     *,
     font_name: str = "",
-    font_size: float = 0.0,
-    line_spacing: float = 0.0,
+    font_size: Any = 0.0,
+    line_spacing: Any = 0.0,
 ) -> list[str]:
     """Apply font family, font size, and line spacing across a Word COM Document."""
     applied: list[str] = []
-    if font_name.strip():
+    if str(font_name or "").strip():
         try:
-            doc.Content.Font.Name = font_name.strip()
-            applied.append(f"Font: {font_name.strip()}")
+            clean_font = str(font_name).strip()
+            doc.Content.Font.Name = clean_font
+            applied.append(f"Font: {clean_font}")
         except Exception:
             pass
-    if font_size and float(font_size) > 0:
+    parsed_size = _parse_float_setting(font_size)
+    if parsed_size > 0:
         try:
-            sz = max(6.0, min(96.0, float(font_size)))
+            sz = max(6.0, min(96.0, parsed_size))
             doc.Content.Font.Size = sz
             applied.append(f"Size: {sz:g}pt")
         except Exception:
             pass
-    if line_spacing and float(line_spacing) > 0:
+    parsed_spacing = _parse_float_setting(line_spacing, named=_LINE_SPACING_NAMES)
+    if parsed_spacing > 0:
         try:
-            ls = max(0.8, min(4.0, float(line_spacing)))
+            ls = max(0.8, min(4.0, parsed_spacing))
             pf = doc.Content.ParagraphFormat
             if abs(ls - 1.0) < 0.05:
                 pf.LineSpacingRule = 0  # wdLineSpaceSingle
@@ -493,41 +542,48 @@ def format_word_document(
     """Format the open Microsoft Word document's page setup (paper size, margins, orientation) and typography."""
     if platform.system() != "Windows":
         return {"ok": False, "error": "Microsoft Word automation is configured for Windows."}
-    try:
-        word = _get_or_create_office_app("Word.Application", retries=2)
-        if word.Documents.Count == 0:
-            word.Documents.Add()
-        doc = word.ActiveDocument
-        applied = _apply_word_page_setup(
-            doc,
-            paper_size=paper_size,
-            margins=margins,
-            orientation=orientation,
-        )
-        applied.extend(
-            _apply_word_typography(
-                doc,
-                font_name=font_name,
-                font_size=font_size,
-                line_spacing=line_spacing,
-            )
-        )
+    last_exc: Exception | None = None
+    for attempt in range(3):
         try:
-            word.Activate()
-        except Exception:
-            pass
-        if not applied:
-            return {"ok": False, "error": "No valid formatting option was specified."}
-        summary = ", ".join(applied)
-        return {
-            "ok": True,
-            "method": "word_com",
-            "applied": applied,
-            "badge": f"Word: {applied[0]}",
-            "message": f"Formatted Microsoft Word document ({summary}).",
-        }
-    except Exception as exc:
-        return {"ok": False, "error": f"Could not format Microsoft Word document: {exc}"}
+            word = _get_or_create_office_app("Word.Application", retries=2)
+            if word.Documents.Count == 0:
+                word.Documents.Add()
+            doc = word.ActiveDocument
+            applied = _apply_word_page_setup(
+                doc,
+                paper_size=paper_size,
+                margins=margins,
+                orientation=orientation,
+            )
+            applied.extend(
+                _apply_word_typography(
+                    doc,
+                    font_name=font_name,
+                    font_size=font_size,
+                    line_spacing=line_spacing,
+                )
+            )
+            try:
+                word.Activate()
+            except Exception:
+                pass
+            if not applied:
+                return {"ok": False, "error": "No valid formatting option was specified."}
+            summary = ", ".join(applied)
+            return {
+                "ok": True,
+                "method": "word_com",
+                "applied": applied,
+                "badge": f"Word: {applied[0]}",
+                "message": f"Formatted Microsoft Word document ({summary}).",
+            }
+        except Exception as exc:
+            last_exc = exc
+            if attempt < 2 and _is_com_busy_error(exc):
+                time.sleep(0.35)
+                continue
+            break
+    return {"ok": False, "error": f"Could not format Microsoft Word document: {last_exc}"}
 
 
 def write_in_word(
@@ -552,8 +608,8 @@ def write_in_word(
     if platform.system() != "Windows":
         return {"ok": False, "error": "Microsoft Word automation is configured for Windows."}
 
-    clean_heading = _normalize_document_text(heading).strip()
-    clean_content = _normalize_document_text(content).strip()
+    clean_heading = _strip_word_markdown(_normalize_document_text(heading)).strip()
+    clean_content = _strip_word_markdown(_normalize_document_text(content)).strip()
     full_text = f"{clean_heading}\n\n{clean_content}" if clean_heading else clean_content
     pos = (position or "bottom").strip().lower()
     if pos not in ("top", "bottom", "replace", "cursor"):
@@ -561,69 +617,84 @@ def write_in_word(
     if _looks_like_document_header(full_text) and pos in ("cursor", "bottom"):
         pos = "top"
 
-    # 1. Direct Word COM API (attaches to open Word OR launches Word visibly with a fresh blank doc!)
-    try:
-        word = _get_or_create_office_app("Word.Application", retries=2)
-        if word.Documents.Count == 0:
-            word.Documents.Add()
-        doc = word.ActiveDocument
-
-        applied_fmt = _apply_word_page_setup(
-            doc,
-            paper_size=paper_size,
-            margins=margins,
-            orientation=orientation,
-        )
-
-        word_block = full_text.replace("\n", "\r")
-        if pos == "top":
-            rng = doc.Range(0, 0)
-            existing = str(doc.Content.Text or "").strip()
-            rng.InsertBefore(word_block + ("\r\r" if existing else "\r"))
-        elif pos == "replace":
-            doc.Content.Text = word_block + "\r"
-        elif pos == "bottom":
-            existing = str(doc.Content.Text or "").strip()
-            if existing:
-                doc.Content.InsertAfter("\r\r" + word_block + "\r")
-            else:
-                doc.Content.Text = word_block + "\r"
-        else:
-            sel = word.Selection
-            if clean_heading:
-                sel.TypeText(clean_heading)
-                sel.TypeParagraph()
-                sel.TypeParagraph()
-            for para in clean_content.split("\n"):
-                sel.TypeText(para)
-                sel.TypeParagraph()
-
-        applied_fmt.extend(
-            _apply_word_typography(
-                doc,
-                font_name=font_name,
-                font_size=font_size,
-                line_spacing=line_spacing,
-            )
-        )
-
+    # 1. Direct Word COM API (attaches to open Word OR launches Word visibly with a fresh blank doc,
+    #    with retry on Word startup RPC_E_CALL_REJECTED busy responses!)
+    for attempt in range(3):
         try:
-            word.Activate()
-        except Exception:
-            pass
+            word = _get_or_create_office_app("Word.Application", retries=2)
+            if word.Documents.Count == 0:
+                word.Documents.Add()
+            doc = word.ActiveDocument
 
-        fmt_suffix = f" ({', '.join(applied_fmt)})" if applied_fmt else ""
-        return {
-            "ok": True,
-            "method": "word_com",
-            "position": pos,
-            "chars": len(full_text),
-            "applied_formatting": applied_fmt,
-            "badge": f"Word ({pos.title()})",
-            "message": f"Updated Microsoft Word ({pos}){fmt_suffix}.",
-        }
-    except Exception:
-        pass
+            applied_fmt = _apply_word_page_setup(
+                doc,
+                paper_size=paper_size,
+                margins=margins,
+                orientation=orientation,
+            )
+
+            word_block = full_text.replace("\n", "\r")
+            wrote_at_start = False
+            if pos == "top":
+                rng = doc.Range(0, 0)
+                existing = str(doc.Content.Text or "").strip()
+                rng.InsertBefore(word_block + ("\r\r" if existing else "\r"))
+                wrote_at_start = True
+            elif pos == "replace":
+                doc.Content.Text = word_block + "\r"
+                wrote_at_start = True
+            elif pos == "bottom":
+                existing = str(doc.Content.Text or "").strip()
+                if existing:
+                    doc.Content.InsertAfter("\r\r" + word_block + "\r")
+                else:
+                    doc.Content.Text = word_block + "\r"
+                    wrote_at_start = True
+            else:
+                sel = word.Selection
+                if clean_heading:
+                    sel.TypeText(clean_heading)
+                    sel.TypeParagraph()
+                    sel.TypeParagraph()
+                for para in clean_content.split("\n"):
+                    sel.TypeText(para)
+                    sel.TypeParagraph()
+
+            applied_fmt.extend(
+                _apply_word_typography(
+                    doc,
+                    font_name=font_name,
+                    font_size=font_size,
+                    line_spacing=line_spacing,
+                )
+            )
+
+            if clean_heading and wrote_at_start:
+                try:
+                    doc.Paragraphs(1).Range.Font.Bold = True
+                except Exception:
+                    pass
+
+            try:
+                word.Activate()
+            except Exception:
+                pass
+
+            fmt_suffix = f" ({', '.join(applied_fmt)})" if applied_fmt else ""
+            return {
+                "ok": True,
+                "method": "word_com",
+                "position": pos,
+                "chars": len(full_text),
+                "applied_formatting": applied_fmt,
+                "badge": f"Word ({pos.title()})",
+                "message": f"Updated Microsoft Word ({pos}){fmt_suffix}.",
+            }
+        except Exception as exc:
+            if attempt < 2 and _is_com_busy_error(exc):
+                time.sleep(0.35)
+                continue
+            break
 
     # 2. Fallback: focus Word window, move cursor cleanly (Ctrl+Home / Ctrl+End / Ctrl+A), and paste
     return type_into_app(full_text, target_app="Word", live_typing=False, position=pos)

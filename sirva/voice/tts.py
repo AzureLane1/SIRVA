@@ -213,7 +213,17 @@ class StreamingSpeechSession:
                 self._text_q.get_nowait()
             except queue.Empty:
                 break
-        self._text_q.put(None)
+        while not self._audio_q.empty():
+            try:
+                stale = self._audio_q.get_nowait()
+                if stale and stale[2] and stale[0] == "file":
+                    self._engine._safe_unlink(stale[1])
+            except queue.Empty:
+                break
+        try:
+            self._text_q.put_nowait(None)
+        except queue.Full:
+            pass
 
     def _synth_worker(self) -> None:
         try:
@@ -227,13 +237,20 @@ class StreamingSpeechSession:
                     if audio_item and audio_item[2]:
                         self._engine._safe_unlink(audio_item[1])
                     break
-                if audio_item is not None:
-                    self._audio_q.put(audio_item)
-                else:
+                item_to_queue = audio_item if audio_item is not None else ("sapi", sentence, False)
+                if audio_item is None:
                     self._locked_to_sapi = True
-                    self._audio_q.put(("sapi", sentence, False))
+                try:
+                    self._audio_q.put(item_to_queue, timeout=2.0)
+                except queue.Full:
+                    if item_to_queue[2] and item_to_queue[0] == "file":
+                        self._engine._safe_unlink(item_to_queue[1])
+                    break
         finally:
-            self._audio_q.put(None)
+            try:
+                self._audio_q.put(None, timeout=1.0)
+            except queue.Full:
+                pass
 
     def _play_worker(self) -> None:
         while True:
@@ -346,7 +363,7 @@ class SpeechEngine:
                 if target.exists() and target.stat().st_size > 200:
                     continue
                 try:
-                    tmp = target.with_suffix(".tmp.mp3")
+                    tmp = target.with_name(f"{target.stem}.{threading.get_ident()}.tmp.mp3")
 
                     async def _synth(t: str = cleaned, out: str = str(tmp)) -> None:
                         comm = edge_tts.Communicate(text=t, voice=self.voice, rate=self.rate)
@@ -355,6 +372,8 @@ class SpeechEngine:
                     asyncio.run(_synth())
                     if tmp.exists() and tmp.stat().st_size > 200:
                         os.replace(tmp, target)
+                    else:
+                        self._safe_unlink(str(tmp))
                 except Exception:
                     break
             # Keep TTS cache bounded to newest 80 clips over long-term use
@@ -488,7 +507,7 @@ class SpeechEngine:
                     if use_cache:
                         TTS_CACHE_DIR.mkdir(parents=True, exist_ok=True)
                         target = self._cache_path_for(text)
-                        tmp = target.with_suffix(".tmp.mp3")
+                        tmp = target.with_name(f"{target.stem}.{threading.get_ident()}.tmp.mp3")
                         tmp_path = str(tmp)
 
                         async def _synth_cache(out: str = tmp_path, v: str = voice_name) -> None:

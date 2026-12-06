@@ -839,7 +839,10 @@ class LocalIntentRouter:
 
         # 19. Live Typing into Word, PowerPoint, Excel, OneNote, or active app
         m_type = re.match(r"^(?:type|write)\s+(.+?)(?:\s+(?:in|into|on)\s+(word|powerpoint|ppt|excel|onenote|[a-z0-9 ]+))?$", raw, re.I)
-        if m_type and not re.search(r"\b(essay|paragraph|article|story|report|summary|about)\b", cleaned):
+        if m_type and not re.search(
+            r"\b(essay|paragraphs?|articles?|story|stories|report|summary|about|bio|resume|letter|email|poem|speech|script|a4|margins?|narrow|landscape|portrait|font|spacing|format)\b",
+            cleaned,
+        ):
             text_to_type = m_type.group(1).strip().strip("\"'")
             target = (m_type.group(2) or "").strip()
             t_low = target.lower()

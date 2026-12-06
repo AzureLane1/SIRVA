@@ -77,7 +77,16 @@ How you converse:
             .containsMatchIn(low)
     }
 
-    private fun isTransientHttp(code: Int): Boolean = code == 429 || code == 503 || code == 504
+    private fun isTransientHttp(code: Int): Boolean = code == 404 || code == 429 || code == 500 || code == 502 || code == 503 || code == 504
+
+    private fun isLongWritingPrompt(text: String): Boolean {
+        val low = text.lowercase()
+        return listOf(
+            "essay", "paragraph", "article", "report", "write a", "write me",
+            "draft", "compose", "humanize", "rewrite", "explain in detail",
+            "step by step", "code", "script", "deep research", "summarize"
+        ).any { it in low }
+    }
 
     private fun buildPayload(
         userText: String,
@@ -115,9 +124,10 @@ How you converse:
                 .put("parts", JSONArray().put(JSONObject().put("text", promptBuilder.toString())))
         )
 
+        val maxToks = if (isLongWritingPrompt(userText)) 2048 else 480
         return JSONObject()
             .put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", SYSTEM_PROMPT.trim()))))
-            .put("generationConfig", JSONObject().put("maxOutputTokens", 480))
+            .put("generationConfig", JSONObject().put("maxOutputTokens", maxToks))
             .put("contents", contents)
     }
 
@@ -129,7 +139,8 @@ How you converse:
     ): String {
         val personalKey = config.geminiApiKey
         val payloadStr = buildPayload(userText, memoryContext, voiceProfile, accentHint).toString()
-        val candidates = candidateModels()
+        val fastModel = if (isQuickCasualChat(userText)) "gemini-3.5-flash-lite" else null
+        val candidates = candidateModels(preferred = fastModel)
         var lastErr: Exception? = null
 
         for ((idx, model) in candidates.withIndex()) {
@@ -139,8 +150,9 @@ How you converse:
                 val base = config.backendUrl.trimEnd('/')
                 "$base/v1beta/models/$model:generateContent"
             }
+            var conn: HttpURLConnection? = null
             try {
-                val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 5000
                     readTimeout = 10000
@@ -177,11 +189,16 @@ How you converse:
                 return reply
             } catch (exc: Exception) {
                 lastErr = exc
-                if (idx + 1 < candidates.size && (exc.message?.contains("503") == true || exc.message?.contains("429") == true || exc.message?.contains("timed out", ignoreCase = true) == true)) {
+                if (idx + 1 < candidates.size && (exc.message?.contains("503") == true || exc.message?.contains("429") == true || exc.message?.contains("500") == true || exc.message?.contains("timed out", ignoreCase = true) == true)) {
                     modelCooldownUntil[model] = System.currentTimeMillis() + MODEL_COOLDOWN_MS
                     continue
                 }
                 throw exc
+            } finally {
+                try {
+                    conn?.disconnect()
+                } catch (_: Exception) {
+                }
             }
         }
         throw lastErr ?: RuntimeException("All Gemini models temporarily unavailable")
@@ -213,8 +230,9 @@ How you converse:
                 "$base/v1beta/models/$model:streamGenerateContent?alt=sse"
             }
             val full = StringBuilder()
+            var conn: HttpURLConnection? = null
             try {
-                val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 5000
                     readTimeout = 10000
@@ -287,6 +305,11 @@ How you converse:
                     continue
                 }
                 throw exc
+            } finally {
+                try {
+                    conn?.disconnect()
+                } catch (_: Exception) {
+                }
             }
         }
         throw lastErr ?: RuntimeException("All Gemini models temporarily unavailable")

@@ -471,8 +471,8 @@ class SirvaToolset:
             color: Pastel note color: 'yellow', 'mint', 'sky', 'lavender', 'peach', or 'rose'.
         """
         note = self.ctx.sticky_store.create(
-            title=title,
-            content=content,
+            title=office._normalize_document_text(title).strip(),
+            content=office._normalize_document_text(content),
             due_label=due_label,
             color=color,
         )
@@ -512,6 +512,9 @@ class SirvaToolset:
             new_title: Optional new title for the note.
             due_label: Optional updated due tag.
         """
+        new_content = office._normalize_document_text(new_content) if new_content else ""
+        append_text = office._normalize_document_text(append_text) if append_text else ""
+        new_title = office._normalize_document_text(new_title).strip() if new_title else ""
         if append_text.strip():
             note = self.ctx.sticky_store.append_content(identifier, append_text)
         else:

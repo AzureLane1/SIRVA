@@ -666,7 +666,12 @@ def create_text_file(path: str, content: str, overwrite: bool = False) -> dict[s
         }
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(content, encoding="utf-8")
+        final_content = content
+        if target.suffix.lower() in ("", ".txt", ".md", ".markdown", ".rtf", ".csv", ".log"):
+            from sirva.tools.office import _normalize_document_text
+
+            final_content = _normalize_document_text(content)
+        target.write_text(final_content, encoding="utf-8")
         return {
             "ok": True,
             "path": str(target),

@@ -279,3 +279,97 @@ def test_word_unescapes_literal_newlines_and_applies_a4_narrow_margins(tmp_path:
     assert "write_in_word" in names
 
 
+def test_end_to_end_hardening_word_markdown_com_retry_files_and_settings_scroll(tmp_path: Path, monkeypatch):
+    """Verify Word Markdown cleanup, string float coercion ('12pt'/'double'), COM busy retry,
+    prose vs code file newline handling, and scrollable SettingsDialog."""
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+    from PyQt6.QtWidgets import QApplication, QScrollArea
+    from sirva.config import SirvaConfig
+    from sirva.tools import files as files_mod
+    from sirva.tools import office
+    from sirva.ui.settings_dialog import SettingsDialog
+
+    # 1. Word Markdown stripping + string float coercion ('12pt', 'double', '')
+    assert office._strip_word_markdown("### **AI Automation**\n\nThis is *vital* with `tools`.") == "AI Automation\n\nThis is vital with tools."
+    assert office._parse_float_setting("12pt") == 12.0
+    assert office._parse_float_setting("double", named=office._LINE_SPACING_NAMES) == 2.0
+    assert office._parse_float_setting("") == 0.0
+
+    # 2. Word COM busy error (RPC_E_CALL_REJECTED = -2147418111) retries cleanly and succeeds!
+    calls = {"n": 0}
+
+    class _BusyPageSetup:
+        Orientation = 0
+        PaperSize = 2
+        PageWidth = 612.0
+        PageHeight = 792.0
+        TopMargin = 72.0
+        BottomMargin = 72.0
+        LeftMargin = 72.0
+        RightMargin = 72.0
+
+    class _BusyContent:
+        Text = ""
+        Font = SimpleNamespace(Name="Calibri", Size=11.0)
+        ParagraphFormat = SimpleNamespace(LineSpacingRule=0, LineSpacing=12.0)
+
+    class _BusyDoc:
+        def __init__(self) -> None:
+            self.PageSetup = _BusyPageSetup()
+            self.Content = _BusyContent()
+
+    class _BusyWord:
+        def __init__(self) -> None:
+            self.ActiveDocument = _BusyDoc()
+            self.Documents = SimpleNamespace(Count=1, Add=lambda: self.ActiveDocument)
+
+        def Activate(self) -> None:
+            pass
+
+    busy_word = _BusyWord()
+
+    def _flaky_get_word(_prog_id, retries=2):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("(-2147418111, 'Call was rejected by callee.')")
+        return busy_word
+
+    monkeypatch.setattr(office.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(office.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(office, "_get_or_create_office_app", _flaky_get_word)
+
+    w_res = office.write_in_word(
+        content="**First** paragraph.\\n\\nSecond paragraph.",
+        heading="### Essay Title",
+        paper_size="A4",
+        margins="narrow",
+        font_size="12pt",  # type: ignore[arg-type]
+        line_spacing="double",  # type: ignore[arg-type]
+    )
+    assert w_res["ok"] is True and calls["n"] == 2
+    assert "###" not in busy_word.ActiveDocument.Content.Text
+    assert "**" not in busy_word.ActiveDocument.Content.Text
+    assert busy_word.ActiveDocument.Content.Font.Size == 12.0
+    assert busy_word.ActiveDocument.Content.ParagraphFormat.LineSpacingRule == 2
+
+    # 3. create_text_file unescapes literal \n\n in .txt files but preserves Python code files untouched!
+    txt_file = tmp_path / "essay.txt"
+    py_file = tmp_path / "script.py"
+    assert files_mod.create_text_file(str(txt_file), "Para 1\\n\\nPara 2")["ok"] is True
+    assert txt_file.read_text(encoding="utf-8") == "Para 1\n\nPara 2"
+    assert files_mod.create_text_file(str(py_file), 'x = "a\\nb"\\n')["ok"] is True
+    assert '\\n' in py_file.read_text(encoding="utf-8")
+
+    # 4. SettingsDialog contains a QScrollArea so Save Settings never clips at high DPI
+    app = QApplication.instance() or QApplication([])
+    dlg = SettingsDialog(SirvaConfig())
+    try:
+        assert len(dlg.findChildren(QScrollArea)) >= 1
+    finally:
+        dlg.deleteLater()
+        app.processEvents()
+
+
+
