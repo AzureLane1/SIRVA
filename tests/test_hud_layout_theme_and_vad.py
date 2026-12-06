@@ -333,6 +333,18 @@ def test_cloudflare_worker_v2_optimizations_present():
     assert "x-sirva-model-used" in worker_js
     assert "mode = \"smart\"" in wrangler_toml
 
+    # Also verify Vercel Edge drop-in backend
+    import json
+
+    vercel_cfg = json.loads((root / "backend" / "vercel" / "vercel.json").read_text(encoding="utf-8"))
+    vercel_proxy = (root / "backend" / "vercel" / "api" / "proxy.ts").read_text(encoding="utf-8")
+    vercel_sync = (root / "backend" / "vercel" / "api" / "sync.ts").read_text(encoding="utf-8")
+    assert any(r.get("source") == "/v1beta/:path*" for r in vercel_cfg.get("rewrites", []))
+    assert 'runtime: "edge"' in vercel_proxy
+    assert "MODEL_FAILOVER_CHAIN" in vercel_proxy
+    assert "__sirva_path" in vercel_proxy
+    assert 'runtime: "edge"' in vercel_sync
+
 
 def test_jarvis_hud_3d_sphere_never_freezes_after_hide_and_restore():
     """Hiding HUD during typing/screen capture stops _anim_timer; raw show() MUST restart it via showEvent."""

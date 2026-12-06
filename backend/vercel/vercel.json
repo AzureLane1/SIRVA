@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    { "source": "/", "destination": "/api/proxy?__sirva_path=/" },
+    { "source": "/health", "destination": "/api/proxy?__sirva_path=/health" },
+    { "source": "/v1/:path*", "destination": "/api/proxy?__sirva_path=/v1/:path*" },
+    { "source": "/v1beta/:path*", "destination": "/api/proxy?__sirva_path=/v1beta/:path*" }
+  ]
+}

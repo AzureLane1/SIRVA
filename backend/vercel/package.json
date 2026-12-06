@@ -1,0 +1,14 @@
+{
+  "name": "sirva-vercel-backend",
+  "version": "2.0.0",
+  "private": true,
+  "description": "SIRVA Cloud Backend on Vercel Edge Runtime (Gemini 4 Proxy + Edge Failover + Optional KV Sync)",
+  "type": "module",
+  "scripts": {
+    "dev": "vercel dev",
+    "deploy": "vercel --prod"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
