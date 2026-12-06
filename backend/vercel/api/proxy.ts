@@ -111,6 +111,17 @@ async function fetchGeminiWithTimeout(
   }
 }
 
+function sanitizeUpstreamHeaders(upstreamHeaders: Headers): Headers {
+  const clean = new Headers(upstreamHeaders);
+  // Node.js fetch() auto-decompresses gzip/br bodies, so forwarding upstream
+  // content-encoding / content-length / transfer-encoding breaks Vercel responses!
+  clean.delete("content-encoding");
+  clean.delete("content-length");
+  clean.delete("transfer-encoding");
+  clean.delete("connection");
+  return clean;
+}
+
 export async function handler(request: Request): Promise<Response> {
   const startedAt = Date.now();
   const url = new URL(request.url);
@@ -240,7 +251,7 @@ export async function handler(request: Request): Promise<Response> {
     try {
       const upstreamResp = await fetchGeminiWithTimeout(upstreamUrl, geminiApiKey, bodyBytes, timeoutMs);
       if (upstreamResp.ok) {
-        const respHeaders = new Headers(upstreamResp.headers);
+        const respHeaders = sanitizeUpstreamHeaders(upstreamResp.headers);
         respHeaders.set("x-sirva-backend", "vercel-fluid-v2");
         respHeaders.set("x-sirva-model-used", modelId);
         respHeaders.set("x-sirva-edge-ms", String(Date.now() - startedAt));
@@ -249,8 +260,13 @@ export async function handler(request: Request): Promise<Response> {
         if (isStream) {
           respHeaders.set("Cache-Control", "no-cache, no-transform");
           respHeaders.set("X-Accel-Buffering", "no");
+          return new Response(upstreamResp.body, {
+            status: upstreamResp.status,
+            headers: respHeaders,
+          });
         }
-        return new Response(upstreamResp.body, {
+        const respBody = await upstreamResp.arrayBuffer();
+        return new Response(respBody, {
           status: upstreamResp.status,
           headers: respHeaders,
         });
@@ -274,10 +290,11 @@ export async function handler(request: Request): Promise<Response> {
   }
 
   if (lastResp) {
-    const respHeaders = new Headers(lastResp.headers);
+    const respHeaders = sanitizeUpstreamHeaders(lastResp.headers);
     respHeaders.set("x-sirva-backend", "vercel-fluid-v2");
     for (const [k, v] of Object.entries(corsHeaders())) respHeaders.set(k, v);
-    return new Response(lastResp.body, {
+    const errBody = await lastResp.arrayBuffer();
+    return new Response(errBody, {
       status: lastResp.status,
       headers: respHeaders,
     });
