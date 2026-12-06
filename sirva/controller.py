@@ -31,7 +31,7 @@ from sirva.voice.tts import SpeechEngine
 logger = logging.getLogger(__name__)
 
 
-MAX_FOLLOW_UP_TURNS = 4
+MAX_FOLLOW_UP_TURNS = 12
 
 
 def _to_pynput_hotkey(hotkey: str) -> str:
@@ -332,6 +332,12 @@ class SirvaController(QObject):
         if self.config.wake_word_enabled:
             self.voice_listener.start()
 
+        # Restore the ongoing conversation thread BEFORE showing the HUD or returning to tray,
+        # so closing & reopening SIRVA NEVER starts a brand-new conversation unless the user clicks NEW!
+        restored_msgs = self.brain.get_ui_conversation()
+        if restored_msgs:
+            self.jarvis_hud.load_messages(restored_msgs)
+
         # When Windows auto-starts Sirva at login, stay unobtrusive in the tray ready to hear "Sirva"
         if self._launched_at_startup:
             self.tray.notify(
@@ -346,21 +352,24 @@ class SirvaController(QObject):
                 WaveState.IDLE,
                 f"INSTANT MODE — SAY '{self.config.wake_word.upper()}' OR CLICK ARC-REACTOR",
             )
-            self.jarvis_hud.set_feed_text(
-                "J.A.R.V.I.S. // Sirva OS online (created by Vivencio Michael Araneta). "
-                "Say 'Sirva' or click the Arc-Reactor Core to begin."
-            )
+            if not self.jarvis_hud.has_messages:
+                self.jarvis_hud.set_feed_text(
+                    "J.A.R.V.I.S. // Sirva OS online (created by Vivencio Michael Araneta). "
+                    "Say 'Sirva' or click the Arc-Reactor Core to begin."
+                )
         else:
             habits = self.memory.get_learned_habits_summary()
             n_hist = habits.get("total_interactions", 0)
             mem_note = f" • {n_hist} LEARNED" if n_hist > 0 else ""
+            resumed_note = " • SESSION RESTORED" if restored_msgs else ""
             self.jarvis_hud.set_state(
                 WaveState.IDLE,
-                f"ALL SYSTEMS NOMINAL — SAY '{self.config.wake_word.upper()}' OR CLICK CORE{mem_note}",
+                f"ALL SYSTEMS NOMINAL — SAY '{self.config.wake_word.upper()}' OR CLICK CORE{mem_note}{resumed_note}",
             )
-            self.jarvis_hud.set_feed_text(
-                "At your service. All systems nominal — standing by for voice or tactical command."
-            )
+            if not self.jarvis_hud.has_messages:
+                self.jarvis_hud.set_feed_text(
+                    "At your service. All systems nominal — standing by for voice or tactical command."
+                )
 
     def shutdown(self) -> None:
         self._begin_new_turn()
@@ -562,6 +571,20 @@ class SirvaController(QObject):
             force_vision=True,
         )
 
+    @staticmethod
+    def _is_new_chat_request(text: str) -> bool:
+        import re as _re
+
+        cleaned = _re.sub(r"[^a-z0-9\s]", "", (text or "").lower()).strip()
+        return bool(
+            _re.match(
+                r"^(?:please\s+)?(?:start\s+(?:a\s+)?new\s+(?:conversation|chat|session)|"
+                r"new\s+(?:conversation|chat)|clear\s+(?:this\s+|the\s+)?(?:conversation|chat)|"
+                r"reset\s+(?:this\s+|the\s+)?(?:conversation|chat))$",
+                cleaned,
+            )
+        )
+
     def _run_conversation_chain(
         self,
         turn_id: int,
@@ -572,6 +595,21 @@ class SirvaController(QObject):
         """Run a user command and automatically stay listening whenever Sirva asks a follow-up question."""
         current_text = initial_text
         current_force_vision = force_vision
+
+        if self._is_new_chat_request(current_text):
+            self.brain.clear_history()
+            # Trigger UI reset cleanly via Qt GUI thread without spawning a stale turn
+            from PyQt6.QtCore import QTimer
+
+            QTimer.singleShot(0, self.jarvis_hud.reset_conversation)
+            msg = "Fresh conversation started! What would you like to talk about?"
+            self.sig_sirva_msg.emit(turn_id, msg, ["✨ New Session"])
+            if self.config.tts_enabled:
+                self.voice_listener.pause()
+                self.sig_state.emit(turn_id, WaveState.SPEAKING, "Speaking...")
+                self.tts.speak(msg)
+            self.sig_state.emit(turn_id, WaveState.IDLE, f"Say '{self.config.wake_word.title()}' anytime")
+            return
 
         for follow_step in range(MAX_FOLLOW_UP_TURNS + 1):
             if cancel_ev.is_set():
@@ -651,8 +689,8 @@ class SirvaController(QObject):
                 if speech_session is not None:
                     speech_session.abort()
 
-            # If Sirva asked a follow-up question ("Do you want me to open this?"), automatically
-            # listen for the user's answer right away — just like Siri!
+            # If Sirva asked a follow-up question ("Do you want me to open this?" or conversational prompt),
+            # automatically listen for the user's answer right away for smooth back-and-forth dialogue!
             if (
                 reply.expects_reply
                 and follow_step < MAX_FOLLOW_UP_TURNS
@@ -674,15 +712,16 @@ class SirvaController(QObject):
                     return
 
                 if not follow_up:
-                    # User stayed silent — leave Sirva's question cleanly on screen and wait
+                    # User stayed silent — leave Sirva's message cleanly on screen and wait
                     break
 
                 if is_conversation_end(follow_up):
+                    closing = "Alright — I'm right here whenever you want to pick this back up!"
                     self.sig_user_msg.emit(turn_id, follow_up)
-                    self.sig_sirva_msg.emit(turn_id, "Okay, let me know if you need anything else!", [])
+                    self.sig_sirva_msg.emit(turn_id, closing, [])
                     if self.config.tts_enabled:
                         self.sig_state.emit(turn_id, WaveState.SPEAKING, "Speaking...")
-                        self.tts.speak("Okay, let me know if you need anything else!")
+                        self.tts.speak(closing)
                     break
 
                 # Strip accidental leading "Sirva" if user said "Sirva, yes open it" during follow-up

@@ -193,37 +193,39 @@ class LocalIntentRouter:
                         parts_msg.append(f"You have {len(notes)} sticky note(s) — top reminder: {notes[0].title}.")
                 except Exception:
                     pass
-                parts_msg.append("Want me to check the weather, news, or open something?")
+                parts_msg.append("How's your day starting off — want to catch up on weather, news, or jump into something?")
                 return LocalRouteResult(handled=True, text=" ".join(parts_msg))
-            if g == "good night":
+            # When online (fast_path=True), let Gemini respond naturally with full ongoing conversation
+            # context instead of hijacking casual chat with flat canned strings!
+            if not fast_path:
+                if g == "good night":
+                    return LocalRouteResult(
+                        handled=True,
+                        text="Good night! Hope you get some solid rest — want me to turn on Night Mode or set an alarm for tomorrow?",
+                    )
+                if g == "how are you":
+                    return LocalRouteResult(
+                        handled=True,
+                        text="I'm doing great and running smoothly right here! How are you holding up today?",
+                    )
                 return LocalRouteResult(
                     handled=True,
-                    text="Good night! Sleep well — want me to turn on Night Mode or set an alarm for tomorrow?",
+                    text="Hey there! Good to hear from you — what's on your mind?",
                 )
-            if g == "how are you":
-                return LocalRouteResult(
-                    handled=True,
-                    text="I'm running fast and ready to help! What do you need?",
-                )
+
+        if not fast_path and re.search(r"\b(thank you|thanks|thx)\b", cleaned) and len(cleaned.split()) <= 5:
             return LocalRouteResult(
                 handled=True,
-                text="Hey! What can I do for you?",
+                text="Anytime! Glad I could help — let me know if anything else comes up.",
             )
 
-        if re.search(r"\b(thank you|thanks|thx)\b", cleaned) and len(cleaned.split()) <= 5:
-            return LocalRouteResult(
-                handled=True,
-                text="You're welcome! Just call out 'Sirva' anytime.",
-            )
-
-        if re.search(r"\b(what can you do|who are you|help me)\b", cleaned) and len(cleaned.split()) <= 6:
+        if not fast_path and re.search(r"\b(what can you do|who are you|help me)\b", cleaned) and len(cleaned.split()) <= 6:
             return LocalRouteResult(
                 handled=True,
                 text=(
-                    "I'm Sirva, created by Vivencio Michael Araneta! Just like Siri on Windows, I can show live "
-                    "news, weather, definitions, math, currency & unit conversions, world clocks, and quick answers "
-                    "right inside my pop-up card — plus control media, alarms, timers, brightness, volume, sticky notes, "
-                    "all your apps, files, and Office typing — even offline!"
+                    "I'm Sirva, created by Vivencio Michael Araneta! I can chat and brainstorm with you, "
+                    "check live news, weather, math, and conversions, control your apps, files, brightness, "
+                    "volume, media, timers, sticky notes, and Office docs — even offline!"
                 ),
             )
 

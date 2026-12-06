@@ -46,11 +46,20 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 import java.util.Locale
 
 class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
+    companion object {
+        private const val CONV_PREFS_NAME = "sirva_active_conversation"
+        private const val CONV_KEY_MESSAGES = "messages"
+        private const val CONV_MAX_MESSAGES = 40
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val savedConversation = ArrayList<Pair<String, String>>()
 
     private lateinit var config: SirvaConfig
     private lateinit var memory: AdaptiveMemory
@@ -124,11 +133,15 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         tts = TextToSpeech(this, this)
 
         setContentView(buildRootLayout())
-        appendMessage(
-            "Sirva",
-            "Hey! I'm Sirva for Android (created by ${SirvaConfig.CREATOR_NAME}). Tap Mic, say \"Hey Sirva\", or use a quick chip below!",
-            isUser = false
-        )
+        restoreSavedConversation()
+        if (savedConversation.isEmpty()) {
+            appendMessage(
+                "Sirva",
+                "Hey! I'm Sirva for Android (created by ${SirvaConfig.CREATOR_NAME}). Tap Mic, say \"Hey Sirva\", or use a quick chip below!",
+                isUser = false,
+                persist = false
+            )
+        }
 
         requestRuntimePermissions()
         registerVoiceReceiver()
@@ -412,7 +425,53 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun appendMessage(sender: String, body: String, isUser: Boolean) {
+    private fun restoreSavedConversation() {
+        savedConversation.clear()
+        val prefs = getSharedPreferences(CONV_PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(CONV_KEY_MESSAGES, null) ?: return
+        try {
+            val arr = JSONArray(raw)
+            val geminiPairs = ArrayList<Pair<String, String>>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val role = obj.optString("role", "")
+                val text = obj.optString("text", "").trim()
+                if (text.isBlank()) continue
+                val isUser = role == "user"
+                savedConversation.add((if (isUser) "user" else "sirva") to text)
+                geminiPairs.add((if (isUser) "user" else "model") to text)
+                appendMessage(if (isUser) "You" else "Sirva", text, isUser = isUser, persist = false)
+            }
+            gemini.loadHistory(geminiPairs)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun persistConversation() {
+        try {
+            val arr = JSONArray()
+            for ((role, text) in savedConversation.takeLast(CONV_MAX_MESSAGES)) {
+                arr.put(JSONObject().put("role", role).put("text", text))
+            }
+            getSharedPreferences(CONV_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(CONV_KEY_MESSAGES, arr.toString())
+                .apply()
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun recordPersistedMessage(isUser: Boolean, body: String) {
+        val cleaned = body.trim()
+        if (cleaned.isBlank()) return
+        savedConversation.add((if (isUser) "user" else "sirva") to cleaned)
+        if (savedConversation.size > CONV_MAX_MESSAGES) {
+            savedConversation.subList(0, savedConversation.size - CONV_MAX_MESSAGES).clear()
+        }
+        persistConversation()
+    }
+
+    private fun appendMessage(sender: String, body: String, isUser: Boolean, persist: Boolean = true) {
         val tv = TextView(this).apply {
             text = "$sender: $body"
             setTextColor(if (isUser) Color.parseColor("#00F0FF") else Color.parseColor("#E6FAFF"))
@@ -426,6 +485,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
         chatColumn.addView(tv)
         chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+        if (persist) {
+            recordPersistedMessage(isUser, body)
+        }
     }
 
     private fun setBadges(badges: List<String>) {
@@ -486,11 +548,16 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val text = rawText.trim()
         if (text.isEmpty()) return
         tts?.stop()
+        if (Regex("^(?:please\\s+)?(?:start\\s+(?:a\\s+)?new\\s+(?:conversation|chat)|new\\s+(?:conversation|chat)|clear\\s+(?:this\\s+|the\\s+)?(?:conversation|chat))$", RegexOption.IGNORE_CASE).matches(text)) {
+            resetConversation()
+            return
+        }
         appendMessage("You", text, isUser = true)
         if (Regex("\\b(jarvis|stark\\s+hud|arc\\s+reactor|hud\\s+mode)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)) {
             val enable = !AdaptiveMemory.isModeDeactivation(text)
             toggleJarvisHud(enable)
             val msg = if (enable) "JARVIS HUD online. All systems nominal — at your service!" else "Disengaging JARVIS HUD."
+            gemini.recordTurn(text, msg)
             applyReply(msg, listOf(if (enable) "⚡ JARVIS HUD Online" else "✅ HUD Closed"), null)
             return
         }
@@ -502,6 +569,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             // 1. Ultra-fast Local Fast-Path (<25ms)
             val fastRes = withContext(Dispatchers.IO) { localRouter.handle(acc.normalized, fastPath = true) }
             if (fastRes.handled) {
+                gemini.recordTurn(acc.normalized, fastRes.text)
                 applyReply(fastRes.text, fastRes.badges, fastRes.card)
                 return@launch
             }
@@ -549,6 +617,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     Triple(reply, listOf("⚡ Live Gemini 4"), null as RichCardData?)
                 } catch (_: Exception) {
                     val off = localRouter.handle(acc.normalized, fastPath = false)
+                    gemini.recordTurn(acc.normalized, off.text)
                     Triple(off.text, off.badges + "📴 Offline", off.card)
                 }
             }
@@ -557,6 +626,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             showRichCard(aiOutcome.third)
             if (streamBubble != null) {
                 streamBubble?.text = "Sirva: ${aiOutcome.first}"
+                recordPersistedMessage(isUser = false, body = aiOutcome.first)
             } else {
                 appendMessage("Sirva", aiOutcome.first, isUser = false)
             }
@@ -655,10 +725,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private fun resetConversation() {
         gemini.clearHistory()
+        savedConversation.clear()
+        persistConversation()
         chatColumn.removeAllViews()
         badgesRow.removeAllViews()
         cardSlot.removeAllViews()
-        appendMessage("Sirva", "Started a fresh chat! How can I help?", isUser = false)
+        appendMessage("Sirva", "Started a fresh chat! What's on your mind?", isUser = false, persist = false)
     }
 
     private fun openMemoryDialog() {

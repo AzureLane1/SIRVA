@@ -120,7 +120,8 @@ class SirvaBrain:
         timers: TimerManager | None = None,
         cloud_sync: Any | None = None,
         client: Any | None = None,
-        max_history_turns: int = 16,
+        max_history_turns: int = 24,
+        conversation_store: Any | None = None,
     ) -> None:
         self.config = config
         self.sticky_store = sticky_store
@@ -135,9 +136,21 @@ class SirvaBrain:
         self._history: list[types.Content] = []
         self._audio_stt_supported: bool = True
         self._model_cooldown_until: dict[str, float] = {}
+        from pathlib import Path
+        from sirva.memory.conversation_store import ActiveConversationStore
         from sirva.openjarvis.engine import OpenJarvisEngineBridge
         from sirva.openjarvis.knowledge import LocalKnowledgeStore
         from sirva.openjarvis.traces import OpenJarvisTraceStore
+
+        if conversation_store is not None:
+            self.conversation_store: ActiveConversationStore | None = conversation_store
+        elif memory is not None and getattr(memory, "db_path", None) is not None:
+            self.conversation_store = ActiveConversationStore(
+                Path(memory.db_path).parent / "active_conversation.json",
+                max_messages=max_history_turns * 2,
+            )
+        else:
+            self.conversation_store = None
 
         self.openjarvis_engine = OpenJarvisEngineBridge(
             server_url=self.config.openjarvis_server_url,
@@ -224,11 +237,32 @@ class SirvaBrain:
         self._model_cooldown_until[model_id] = _time.monotonic() + MODEL_COOLDOWN_SECONDS
 
     def _hydrate_recent_history(self) -> None:
-        """Restore recent conversation turns from SQLite so Sirva remembers across restarts."""
+        """Restore the exact active conversation thread across restarts.
+
+        Reads ``active_conversation.json`` first so closing & reopening SIRVA resumes the exact
+        ongoing thread, AND clicking ``NEW`` stays empty on restart instead of resurrecting older
+        rows from ``memory.db``. Falls back to ``memory.db`` only on first upgrade when no active
+        conversation file exists yet.
+        """
+        if self.conversation_store is not None and self.conversation_store.exists():
+            try:
+                saved = self.conversation_store.load_messages()
+                with self._history_lock:
+                    for item in saved:
+                        role = "user" if item["role"] == "user" else "model"
+                        txt = item.get("model_text") or item.get("text") or ""
+                        if txt:
+                            self._history.append(types.Content(role=role, parts=[types.Part.from_text(text=txt)]))
+                    self._trim_history_locked()
+            except Exception as exc:
+                logger.debug("Could not hydrate active conversation store: %s", exc)
+            return
+
         if self.memory is None:
             return
         try:
-            recent = self.memory.get_recent_interactions(limit=6)
+            recent = self.memory.get_recent_interactions(limit=12)
+            seed_msgs: list[dict[str, str]] = []
             with self._history_lock:
                 for rec in recent:
                     if rec.success and rec.user_text and rec.assistant_text:
@@ -238,9 +272,29 @@ class SirvaBrain:
                         self._history.append(
                             types.Content(role="model", parts=[types.Part.from_text(text=rec.assistant_text)])
                         )
+                        seed_msgs.append({"role": "user", "text": rec.user_text, "model_text": rec.user_text, "timestamp": rec.timestamp})
+                        seed_msgs.append({"role": "sirva", "text": rec.assistant_text, "model_text": rec.assistant_text, "timestamp": rec.timestamp})
                 self._trim_history_locked()
+            if self.conversation_store is not None and seed_msgs:
+                self.conversation_store.save_messages(seed_msgs)
         except Exception as exc:
             logger.debug("Could not hydrate recent history: %s", exc)
+
+    def get_ui_conversation(self) -> list[tuple[str, str]]:
+        """Return persisted ('user'|'sirva', clean_text) pairs to restore the visible HUD feed."""
+        if self.conversation_store is not None:
+            return self.conversation_store.ui_pairs()
+        pairs: list[tuple[str, str]] = []
+        with self._history_lock:
+            for item in self._history:
+                role = "user" if (getattr(item, "role", "user") or "user") == "user" else "sirva"
+                txt_parts = [getattr(p, "text", "") for p in (getattr(item, "parts", None) or []) if getattr(p, "text", None)]
+                txt = "\n".join(txt_parts).strip()
+                if "[Recent Tool Results:" in txt:
+                    txt = txt.split("\n[Recent Tool Results:", 1)[0].strip()
+                if txt:
+                    pairs.append((role, txt))
+        return pairs
 
     def _get_client(self) -> Any | None:
         if self._client is not None:
@@ -397,9 +451,11 @@ class SirvaBrain:
             return ""
 
     def clear_history(self) -> None:
-        """Reset in-RAM conversational memory."""
+        """Reset in-RAM conversational memory AND persisted active conversation session."""
         with self._history_lock:
             self._history.clear()
+        if self.conversation_store is not None:
+            self.conversation_store.clear()
 
     def _trim_history_locked(self) -> None:
         max_items = self._max_history_turns * 2
@@ -626,6 +682,8 @@ class SirvaBrain:
                     self._history.append(types.Content(role="user", parts=[types.Part.from_text(text=cleaned_input)]))
                     self._history.append(types.Content(role="model", parts=[types.Part.from_text(text=local_res.text)]))
                     self._trim_history_locked()
+                if self.conversation_store is not None:
+                    self.conversation_store.append_turn(cleaned_input, local_res.text)
             if self.memory is not None and self.config.learning_enabled:
                 try:
                     self.memory.record_interaction(
@@ -666,7 +724,7 @@ class SirvaBrain:
                 return None
             msgs: list[dict[str, str]] = []
             with self._history_lock:
-                for item in self._history[-8:]:
+                for item in self._history[-16:]:
                     role = getattr(item, "role", "user") or "user"
                     txt_parts = [getattr(p, "text", "") for p in (getattr(item, "parts", None) or []) if getattr(p, "text", None)]
                     if txt_parts:
@@ -696,6 +754,8 @@ class SirvaBrain:
                 self._history.append(types.Content(role="user", parts=[types.Part.from_text(text=cleaned_input)]))
                 self._history.append(types.Content(role="model", parts=[types.Part.from_text(text=oj_res.text)]))
                 self._trim_history_locked()
+            if self.conversation_store is not None:
+                self.conversation_store.append_turn(cleaned_input, oj_res.text)
             badge = f"⚡ OpenJarvis Local ({oj_res.model})"
             if self.memory is not None and self.config.learning_enabled:
                 try:
@@ -784,7 +844,7 @@ class SirvaBrain:
             voice_context_parts.append(f"Detected Dialect/Accent: {accent_hint} (understand natural phrasing seamlessly)")
         if jarvis_mode:
             voice_context_parts.append(
-                "J.A.R.V.I.S. HUD Mode: ACTIVE — speak with sleek, calm, razor-sharp Iron Man J.A.R.V.I.S.-style poise and efficiency (concise, witty when appropriate, always helpful)."
+                "J.A.R.V.I.S. HUD Mode: ACTIVE — converse with warm, attentive, witty J.A.R.V.I.S.-style poise: keep device confirmations crisp, and engage naturally with real back-and-forth flow when chatting."
             )
         vc_block = "[LIVE CONTEXT & VOICE PROSODY]\n" + "\n".join(voice_context_parts)
         adaptive_block = f"{adaptive_block}\n\n{vc_block}" if adaptive_block else vc_block
@@ -1089,6 +1149,12 @@ class SirvaBrain:
             self._history.append(types.Content(role="user", parts=[types.Part.from_text(text=cleaned_input)]))
             self._history.append(types.Content(role="model", parts=[types.Part.from_text(text=model_history_text)]))
             self._trim_history_locked()
+        if self.conversation_store is not None:
+            self.conversation_store.append_turn(
+                cleaned_input,
+                final_text,
+                model_assistant_text=model_history_text,
+            )
 
         if self.memory is not None and self.config.learning_enabled:
             try:

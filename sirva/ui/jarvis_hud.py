@@ -903,7 +903,7 @@ class JarvisHudWindow(QWidget):
             )
             return
         blocks: list[str] = []
-        for role, text in self._messages[-12:]:
+        for role, text in self._messages[-30:]:
             fmt = self._format_html(text)
             if role == "user":
                 blocks.append(
@@ -918,6 +918,18 @@ class JarvisHudWindow(QWidget):
         self._hud_feed.setHtml("".join(blocks))
         sb = self._hud_feed.verticalScrollBar()
         sb.setValue(sb.maximum())
+
+    def load_messages(self, messages: list[tuple[str, str]]) -> None:
+        """Restore persisted ('user'|'sirva', text) conversation turns on launch."""
+        restored: list[tuple[str, str]] = []
+        for role, text in messages or []:
+            r = "user" if str(role).lower() == "user" else "sirva"
+            cleaned = (text or "").strip()
+            if cleaned:
+                restored.append((r, cleaned))
+        self._streaming_active = False
+        self._messages = restored[-40:]
+        self._render_feed()
 
     def append_user_message(self, text: str) -> None:
         cleaned = (text or "").strip()
@@ -996,6 +1008,11 @@ class JarvisHudWindow(QWidget):
         self._telemetry_timer.stop()
         self.hide()
         self.closed.emit()
+
+    def closeEvent(self, event) -> None:
+        """Keep the active conversation alive when closed via OS / Alt+F4 by minimizing to tray."""
+        event.ignore()
+        self.hide_hud()
 
     def set_state(self, state: WaveState, status_text: str) -> None:
         self.reactor.set_state(state)

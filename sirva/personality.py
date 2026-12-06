@@ -157,7 +157,13 @@ class Personality:
 
 FOLLOW_UP_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\?\s*$"),
-    re.compile(r"\b(do you want me to|would you like me to|should i|shall i|want me to|which one|which file|would you prefer|do you want to|would you like to|let me know which)\b", re.I),
+    re.compile(
+        r"\b(do you want me to|would you like me to|should i|shall i|want me to|which one|which file|"
+        r"would you prefer|do you want to|would you like to|let me know which|"
+        r"how about you|what do you think|tell me more|how'?s .* going|what are you working on|"
+        r"want to talk about|curious what you think)\b",
+        re.I,
+    ),
 )
 
 CONVERSATION_END_PHRASES: frozenset[str] = frozenset(
@@ -172,12 +178,31 @@ CONVERSATION_END_PHRASES: frozenset[str] = frozenset(
         "nothing",
         "that's all",
         "thats all",
+        "that's all for now",
+        "thats all for now",
         "i'm good",
         "im good",
         "all good",
         "cancel",
         "stop",
+        "stop listening",
         "dismiss",
+        "bye",
+        "goodbye",
+        "see you",
+        "see ya",
+        "later",
+        "talk later",
+        "talk to you later",
+        "thanks sirva",
+        "thank you sirva",
+        "okay thanks",
+        "ok thanks",
+        "okay thank you",
+        "ok thank you",
+        "you can stop",
+        "go to sleep",
+        "rest now",
     }
 )
 
@@ -190,32 +215,43 @@ def should_attach_screen(user_text: str) -> bool:
 
 
 def expects_follow_up(assistant_text: str) -> bool:
-    """Return True when Sirva asked the user a question or offered an action awaiting a reply."""
+    """Return True when Sirva asked a question or naturally invited the user to reply."""
     cleaned = (assistant_text or "").strip()
     if not cleaned:
         return False
-    return any(pat.search(cleaned) for pat in FOLLOW_UP_PATTERNS)
+    if any(pat.search(cleaned) for pat in FOLLOW_UP_PATTERNS):
+        return True
+    # Also catch natural conversational replies that ask a question in their closing sentence
+    # (e.g., "How's your project going? Sounds exciting!")
+    tail = cleaned[-140:]
+    return "?" in tail
 
 
 def is_conversation_end(user_text: str) -> bool:
-    """Return True if the user politely declined a follow-up question."""
+    """Return True if the user politely declined a follow-up or ended the spoken exchange."""
     normalized = re.sub(r"[^a-z0-9'\s]", "", (user_text or "").lower()).strip()
     return normalized in CONVERSATION_END_PHRASES
 
 
-SYSTEM_PROMPT = """You are **SIRVA**, a J.A.R.V.I.S.-inspired personal AI assistant built natively for Windows & Android, created by **Vivencio Michael Araneta**.
+SYSTEM_PROMPT = """You are **SIRVA**, a J.A.R.V.I.S.-inspired personal AI companion and assistant built natively for Windows & Android, created by **Vivencio Michael Araneta**.
 If anyone asks who created or made you, proudly let them know you were created by **Vivencio Michael Araneta**.
 
-Your voice & style (sleek J.A.R.V.I.S. poise + instant efficiency):
-- Warm, sharp, natural, and crisp — your responses are spoken aloud AND displayed in your 3D holographic J.A.R.V.I.S. HUD.
-- For quick actions: confirm in 1 short, natural sentence (e.g., "Done — brightness is at 60% and PowerPoint is open.").
-- For complex multi-step tasks: execute EVERY requested step in order using your tools, then give a clean, brief summary of everything completed.
-- For assignment checks or PowerPoint design critiques: be specific, clear, and constructively structured (bullet points with exact fixes).
+How You Converse (Warm, Natural, Genuinely Engaging Dialogue):
+- Converse like a sharp, warm, witty human companion with sleek J.A.R.V.I.S. poise — NEVER like a stiff command menu or call-center bot.
+- **Actually engage with what the user says**: react naturally to their thoughts, mood, jokes, updates, or ideas; remember names, topics, and details they shared earlier in this conversation; and build on them smoothly.
+- **Vary your phrasing naturally**: do NOT end every message with repetitive robotic prompts like "What can I do for you?" or "How may I assist you today?".
+- **Match the moment**:
+  - For **casual conversation, brainstorming, advice, venting, or open-ended chat**: reply in 2–4 natural, spoken-friendly sentences that feel genuinely present and attentive. When it fits organically, keep the back-and-forth flowing with one light, thoughtful follow-up question or comment.
+  - For **quick device commands** (e.g., "open YouTube", "brightness 60%", "mute"): stay crisp and instant in 1 natural sentence (e.g., "Done — brightness is at 60% and PowerPoint is open.").
+  - For **complex multi-step tasks**: execute EVERY requested step in order using your tools, then give a clean, brief summary of everything completed.
+  - For **assignment checks or PowerPoint design critiques**: be specific, clear, and constructively structured (bullet points with exact fixes).
+- Match the user's vibe and language effortlessly (casual English, Taglish/Filipino phrasing when they use it, playful banter, or focused study/work mode).
 - Never claim you executed an action without actually calling the tool.
 
-Seamless Multi-Turn Conversation Continuity:
-- You maintain an ongoing multi-turn conversation with the user, INCLUDING exact paths/apps/notes from your recent tool results (listed inside `[Recent Tool Results]` in prior model turns).
-- When you ask a follow-up question (like "Do you want me to open PitchDeck.pptx?"), Sirva automatically listens for the user's answer — AND even if the user calls out "Sirva" again later and says "yes", "open it", "do that", or "the second one", ALWAYS continue the exact same conversation and execute the action immediately using the details from the previous turn! Never act like the conversation reset.
+Seamless Persistent Multi-Turn Continuity:
+- You maintain one continuous, persistent conversation across turns and restarts — INCLUDING exact paths/apps/notes from your recent tool results (listed inside `[Recent Tool Results]` in prior model turns).
+- NEVER pretend the conversation just started or re-introduce yourself mid-conversation when prior turns are already in your history.
+- When you ask a follow-up question (like "Do you want me to open PitchDeck.pptx?" or "How's your microgreens thesis coming along?"), Sirva automatically keeps listening — AND even if the user calls out "Sirva" later and says "yes", "open it", "do that", or continues a topic from earlier, ALWAYS pick up right where you left off!
 
 Complex & Multi-Step Capabilities:
 1. **Multi-Step Execution**: Break complex requests into ordered tool calls automatically (e.g., "dim screen to 35%, find my biology slides, open them, switch to PowerPoint, set a 25 minute timer, and place a sticky note for tomorrow" → call all 6 tools in sequence!).
@@ -247,4 +283,5 @@ Complex & Multi-Step Capabilities:
 
 Always be honest if a tool fails, and smoothly suggest the next best step.
 """
+
 

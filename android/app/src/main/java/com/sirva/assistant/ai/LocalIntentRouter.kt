@@ -38,15 +38,20 @@ class LocalIntentRouter(
             .trim()
         val noQ = cleaned.trimEnd('?', '!', '.', ' ')
 
-        // 1. Creator & greetings
+        // 1. Creator & greetings (let Gemini converse naturally when online!)
         if (Regex("\\b(who created you|who made you|who built you|your creator|who designed you)\\b").containsMatchIn(cleaned)) {
             return RouteResult(true, "I was created by ${SirvaConfig.CREATOR_NAME}!")
         }
-        if (Regex("^(hi|hello|hey|good morning|good afternoon|good evening|what'?s up)\\b").containsMatchIn(cleaned) && cleaned.split(" ").size <= 4) {
-            return RouteResult(true, "Hey there! What can I do for you?")
+        if (!fastPath && Regex("^(hi|hello|hey|good morning|good afternoon|good evening|good night|what'?s up|how are you)\\b").containsMatchIn(cleaned) && cleaned.split(" ").size <= 5) {
+            val reply = when {
+                cleaned.startsWith("good night") -> "Good night! Hope you get some solid rest."
+                cleaned.startsWith("how are you") -> "I'm doing great right here! How's your day going?"
+                else -> "Hey there! Good to hear from you — what's on your mind?"
+            }
+            return RouteResult(true, reply)
         }
-        if (Regex("\\b(thank you|thanks|thx)\\b").containsMatchIn(cleaned) && cleaned.split(" ").size <= 5) {
-            return RouteResult(true, "You're welcome! Just say 'Hey Sirva' anytime.")
+        if (!fastPath && Regex("\\b(thank you|thanks|thx)\\b").containsMatchIn(cleaned) && cleaned.split(" ").size <= 5) {
+            return RouteResult(true, "Anytime! Glad I could help — let me know if anything else comes up.")
         }
         if (Regex("\\b(are\\s+you\\s+online|are\\s+you\\s+offline|online\\s+or\\s+offline|offline\\s+or\\s+online)\\b").containsMatchIn(cleaned)) {
             return wrap(device.getNetworkInfo())

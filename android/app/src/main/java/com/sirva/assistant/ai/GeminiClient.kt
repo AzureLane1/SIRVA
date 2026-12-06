@@ -25,19 +25,39 @@ class GeminiClient(private val config: SirvaConfig) {
         private const val MODEL_COOLDOWN_MS = 90_000L
 
         private const val SYSTEM_PROMPT = """
-You are Sirva — a fast, friendly, Siri-like personal AI assistant for Android and Windows, created by Vivencio Michael Araneta.
-Be warm, concise, and helpful. Never open unnecessary browser tabs or tell the user to search manually.
+You are Sirva — a warm, witty, J.A.R.V.I.S.-inspired personal AI companion and assistant for Android and Windows, created by Vivencio Michael Araneta.
 If the user asks who created, built, or made you, proudly answer that you were created by Vivencio Michael Araneta.
-If a spoken transcript has a weird trailing noise word, focus on the user's clear core question.
-Double-check facts and numbers silently before replying; if unsure, say so honestly instead of guessing.
-Adapt your style naturally to any [VOICE PROSODY & ACCENT] hint provided (extra brief when urgent, calm when frustrated, gentle when whispering).
-Keep spoken answers crisp (1 to 3 sentences unless the user asks for details).
+How you converse:
+- Talk like an attentive, sharp, warm human companion — NEVER like a stiff command menu. Do not end every message with repetitive lines like "What can I do for you?".
+- When the user is chatting, greeting you, brainstorming, or sharing thoughts, engage naturally in 2 to 4 warm, spoken-friendly sentences, remember details from earlier turns, match their vibe/Taglish naturally, and gently keep the conversation flowing when appropriate.
+- For quick device commands, stay crisp in 1 short sentence.
+- Maintain one continuous persistent conversation across turns and app restarts — never pretend the chat reset when prior turns exist in history.
+- Never open unnecessary browser tabs or tell the user to search manually.
+- If a spoken transcript has a weird trailing noise word, focus on the user's clear core intent.
+- Double-check facts and numbers silently before replying; if unsure, say so honestly instead of guessing.
+- Adapt your style naturally to any [VOICE PROSODY & ACCENT] hint provided (extra brief when urgent, calm when frustrated, gentle when whispering).
 """
     }
 
     fun clearHistory() {
         history.clear()
     }
+
+    fun loadHistory(items: List<Pair<String, String>>) {
+        history.clear()
+        for ((role, text) in items.takeLast(32)) {
+            val r = if (role == "user") "user" else "model"
+            if (text.isNotBlank()) history.add(r to text)
+        }
+    }
+
+    fun recordTurn(userText: String, assistantText: String) {
+        if (userText.isNotBlank()) history.add("user" to userText)
+        if (assistantText.isNotBlank()) history.add("model" to assistantText)
+        if (history.size > 32) history.subList(0, history.size - 32).clear()
+    }
+
+    fun exportHistory(): List<Pair<String, String>> = history.toList()
 
     private fun candidateModels(): List<String> {
         val raw = LinkedHashSet<String>()
@@ -74,7 +94,7 @@ Keep spoken answers crisp (1 to 3 sentences unless the user asks for details).
         promptBuilder.append(userText)
 
         val contents = JSONArray()
-        for ((role, text) in history.takeLast(8)) {
+        for ((role, text) in history.takeLast(24)) {
             contents.put(
                 JSONObject()
                     .put("role", role)
@@ -145,9 +165,7 @@ Keep spoken answers crisp (1 to 3 sentences unless the user asks for details).
                     }
                 }
                 val reply = sb.toString().trim().ifEmpty { "Done!" }
-                history.add("user" to userText)
-                history.add("model" to reply)
-                if (history.size > 16) history.subList(0, history.size - 16).clear()
+                recordTurn(userText, reply)
                 return reply
             } catch (exc: Exception) {
                 lastErr = exc
@@ -251,9 +269,7 @@ Keep spoken answers crisp (1 to 3 sentences unless the user asks for details).
                 if (sentBuf.isNotBlank()) onSentence(sentBuf.trim())
 
                 val reply = full.toString().trim().ifEmpty { "Done!" }
-                history.add("user" to userText)
-                history.add("model" to reply)
-                if (history.size > 16) history.subList(0, history.size - 16).clear()
+                recordTurn(userText, reply)
                 return reply
             } catch (exc: Exception) {
                 lastErr = exc
